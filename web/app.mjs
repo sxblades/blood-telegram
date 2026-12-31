@@ -408,7 +408,7 @@ function wireMsg(li) {
 
 function loadPhoto(box) {
   const m = cache(st.open).byId.get(Number(box.dataset.id)); if (!m) return;
-  const show = (url) => { box.innerHTML = `<img src="${url}" alt="">`; box.querySelector('img').onclick = () => viewer(url); };
+  const show = (url) => { box.innerHTML = `<img src="${url}" alt="">`; box.querySelector('img').onclick = () => viewer(m.id); };
   if (m.media._url) return show(m.media._url);
   media.photo(m.media).then((b) => { m.media._url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); if (box.isConnected) show(m.media._url); })
     .catch((err) => { box.textContent = t('photo') + ': ' + err.message; });
@@ -475,7 +475,43 @@ async function openDoc(id, btn) {
     btn.closest('.doc').querySelector('.nm').replaceWith(a); btn.textContent = '♪';
   } catch (err) { toast(err.message); btn.textContent = '▶'; }
 }
-function viewer(url) { const v = document.createElement('div'); v.className = 'viewer'; v.innerHTML = `<img src="${url}" alt="">`; v.onclick = () => v.remove(); document.body.append(v); }
+/// Media viewer: the chat's photos with the author, date and caption; arrows or ←/→ go through them.
+function viewer(id) {
+  if (typeof id === 'string') { const v = document.createElement('div'); v.className = 'viewer'; v.innerHTML = `<img src="${id}" alt="">`; v.onclick = () => v.remove(); document.body.append(v); return; }
+  const k = st.open, photos = sorted(k).filter((m) => m.media?.type === 'photo' || (m.media?.type === 'webpage' && m.media.id));
+  let i = photos.findIndex((m) => m.id === id); if (i < 0) return;
+  document.querySelector('.viewer')?.remove();
+  const v = document.createElement('div'); v.className = 'viewer gallery'; v.tabIndex = -1;
+  v.innerHTML = `<header><span class="who"><b></b><small></small></span><span class="count"></span><a class="icon dl" title="${t('download')}">⤓</a><button class="icon close" title="${t('close')}">✕</button></header>
+    <button class="nav prev" aria-label="Previous">‹</button><figure><img alt=""><figcaption></figcaption></figure><button class="nav next" aria-label="Next">›</button>`;
+  document.body.append(v);
+  const show = () => {
+    const m = photos[i];
+    v.querySelector('.who b').textContent = m.out ? t('you') : nameOf(m.from || k);
+    v.querySelector('.who small').textContent = `${ui.dayLabel(m.date)} ${ui.clock(m.date)}`;
+    v.querySelector('.count').textContent = photos.length > 1 ? `${i + 1} / ${photos.length}` : '';
+    v.querySelector('figcaption').textContent = m.text || '';
+    v.querySelector('.prev').hidden = i === 0; v.querySelector('.next').hidden = i === photos.length - 1;
+    const img = v.querySelector('img'), dl = v.querySelector('.dl');
+    const set = (url) => { if (photos[i] !== m) return; img.src = url; dl.href = url; dl.download = `photo_${m.id}.jpg`; };
+    img.removeAttribute('src'); dl.removeAttribute('href');
+    if (m.media._url) set(m.media._url);
+    else media.photo(m.media).then((b) => { m.media._url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); set(m.media._url); }).catch((err) => toast(err.message));
+  };
+  const go = (d) => { const n = i + d; if (n >= 0 && n < photos.length) { i = n; show(); } };
+  const close = () => { v.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
+  document.addEventListener('keydown', onKey, true);
+  v.querySelector('.prev').onclick = (e) => { e.stopPropagation(); go(-1); };
+  v.querySelector('.next').onclick = (e) => { e.stopPropagation(); go(1); };
+  v.querySelector('.close').onclick = close;
+  v.querySelector('.dl').onclick = (e) => e.stopPropagation();
+  v.querySelector('img').onclick = (e) => { e.stopPropagation(); v.classList.toggle('zoom'); };
+  v.onclick = (e) => { if (e.target === v || e.target.tagName === 'FIGURE') close(); };
+  show();
+  st.viewer = { go, close, get index() { return i; }, get count() { return photos.length; } };
+}
+
 
 async function downloadDoc(id) {
   const m = cache(st.open).byId.get(id); if (!m?.media) return;

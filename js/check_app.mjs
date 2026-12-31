@@ -144,6 +144,15 @@ await until('voice', () => $('msgs').querySelector('.doc audio'));
 check('voice message plays in place', $('msgs').querySelector('.doc audio').src.startsWith('blob:'));
 await until('album', () => $$('#msgs .album .photo img').length === 2);
 check('album shows as one bubble with two photos and the caption', $$('#msgs .album').length === 1 && $('msgs').querySelector('.album').closest('.msg').textContent.includes('альбом'));
+// media viewer: open the first album photo, go to the next, close with Esc
+click($$('#msgs .album .photo img')[0]);
+await until('viewer', () => w.document.querySelector('.viewer.gallery img')?.src.startsWith('blob:'));
+check('viewer shows the photo with its author and the count', w.document.querySelector('.viewer .who b').textContent === 'Linus' && w.document.querySelector('.viewer .count').textContent === '1 / 2');
+click(w.document.querySelector('.viewer .next'));
+await until('second photo', () => w.document.querySelector('.viewer .count').textContent === '2 / 2' && w.document.querySelector('.viewer figcaption').textContent === 'альбом');
+check('next photo with its caption, download link ready', w.document.querySelector('.viewer .dl').getAttribute('href')?.startsWith('blob:') && w.document.querySelector('.viewer .next').hidden);
+w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+check('Esc closes the viewer', !w.document.querySelector('.viewer'));
 click(row('Grace'));
 await until('grace again', () => bubbles().length >= 4);
 check('draft restored in the composer', $('text').value === 'недописанное');
