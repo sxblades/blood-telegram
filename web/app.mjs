@@ -620,6 +620,42 @@ async function markRead() {
 }
 
 // ---------- context menu and actions ----------
+// ---------- keyboard shortcuts ----------
+/// Esc closes what is on top (a menu, a dialog, the reply bar, then the chat); Alt+↑/↓ goes to the
+/// chat above or below; Ctrl+↑ replies to the newest message; Ctrl+F searches the chat list;
+/// typing anywhere outside a field goes into the composer.
+function onShortcut(e) {
+  const field = e.target?.closest?.('input, textarea, select, [contenteditable]');
+  if (e.key === 'Escape') {
+    const popup = ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop'].some((id) => !$(id).hidden);
+    if (popup || !$('modal').hidden) { closePopups(); $('modal').hidden = true; return; }
+    if (!$('settings').hidden) { const b = $('settings').querySelector('[data-back]'); if (b) b.click(); else $('settings').hidden = true; return; }
+    if (st.reply || st.edit) { st.reply = null; st.edit = null; showBar(); return; }
+    if (st.selected) { $('select-bar').querySelector('.close').click(); return; }
+    if (st.open && !field) { $('chat-back').click(); }
+    return;
+  }
+  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const rows = [...$('chats').querySelectorAll('.row[data-k]')].map((r) => r.dataset.k).filter((k) => k !== 'archive');
+    if (!rows.length) return;
+    e.preventDefault();
+    const i = rows.indexOf(st.open), next = i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowUp' ? -1 : 1)));
+    if (rows[next] !== st.open) openChat(rows[next]);
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowUp' && st.open && canWrite(st.open)) {
+    const last = sorted(st.open).filter((m) => !m.service).at(-1);
+    if (last) { e.preventDefault(); startReply(last.id); }
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F') && !e.shiftKey) {
+    e.preventDefault(); $('search').focus(); return;
+  }
+  if (!field && st.open && canWrite(st.open) && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && $('modal').hidden) {
+    $('text').focus();
+  }
+}
+
 function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop']) $(id).hidden = true; }
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
@@ -1565,7 +1601,7 @@ function wire() {
   $('mute-btn').onclick = () => setMuted(st.open, !st.dialogs.get(st.open)?.muted);
   $('chats').onscroll = () => { const c = $('chats'); if (c.scrollTop + c.clientHeight > c.scrollHeight - 300 && st.more[st.folder] && !st.loadingMore) { st.loadingMore = true; loadDialogs(st.folder, true).finally(() => { st.loadingMore = false; }); } };
   document.addEventListener('click', (e) => { if (!e.target.closest('.popup')) closePopups(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePopups(); $('modal').hidden = true; } });
+  document.addEventListener('keydown', onShortcut);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) markRead(); });
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', applyPrefs);
 }
