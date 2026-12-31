@@ -25,12 +25,24 @@ const st = {
 };
 
 // ---------- preferences ----------
+const BACKGROUNDS = { '': '', mint: 'linear-gradient(135deg, #dbeedc, #a8d5ba)', sky: 'linear-gradient(135deg, #cfe4f7, #8fb8e8)', peach: 'linear-gradient(135deg, #fde2cf, #f5a98b)', lilac: 'linear-gradient(135deg, #e6dcf5, #b39ddb)', night: 'linear-gradient(135deg, #1d2b3a, #0b1118)' };
+function renderEmoji() {
+  const grid = $('emoji-grid'), recent = (prefs.recentEmoji || []).filter((e) => e);
+  grid.innerHTML = (recent.length ? `<div class="set-title">${t('recent')}</div>${recent.map((e) => `<button>${e}</button>`).join('')}<div class="set-title">${t('allEmoji')}</div>` : '') + ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
+  for (const b of grid.querySelectorAll('button')) b.onclick = () => {
+    const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); updateSendButton();
+    prefs.recentEmoji = [b.textContent, ...(prefs.recentEmoji || []).filter((x) => x !== b.textContent)].slice(0, 24); localStorage.setItem(PREFS, JSON.stringify(prefs));
+  };
+}
 function savePrefs() { localStorage.setItem(PREFS, JSON.stringify(prefs)); applyPrefs(); }
 function applyPrefs() {
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.style.setProperty('--accent', prefs.accent);
   document.documentElement.style.setProperty('--fs', prefs.fs + 'px');
+  const rs = document.documentElement.style;
+  if (prefs.bgColor) rs.setProperty('--chat-bg', prefs.bgColor); else rs.removeProperty('--chat-bg');
+  if (BACKGROUNDS[prefs.bg]) rs.setProperty('--chat-grad', BACKGROUNDS[prefs.bg]); else rs.removeProperty('--chat-grad');
   document.documentElement.lang = prefs.lang;
   ui.setLang(prefs.lang);
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
@@ -1075,12 +1087,15 @@ async function showSettings(page = 'main') {
   } else if (page === 'general') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('theme')}</h4>${['light', 'dark', 'system'].map((v) => `<label class="item"><input type="radio" name="theme" value="${v}" ${prefs.theme === v ? 'checked' : ''}> <span class="k">${t('theme' + v[0].toUpperCase() + v.slice(1))}</span></label>`).join('')}
       <h4>${t('accent')}</h4><div class="swatches">${ACCENTS.map((c) => `<button data-c="${c}" class="${prefs.accent === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
+      <h4>${t('chatBg')}</h4><div class="swatches bgs">${Object.entries(BACKGROUNDS).map(([k, v]) => `<button data-bg="${k}" class="${(prefs.bg || '') === k && !prefs.bgColor ? 'on' : ''}" style="background:${v || 'var(--chat-bg)'}" title="${k || t('default')}"></button>`).join('')}<label class="bg-color" title="${t('ownColor')}"><input type="color" id="bg-color" value="${prefs.bgColor || '#c8d7a5'}"></label></div>
       <h4>${t('textSize')}: <span id="fs-v">${prefs.fs}</span></h4><div class="item"><input type="range" id="fs" min="12" max="20" value="${prefs.fs}"></div></div>
       <div class="sect"><label class="item"><span class="k">${t('enterSends')}</span><input type="checkbox" class="switch" id="p-enter" ${prefs.enter ? 'checked' : ''}></label>
       <label class="item"><span class="k">${t('language')}</span><select id="p-lang"><option value="ru">Русский</option><option value="en">English</option></select></label></div>`;
     el.querySelector('#p-lang').value = prefs.lang;
     for (const r of el.querySelectorAll('[name="theme"]')) r.onchange = () => { prefs.theme = r.value; savePrefs(); };
     for (const b of el.querySelectorAll('[data-c]')) b.onclick = () => { prefs.accent = b.dataset.c; savePrefs(); showSettings('general'); };
+    for (const b of el.querySelectorAll('[data-bg]')) b.onclick = () => { prefs.bg = b.dataset.bg; prefs.bgColor = ''; savePrefs(); showSettings('general'); };
+    el.querySelector('#bg-color').oninput = (e) => { prefs.bgColor = e.target.value; prefs.bg = ''; savePrefs(); };
     el.querySelector('#fs').oninput = (e) => { prefs.fs = Number(e.target.value); el.querySelector('#fs-v').textContent = prefs.fs; savePrefs(); };
     el.querySelector('#p-enter').onchange = (e) => { prefs.enter = e.target.checked; savePrefs(); };
     el.querySelector('#p-lang').onchange = (e) => { prefs.lang = e.target.value; savePrefs(); showSettings('general'); renderChats(); if (st.open) { renderHead(); renderMessages(); } };
@@ -1249,7 +1264,7 @@ function wire() {
   $('chat').ondragover = (e) => { e.preventDefault(); };
   $('chat').ondrop = (e) => { e.preventDefault(); attach([...(e.dataTransfer?.files || [])]); };
   $('text').onpaste = (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length && st.open && canWrite(st.open)) { e.preventDefault(); attach(files); } };
-  $('emoji-grid').innerHTML = ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
+  renderEmoji();
   for (const tab of $('emoji').querySelectorAll('[data-tab]')) tab.onclick = (e) => { e.stopPropagation();
     for (const x of $('emoji').querySelectorAll('[data-tab]')) x.classList.toggle('on', x === tab);
     $('emoji-grid').hidden = tab.dataset.tab !== 'emoji'; $('sticker-grid').hidden = tab.dataset.tab !== 'stickers'; $('gif-grid').hidden = tab.dataset.tab !== 'gifs';
@@ -1262,7 +1277,6 @@ function wire() {
   $('sched-btn').onclick = () => showScheduled();
   $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };
   for (const b of $('new-menu').querySelectorAll('[data-new]')) b.onclick = () => newChat(b.dataset.new);
-  for (const b of $('emoji-grid').children) b.onclick = () => { const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); };
   $('emoji-btn').onclick = (e) => { e.stopPropagation(); $('emoji').hidden = !$('emoji').hidden; };
   $('mute-btn').onclick = () => setMuted(st.open, !st.dialogs.get(st.open)?.muted);
   $('chats').onscroll = () => { const c = $('chats'); if (c.scrollTop + c.clientHeight > c.scrollHeight - 300 && st.more[st.folder] && !st.loadingMore) { st.loadingMore = true; loadDialogs(st.folder, true).finally(() => { st.loadingMore = false; }); } };
@@ -1273,5 +1287,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

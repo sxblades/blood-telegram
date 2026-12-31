@@ -498,6 +498,19 @@ await T.app.runSearch('');
 
 // settings: theme, language, profile, sessions
 await T.app.showSettings('general');
+click($('settings').querySelector('[data-bg="sky"]'));
+check('chat background preset', w.document.documentElement.style.getPropertyValue('--chat-grad').includes('#cfe4f7') && JSON.parse(w.localStorage.getItem('blood-telegram:prefs')).bg === 'sky');
+$('bg-color').value = '#223344'; $('bg-color').dispatchEvent(new w.Event('input'));
+check('own chat background color', w.document.documentElement.style.getPropertyValue('--chat-bg') === '#223344' && !w.document.documentElement.style.getPropertyValue('--chat-grad'));
+await T.app.showSettings('general');
+click($('settings').querySelector('[data-bg=""]'));
+check('default background again', !w.document.documentElement.style.getPropertyValue('--chat-bg'));
+click($('emoji-btn'));
+click($$('#emoji-grid button').find((b) => b.textContent === '🚀'));
+T.app.renderEmoji();
+check('recent emoji listed first after use', $$('#emoji-grid button')[0].textContent === '🚀' && $('text').value.endsWith('🚀'));
+$('text').value = ''; $('emoji').hidden = true;
+await T.app.showSettings('general');
 click($$('#settings [name="theme"]').find((r) => r.value === 'dark')); $$('#settings [name="theme"]').find((r) => r.value === 'dark').dispatchEvent(new w.Event('change'));
 check('dark theme applies and is kept', w.document.documentElement.dataset.theme === 'dark' && JSON.parse(w.localStorage.getItem('blood-telegram:prefs')).theme === 'dark');
 const lang = $('settings').querySelector('#p-lang'); lang.value = 'en'; lang.dispatchEvent(new w.Event('change'));

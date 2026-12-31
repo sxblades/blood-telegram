@@ -76,7 +76,7 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
 .avatar .dot { position: absolute; right: 2px; bottom: 2px; width: 12px; height: 12px; background: #4fce5d; border: 2px solid var(--side); border-radius: 50%; }
 
 /* chat */
-#chat { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--chat-bg); background-image: var(--pattern); background-size: 60px 60px; }
+#chat { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; background-color: var(--chat-bg); background-image: var(--pattern), var(--chat-grad, linear-gradient(transparent, transparent)); background-size: 60px 60px, 60px 60px, cover; }
 .empty { margin: auto; background: rgba(0,0,0,.25); color: #fff; padding: 4px 12px; border-radius: 14px; font-size: 14px; }
 #chat-head { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--side); border-bottom: 1px solid var(--line); min-height: 56px; }
 #chat-head .who { display: grid; flex: 1; min-width: 0; cursor: pointer; }
@@ -245,3 +245,5 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .badges { display: flex; justify-content: flex-end; align-items: center; }
 .row.sched { display: flex; gap: 8px; align-items: center; } .row.sched .k { flex: 1; display: grid; } .row.sched .k span { color: var(--muted, #888); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .role { justify-self: end; color: var(--accent); font-size: 12px; }
+.swatches.bgs button { width: 44px; height: 44px; border-radius: 10px; } .bg-color { display: inline-grid; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; border: 1px dashed var(--muted); place-items: center; cursor: pointer; } .bg-color input { width: 56px; height: 56px; border: 0; padding: 0; background: none; cursor: pointer; }
+.emoji .grid .set-title { grid-column: 1 / -1; }
