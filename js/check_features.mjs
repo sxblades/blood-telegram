@@ -61,6 +61,17 @@ check('pin a message', pinEv.events.some((e) => e.kind === 'pinned' && e.peer ==
 check('the newest pinned message is the one just pinned', (await tg.pinned(core, s, grace))?.id === 9);
 const unpinEv = await tg.pinMessage(core, s, grace, 9, { unpin: true });
 check('unpin a message', unpinEv.events.some((e) => e.kind === 'unpinned' && e.ids.join() === '9') && !w.findMsg('u42', 9).pinned);
+const ttlEv = await tg.setAutoDelete(core, s, grace, 86400);
+check('turn on auto-delete: the service message says so', ttlEv.events.some((e) => e.msg?.service === 'set messages to auto-delete after 86400s') && (await tg.fullUser(core, s, grace)).ttl === 86400);
+await tg.setAutoDelete(core, s, grace, 0);
+check('turn off auto-delete', !(await tg.fullUser(core, s, grace)).ttl && w.findMsg('u42', w.dialogs.get('u42').msgs.at(-1).id).service.period === 0);
+const oldGroup = (await tg.dialogs(core, s, { folder: 1 })).peers.find((p) => p.key === 'h200');
+await tg.setSlowMode(core, s, oldGroup, 30);
+check('slow mode in a supergroup shows in its details', (await tg.fullChat(core, s, oldGroup)).slowmode === 30);
+const before = (await tg.sessions(core, s)).length, savedSessions = [...w.sessions];
+await tg.endOtherSessions(core, s);
+check('terminate all other sessions keeps only this one', before > 1 && (await tg.sessions(core, s)).length === 1);
+w.sessions = savedSessions;
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

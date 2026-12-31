@@ -43,6 +43,7 @@ const STR = {
     openLink: 'Открыть ссылку?', open: 'Открыть', badLink: 'Эту ссылку нельзя открыть', copied: 'Скопировано', unsupportedButton: 'Эта кнопка пока не поддерживается',
     noMessagesThen: 'С этой даты сообщений нет',
     scopeUsers: 'Личные чаты', scopeGroups: 'Группы', scopeChannels: 'Каналы', exceptions: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'исключение' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'исключения' : 'исключений'}`,
+    autoDelete: 'Автоудаление сообщений', autoDeleteHint: 'Новые сообщения в этом чате будут удаляться через выбранное время.', slowMode: 'Медленный режим', slowModeHint: 'Участники смогут отправлять одно сообщение в выбранный промежуток.', endOthers: 'Завершить все другие сеансы', endOthersAsk: 'Завершить все сеансы, кроме этого?', othersEnded: 'Другие сеансы завершены',
     pinMsg: 'Закрепить', unpinMsg: 'Открепить', pinForBoth: 'Также закрепить для', notifyAll: 'Уведомить всех участников',
     pin: 'Закрепить', unpin: 'Открепить', markRead: 'Отметить прочитанным', markUnread: 'Отметить непрочитанным', toArchive: 'В архив', fromArchive: 'Вернуть из архива',
     deleteChat: 'Удалить чат', leave: 'Покинуть', alsoFor: 'Также удалить для', select: 'Выбрать', selected: 'выбрано', gifs: 'GIF', recording: 'Запись…', micDenied: 'Нет доступа к микрофону',
@@ -87,6 +88,7 @@ const STR = {
     openLink: 'Open this link?', open: 'Open', badLink: 'This link can\'t be opened', copied: 'Copied', unsupportedButton: 'This button is not supported yet',
     noMessagesThen: 'No messages from that date',
     scopeUsers: 'Private chats', scopeGroups: 'Groups', scopeChannels: 'Channels', exceptions: (n) => `${n} exception${n === 1 ? '' : 's'}`,
+    autoDelete: 'Auto-delete messages', autoDeleteHint: 'New messages in this chat will be deleted after the chosen time.', slowMode: 'Slow mode', slowModeHint: 'Members can send one message per chosen interval.', endOthers: 'Terminate all other sessions', endOthersAsk: 'Terminate all sessions except this one?', othersEnded: 'Other sessions terminated',
     pinMsg: 'Pin', unpinMsg: 'Unpin', pinForBoth: 'Also pin for', notifyAll: 'Notify all members',
     pin: 'Pin', unpin: 'Unpin', markRead: 'Mark as read', markUnread: 'Mark as unread', toArchive: 'Archive', fromArchive: 'Unarchive',
     deleteChat: 'Delete chat', leave: 'Leave', alsoFor: 'Also delete for', select: 'Select', selected: 'selected', gifs: 'GIFs', recording: 'Recording…', micDenied: 'No access to the microphone',
@@ -233,6 +235,47 @@ export function mediaLabel(m) {
   }
   return '';
 }
-export const previewText = (m) => m ? (m.service ? m.service : [mediaLabel(m.media), m.text].filter(Boolean).join(m.text && m.media ? ', ' : '')) : '';
+/// Auto-delete periods as the settings show them: 1 day, 1 week, 1 month, or a number of seconds/hours.
+export function ttlLabel(sec) {
+  const ru = lang === 'ru';
+  if (!sec) return ru ? 'Выкл' : 'Off';
+  const named = { 86400: ru ? '1 день' : '1 day', 604800: ru ? '1 неделя' : '1 week', 2678400: ru ? '1 месяц' : '1 month', 31536000: ru ? '1 год' : '1 year' };
+  if (named[sec]) return named[sec];
+  if (sec % 3600 === 0) return ru ? `${sec / 3600} ч` : `${sec / 3600} h`;
+  if (sec % 60 === 0) return ru ? `${sec / 60} мин` : `${sec / 60} min`;
+  return ru ? `${sec} сек` : `${sec} s`;
+}
+
+// The core writes service messages in English; these are the Russian forms (neutral where Russian
+// would show a gender we don't know).
+const SERVICE_RU = [
+  [/^created the group "(.*)"$/s, (x) => `создал(а) группу «${x}»`],
+  [/^created the channel "(.*)"$/s, (x) => `Канал «${x}» создан`],
+  [/^changed the name to "(.*)"$/s, (x) => `изменил(а) название на «${x}»`],
+  [/^created the topic "(.*)"$/s, (x) => `создал(а) тему «${x}»`],
+  [/^set messages to auto-delete after (\d+)s$/, (x) => `установил(а) автоудаление сообщений: ${ttlLabel(Number(x))}`],
+  [/^changed the photo$/, () => 'изменил(а) фото'],
+  [/^removed the photo$/, () => 'удалил(а) фото'],
+  [/^joined$/, () => 'вступил(а) в группу'],
+  [/^left$/, () => 'покинул(а) группу'],
+  [/^joined by invite link$/, () => 'вступил(а) по ссылке-приглашению'],
+  [/^joined after a request$/, () => 'вступил(а) после одобрения заявки'],
+  [/^pinned a message$/, () => 'закрепил(а) сообщение'],
+  [/^history cleared$/, () => 'История очищена'],
+  [/^video call$/, () => 'Видеозвонок'],
+  [/^call$/, () => 'Звонок'],
+  [/^group call$/, () => 'Групповой звонок'],
+  [/^joined Telegram$/, () => 'теперь в Telegram'],
+  [/^took a screenshot$/, () => 'сделал(а) снимок экрана'],
+  [/^disabled the auto-delete timer$/, () => 'отключил(а) автоудаление сообщений'],
+  [/^group upgraded to a supergroup$/, () => 'Группа преобразована в супергруппу'],
+  [/^service message$/, () => 'Сервисное сообщение'],
+];
+export function serviceText(text) {
+  if (lang === 'ru') for (const [re, f] of SERVICE_RU) { const m = re.exec(text); if (m) return f(m[1]); }
+  const ttl = /^set messages to auto-delete after (\d+)s$/.exec(text);
+  return ttl ? `set messages to auto-delete after ${ttlLabel(Number(ttl[1]))}` : text;
+}
+export const previewText = (m) => m ? (m.service ? serviceText(m.service) : [mediaLabel(m.media), m.text].filter(Boolean).join(m.text && m.media ? ', ' : '')) : '';
 export const QUICK_REACTIONS = ['👍', '❤', '🔥', '😂', '😮', '😢', '🙏', '👎'];
 export const EMOJI = '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮 😯 😲 😳 🥺 😢 😭 😤 😠 😡 🤯 😱 😨 😰 😥 😓 🤤 😴 🥱 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤠 🥳 😎 🤓 🧐 👍 👎 👌 ✌ 🤞 🤟 🤘 👋 👏 🙌 🙏 💪 ❤ 🧡 💛 💚 💙 💜 🖤 💔 💯 🔥 ⭐ ✨ 🎉 🎁 ✅ ❌ ⚡ 💡 📌 🚀'.split(' ');

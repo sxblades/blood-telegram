@@ -543,7 +543,7 @@ priv fn action_text(a: tgproto.tl.enums.MessageAction) -> str {
         .MessageActionGroupCall(_) => "group call"
         .MessageActionContactSignUp(_) => "joined Telegram"
         .MessageActionScreenshotTaken(_) => "took a screenshot"
-        .MessageActionSetMessagesTTL(_) => "changed auto-delete timer"
+        .MessageActionSetMessagesTTL(x) => if x.period == 0 { "disabled the auto-delete timer" } else { "set messages to auto-delete after ${x.period}s" }
         .MessageActionCustomAction(x) => x.message.clone()
         .MessageActionChatMigrateTo(_) => "group upgraded to a supergroup"
         .MessageActionChannelMigrateFrom(_) => "group upgraded to a supergroup"

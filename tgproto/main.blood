@@ -730,6 +730,15 @@ pub fn tg_notify_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_set_ttl")
+pub fn tg_req_set_ttl(kind: u32, id: i64, access_hash: i64, period: i32, mut out: [u8]) -> i32 { put_out(req_set_ttl(kind, id, access_hash, period), mut out) }
+
+@export("tg_req_slow_mode")
+pub fn tg_req_slow_mode(id: i64, access_hash: i64, seconds: i32, mut out: [u8]) -> i32 { put_out(req_slow_mode(id, access_hash, seconds), mut out) }
+
+@export("tg_req_reset_sessions")
+pub fn tg_req_reset_sessions(mut out: [u8]) -> i32 { put_out(req_reset_sessions(), mut out) }
+
 pub fn main() -> u8 {
     0
 }

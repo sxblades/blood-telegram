@@ -187,7 +187,7 @@ $('text').value = '';
 // group: authors, document card, download
 click(row('Team'));
 await until('team history', () => bubbles().length >= 3);
-check('group shows author names and a service message', bubbles().some((b) => b.querySelector('.author')?.textContent === 'Linus') && $$('#msgs .service').some((x) => x.textContent.includes('created the group')));
+check('group shows author names and a service message', bubbles().some((b) => b.querySelector('.author')?.textContent === 'Linus') && $$('#msgs .service').some((x) => x.textContent.includes('создал(а) группу «Team»')));
 const docBtn = $$('#msgs .doc .ic').find((b) => b.closest('.msg').textContent.includes('report.pdf'));
 let downloaded = null; const realCreate = URL.createObjectURL; URL.createObjectURL = (b) => { downloaded = b; return realCreate(b); };
 click(docBtn);
@@ -423,6 +423,34 @@ check('block a user from settings', world.blockedSet.has(43n));
 click($('settings').querySelector('[data-unblock="u43"]'));
 await until('unblocked', () => !world.blockedSet.has(43n) && !$('settings').querySelector('[data-unblock]') && $('bl-add'));
 check('unblock a user', true);
+// auto-delete in a private chat: the info panel sets it, the chat shows the service message
+click(row('Grace'));
+await until('grace for ttl', () => T.app.st.open === 'u42');
+T.app.showInfo();
+await until('ttl item', () => $('ttl-btn') && $('ttl-v').textContent === 'Выкл');
+click($('ttl-btn'));
+await until('ttl options', () => $$('#modal input[name="pick-opt"]').length === 4);
+$$('#modal input[name="pick-opt"]')[1].checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('ttl set', () => world.ttl.u42 === 86400 && $('ttl-v').textContent === '1 день' && $$('#msgs .service').some((x) => x.textContent.includes('установил(а) автоудаление сообщений: 1 день')));
+check('turn on auto-delete for a chat', true);
+click($('ttl-btn'));
+await until('ttl options 2', () => $$('#modal input[name="pick-opt"]').length === 4);
+$$('#modal input[name="pick-opt"]')[0].checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('ttl off', () => world.ttl.u42 === 0 && $('ttl-v').textContent === 'Выкл');
+check('turn auto-delete off again', $$('#msgs .service').some((x) => x.textContent.includes('отключил(а) автоудаление')));
+$('info').hidden = true;
+// slow mode in a supergroup I run
+world.channels.get(200n).creator = true; T.app.st.peers.get('h200').admin = true;
+await T.app.openChat('h200');
+T.app.showInfo();
+await until('slow item', () => $('slow-btn'));
+click($('slow-btn'));
+await until('slow options', () => $$('#modal input[name="pick-opt"]').length === 7);
+$$('#modal input[name="pick-opt"]')[2].checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('slow set', () => world.channels.get(200n).slowmode === 30 && $('slow-v').textContent === '30 сек');
+check('slow mode for a supergroup', true);
+$('info').hidden = true;
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;
@@ -675,6 +703,15 @@ await until('sessions', () => $$('#settings [data-h]').length === 1);
 click($$('#settings [data-h]')[0]);
 await until('terminated', () => world.sessions.length === 1);
 check('terminate another session', true);
+world.sessions.push({ hash: 78n, device: 'iPad', platform: 'iOS', system: 'iPadOS 19', app: 'Telegram iOS 12.0', ip: '10.0.0.3', country: 'Ukraine' },
+  { hash: 79n, device: 'MacBook', platform: 'macOS', system: 'macOS 16', app: 'Telegram macOS 12.0', ip: '10.0.0.4', country: 'Ukraine' });
+await T.app.showSettings('privacy');
+await until('end others button', () => $('end-others') && $$('#settings [data-h]').length === 2);
+click($('end-others'));
+await until('end others ask', () => !$('modal').hidden && $('modal').querySelector('[data-x="ok"].danger'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('others ended', () => world.sessions.length === 1 && world.sessions[0].current);
+check('terminate all other sessions after asking', true);
 $('settings').hidden = true;
 
 // reload: saved session and file keys, no new code

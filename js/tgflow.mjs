@@ -206,6 +206,18 @@ export async function mute(core, s, peer, until) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_update_notify(...peerArgs(peer), until, a, b)));
 }
 
+/// Auto-delete for new messages in a chat, in seconds (0 turns it off).
+export async function setAutoDelete(core, s, peer, period) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_ttl(...peerArgs(peer), period, a, b))));
+}
+/// Slow mode in a supergroup, in seconds between messages (0 turns it off).
+export async function setSlowMode(core, s, peer, seconds) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_slow_mode(BigInt(peer.id), BigInt(peer.access_hash || 0), seconds, a, b))));
+}
+/// Signs out every other session of this account.
+export async function endOtherSessions(core, s) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_reset_sessions(a, b)));
+}
 /// Default notifications for a kind of chat: scope 0 private chats, 1 groups, 2 channels.
 export async function notifyScope(core, s, scope) {
   return json(core, core.e.tg_notify_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_notify_scope(scope, a, b))));

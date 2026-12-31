@@ -88,7 +88,7 @@ export class FakeWorld {
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
     ];
     this.contactIds = [42n, 43n];
-    this.privacy = new Map(); this.scopes = {}; this.blockedSet = new Set();
+    this.privacy = new Map(); this.scopes = {}; this.ttl = {}; this.blockedSet = new Set();
     this.filters = [{ _: 'dialogFilter', id: 2, title: { _: 'textWithEntities', text: 'Work', entities: [] }, groups: true, pinned_peers: [], include_peers: [{ _: 'inputPeerChat', chat_id: 9n }], exclude_peers: [] }];
     this.dialogs.get('h100').msgs[1].media.webpage.photo = this.photoMedia(555n).photo;
     this.stickerDocs = [this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1500)]), homeDc, 5001n), this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1600)]), homeDc, 5002n)];
@@ -401,14 +401,14 @@ export class FakeWorld {
       }
       case 'messages.getFullChat': {
         const c = this.chats.get(q.chat_id), users = (c.users ||= [SELF, 42n, 43n]);
-        return { _: 'messages.chatFull', full_chat: { _: 'chatFull', id: q.chat_id, about: c.about || 'Рабочий чат', notify_settings: { _: 'peerNotifySettings' },
+        return { _: 'messages.chatFull', full_chat: { _: 'chatFull', id: q.chat_id, about: c.about || 'Рабочий чат', notify_settings: { _: 'peerNotifySettings' }, ...(this.ttl['c' + q.chat_id] ? { ttl_period: this.ttl['c' + q.chat_id] } : {}),
           participants: { _: 'chatParticipants', chat_id: q.chat_id, version: 1, participants: users.map((u, i) => i === 0 ? { _: 'chatParticipantCreator', user_id: u } : c.admins?.has(u) ? { _: 'chatParticipantAdmin', user_id: u, inviter_id: users[0], date: BASE } : { _: 'chatParticipant', user_id: u, inviter_id: users[0], date: BASE }) } },
           chats: [this.chatTL('c' + q.chat_id)], users: users.map((u) => this.userTL(u)) };
       }
       case 'channels.getFullChannel': {
         const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1)));
         return { _: 'messages.chatFull', full_chat: { _: 'channelFull', id: BigInt(key.slice(1)), about: c.about || 'Канал новостей', read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0,
-          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members }, chats: [this.chatTL(key)], users: [] };
+          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members, ...(this.ttl[key] ? { ttl_period: this.ttl[key] } : {}), ...(c.slowmode ? { slowmode_seconds: c.slowmode } : {}) }, chats: [this.chatTL(key)], users: [] };
       }
       case 'channels.getParticipants': {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];
@@ -447,12 +447,20 @@ export class FakeWorld {
       }
       case 'users.getFullUser': {
         const id = q.id._ === 'inputUserSelf' ? SELF : q.id.user_id, u = this.users.get(id);
-        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1 }, chats: [], users: [this.userTL(id)] };
+        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}) }, chats: [], users: [this.userTL(id)] };
       }
       case 'account.updateProfile': { const u = this.users.get(SELF); u.first = q.first_name; u.last = q.last_name; u.about = q.about; return this.userTL(SELF); }
       case 'account.getAuthorizations': return { _: 'account.authorizations', authorization_ttl_days: 180, authorizations: this.sessions.map((s) => ({ _: 'authorization', current: !!s.current, hash: s.hash,
         device_model: s.device, platform: s.platform, system_version: s.system, api_id: 1, app_name: s.app.split(' ').slice(0, -1).join(' '), app_version: s.app.split(' ').at(-1),
         date_created: BASE, date_active: BASE + 1000, ip: s.ip, country: s.country, region: '' })) };
+      case 'auth.resetAuthorizations': { this.sessions = this.sessions.filter((s) => s.current); return ok; }
+      case 'messages.setHistoryTTL': {
+        const key = this.keyOf(q.peer); this.ttl[key] = q.period;
+        const sm = { id: this.newId(key), from: 'u' + SELF, out: true, service: { _: 'messageActionSetMessagesTTL', period: q.period }, date: this.now() };
+        this.ensureDialog(key).msgs.push(sm);
+        return { _: 'updates', updates: [{ _: key[0] === 'h' ? 'updateNewChannelMessage' : 'updateNewMessage', message: this.msgTL(key, sm), pts: 1, pts_count: 1 }], users: [this.userTL(SELF), ...(key[0] === 'u' ? [this.userTL(BigInt(key.slice(1)))] : [])], chats: key[0] === 'u' ? [] : [this.chatTL(key)], date: this.now(), seq: 0 };
+      }
+      case 'channels.toggleSlowMode': { const key = this.keyOf(q.channel); this.channels.get(BigInt(key.slice(1))).slowmode = q.seconds; return { _: 'updates', updates: [], users: [], chats: [this.chatTL(key)], date: this.now(), seq: 0 }; }
       case 'account.resetAuthorization': { this.sessions = this.sessions.filter((s) => s.hash !== q.hash); return ok; }
       case 'account.getNotifySettings': { const sc = this.scopes[q.peer._] || {}; return { _: 'peerNotifySettings', ...(sc.mute_until ? { mute_until: sc.mute_until } : {}), show_previews: sc.show_previews !== false }; }
       case 'account.updateNotifySettings': if (q.peer._ !== 'inputNotifyPeer') { this.scopes[q.peer._] = { mute_until: q.settings.mute_until || 0, show_previews: q.settings.show_previews !== false }; return ok; } { const d = this.dialogs.get(this.keyOf(q.peer.peer)); if (d) { d.muted = (q.settings.mute_until || 0) > 0; d.unmuted = !d.muted; } this.lastMuteUntil = q.settings.mute_until || 0; return ok; }

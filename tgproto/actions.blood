@@ -266,6 +266,7 @@ pub struct VUserFull {
     pub common_chats: i32
     pub blocked: bool
     pub muted: bool
+    pub ttl: i32 = 0
     pub peers: Vec<VPeer>
 }
 
@@ -277,7 +278,7 @@ pub fn user_full_json(data: [u8]) -> str fails { ApiError } {
     let peers = peers_of(x.users, x.chats, mut me)
     let .UserFull(f) = x.full_user
     let .PeerNotifySettings(ns) = f.notify_settings
-    std.json.encode(VUserFull { me, key: "u${f.id}", about: (f.about ?? "").clone(), common_chats: f.common_chats_count, blocked: f.blocked, muted: (ns.mute_until ?? 0) > 0, peers })
+    std.json.encode(VUserFull { me, key: "u${f.id}", about: (f.about ?? "").clone(), common_chats: f.common_chats_count, blocked: f.blocked, muted: (ns.mute_until ?? 0) > 0, ttl: f.ttl_period ?? 0, peers })
 }
 
 pub fn req_update_profile(first: str, last: str, about: str) -> Vec<u8> {
@@ -487,6 +488,9 @@ pub struct VPeers {
     pub peers: Vec<VPeer>
     /// Per key in a member list: "creator", "admin" or "".
     pub roles: Vec<str>
+    /// Auto-delete timer in seconds (0: off) and slow mode in seconds, from the full chat.
+    pub ttl: i32 = 0
+    pub slowmode: i32 = 0
 }
 
 pub fn contacts_json(data: [u8]) -> str fails { ApiError } {
@@ -570,8 +574,9 @@ pub fn full_chat_json(data: [u8]) -> str fails { ApiError } {
                 }
             }
             out.count = out.keys.len().to_i32()
+            out.ttl = f.ttl_period ?? 0
         }
-        .ChannelFull(f) => { out.about = f.about.clone(); out.count = f.participants_count ?? 0 }
+        .ChannelFull(f) => { out.about = f.about.clone(); out.count = f.participants_count ?? 0; out.ttl = f.ttl_period ?? 0; out.slowmode = f.slowmode_seconds ?? 0 }
         _ => {}
     }
     out.me = me
@@ -1249,4 +1254,27 @@ pub fn notify_json(data: [u8]) -> str fails { ApiError } {
     let v = tgproto.tl.enums.PeerNotifySettings.read(mut r) catch { e => fail api("PeerNotifySettings decode at ${e.at}, id ${e.id}") }
     let .PeerNotifySettings(ns) = v
     std.json.encode(VNotify { mute_until: ns.mute_until ?? 0, previews: ns.show_previews ?? true })
+}
+
+// ---------- auto-delete, slow mode, other sessions ----------
+
+/// Messages sent from now on delete themselves after `period` seconds (0 turns it off).
+pub fn req_set_ttl(kind: u32, id: i64, access_hash: i64, period: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSetHistoryTTL { peer: input_peer(kind, id, access_hash), period }.write(mut b)
+    vec_of(move b)
+}
+
+/// Members of a supergroup may send one message per `seconds` (0 turns it off).
+pub fn req_slow_mode(id: i64, access_hash: i64, seconds: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsToggleSlowMode { channel: input_channel(id, access_hash), seconds }.write(mut b)
+    vec_of(move b)
+}
+
+/// Signs out every session but this one.
+pub fn req_reset_sessions() -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AuthResetAuthorizations {}.write(mut b)
+    vec_of(move b)
 }

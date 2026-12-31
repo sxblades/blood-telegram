@@ -367,7 +367,7 @@ function renderMessages(toBottom = false) {
 }
 
 function msgHtml(m, first, last) {
-  if (m.service) return `<li class="service" data-id="${m.id}">${esc(m.from && m.from !== m.peer ? nameOf(m.from) + ' ' : '')}${esc(m.service)}</li>`;
+  if (m.service) return `<li class="service" data-id="${m.id}">${esc(m.from && m.from !== m.peer ? nameOf(m.from) + ' ' : '')}${esc(ui.serviceText(m.service))}</li>`;
   const k = m.peer, group = isGroup(k), d = st.dialogs.get(k);
   const author = group && !m.out && first ? `<span class="author" style="color:${ui.avatarColor(peer(m.from)?.id || 0)}">${esc(nameOf(m.from))}</span>` : '';
   const fwd = m.fwd_from ? `<span class="fwd">${t('forwarded')} ${esc(peer(m.fwd_from)?.name || m.fwd_from)}</span>` : '';
@@ -957,6 +957,7 @@ async function showInfo() {
       if (st.open !== k) return;
       draw(f.about, 0);
       const me = peer(k);
+      if (me?.admin) addTimers(panel, k, f);
       if (me?.admin) {
         const adm = document.createElement('div'); adm.className = 'sect';
         adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
@@ -991,8 +992,41 @@ async function showInfo() {
       }
     } catch (err) { console.error(err); }
   }
-  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) draw(f.about, f.common_chats); } catch {} }
+  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) { draw(f.about, f.common_chats); if (k !== st.me) addTimers(panel, k, f); } } catch {} }
   if (st.open === k && !panel.hidden) addShared(panel, k);
+}
+
+// ---------- auto-delete and slow mode ----------
+const TTL_OPTS = [0, 86400, 604800, 2678400];
+const SLOW_OPTS = [0, 10, 30, 60, 300, 900, 3600];
+const slowLabel = (sec) => !sec ? t('off') : sec < 60 ? `${sec} ${prefs.lang === 'ru' ? 'сек' : 's'}` : sec < 3600 ? `${sec / 60} ${prefs.lang === 'ru' ? 'мин' : 'min'}` : `${sec / 3600} ${prefs.lang === 'ru' ? 'ч' : 'h'}`;
+/// A sheet with one choice per row; resolves to the chosen value, or undefined when cancelled.
+function pickOption(title, hint, opts, current) {
+  return new Promise((done) => {
+    const sheet = modal(`<h3>${esc(title)}</h3>${hint ? `<p class="muted">${esc(hint)}</p>` : ''}
+      ${opts.map(([label, v]) => `<label class="item"><input type="radio" name="pick-opt" value="${v}" ${v === current ? 'checked' : ''}> <span class="k">${esc(label)}</span></label>`).join('')}
+      <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+    sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; done(undefined); };
+    sheet.querySelector('[data-x="ok"]').onclick = () => { const c = sheet.querySelector('input[name="pick-opt"]:checked'); $('modal').hidden = true; done(c ? Number(c.value) : undefined); };
+  });
+}
+function addTimers(panel, k, f) {
+  const p = peer(k), slow = k[0] === 'h' && !p?.broadcast;
+  const box = document.createElement('div'); box.className = 'sect';
+  box.innerHTML = `<button class="item" id="ttl-btn"><span>⏱</span><span class="k">${t('autoDelete')}<small id="ttl-v">${esc(ui.ttlLabel(f.ttl || 0))}</small></span></button>
+    ${slow ? `<button class="item" id="slow-btn"><span>🐢</span><span class="k">${t('slowMode')}<small id="slow-v">${esc(slowLabel(f.slowmode || 0))}</small></span></button>` : ''}`;
+  panel.querySelector('.panel').append(box);
+  box.querySelector('#ttl-btn').onclick = async () => {
+    const v = await pickOption(t('autoDelete'), t('autoDeleteHint'), TTL_OPTS.map((x) => [ui.ttlLabel(x), x]), f.ttl || 0);
+    if (v === undefined || v === (f.ttl || 0)) return;
+    try { applyEvents(await tg.setAutoDelete(core, s, p || { is_self: true }, v)); f.ttl = v; const n = box.querySelector('#ttl-v'); if (n) n.textContent = ui.ttlLabel(v); } catch (err) { toast(err.message); }
+  };
+  const sb = box.querySelector('#slow-btn');
+  if (sb) sb.onclick = async () => {
+    const v = await pickOption(t('slowMode'), t('slowModeHint'), SLOW_OPTS.map((x) => [slowLabel(x), x]), f.slowmode || 0);
+    if (v === undefined || v === (f.slowmode || 0)) return;
+    try { await tg.setSlowMode(core, s, p, v); f.slowmode = v; const n = box.querySelector('#slow-v'); if (n) n.textContent = slowLabel(v); } catch (err) { toast(err.message); }
+  };
 }
 
 // ---------- shared media in the info panel ----------
@@ -1398,6 +1432,15 @@ async function showSettings(page = 'main') {
     if (!alive()) return; // the page changed while loading
     el.querySelector('#sess').innerHTML = list.map((x) => `<div class="item"><span>${x.current ? '💻' : '📱'}</span><span class="k">${esc(x.app)}<small>${esc(x.device)}, ${esc(x.platform)} · ${esc(x.ip)} ${esc(x.country)}</small><small>${x.current ? t('thisDevice') : date(x.active)}</small></span>${x.current ? '' : `<button class="danger" data-h="${x.hash}">${t('terminate')}</button>`}</div>`).join('');
     for (const b of el.querySelectorAll('[data-h]')) b.onclick = async () => { try { await tg.endSession(core, s, b.dataset.h); showSettings('privacy'); } catch (err) { toast(err.message); } };
+    if (list.some((x) => !x.current)) {
+      const end = document.createElement('button'); end.className = 'item danger'; end.id = 'end-others'; end.innerHTML = `<span>✋</span><span class="k">${t('endOthers')}</span>`;
+      el.querySelector('#sess').prepend(end);
+      end.onclick = () => {
+        const sheet = modal(`<h3>${t('endOthersAsk')}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('terminate')}</button></div>`);
+        sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+        sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { await tg.endOtherSessions(core, s); toast(t('othersEnded')); showSettings('privacy'); } catch (err) { toast(err.message); } };
+      };
+    }
   } else if (/^pv\d$/.test(page)) {
     const key = Number(page[2]);
     const pv = st.privacy[key] || await tg.privacy(core, s, key);
