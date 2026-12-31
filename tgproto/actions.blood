@@ -1215,3 +1215,38 @@ pub fn req_save_draft(kind: u32, id: i64, access_hash: i64, text: str, reply_to:
     tgproto.tl.fns.MessagesSaveDraft { reply_to: reply_header(reply_to), peer: input_peer(kind, id, access_hash), message: text.clone() }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- notification defaults for private chats, groups and channels ----------
+
+fn notify_scope(scope: u32) -> tgproto.tl.enums.InputNotifyPeer {
+    if scope == 0 { return tgproto.tl.enums.InputNotifyPeer.InputNotifyUsers(tgproto.tl.types.InputNotifyUsers {}) }
+    if scope == 1 { return tgproto.tl.enums.InputNotifyPeer.InputNotifyChats(tgproto.tl.types.InputNotifyChats {}) }
+    tgproto.tl.enums.InputNotifyPeer.InputNotifyBroadcasts(tgproto.tl.types.InputNotifyBroadcasts {})
+}
+
+/// scope: 0 private chats, 1 groups, 2 channels.
+pub fn req_get_notify_scope(scope: u32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountGetNotifySettings { peer: notify_scope(scope) }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_set_notify_scope(scope: u32, mute_until: i32, show_previews: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let settings = tgproto.tl.enums.InputPeerNotifySettings.InputPeerNotifySettings(tgproto.tl.types.InputPeerNotifySettings { mute_until: .Some(mute_until), show_previews: .Some(show_previews) })
+    tgproto.tl.fns.AccountUpdateNotifySettings { peer: notify_scope(scope), settings }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VNotify {
+    pub mute_until: i32
+    pub previews: bool
+}
+
+pub fn notify_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.PeerNotifySettings.read(mut r) catch { e => fail api("PeerNotifySettings decode at ${e.at}, id ${e.id}") }
+    let .PeerNotifySettings(ns) = v
+    std.json.encode(VNotify { mute_until: ns.mute_until ?? 0, previews: ns.show_previews ?? true })
+}

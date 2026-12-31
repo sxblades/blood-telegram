@@ -61,6 +61,14 @@ check('pin a message', pinEv.events.some((e) => e.kind === 'pinned' && e.peer ==
 check('the newest pinned message is the one just pinned', (await tg.pinned(core, s, grace))?.id === 9);
 const unpinEv = await tg.pinMessage(core, s, grace, 9, { unpin: true });
 check('unpin a message', unpinEv.events.some((e) => e.kind === 'unpinned' && e.ids.join() === '9') && !w.findMsg('u42', 9).pinned);
+check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
+await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
+const grpN = await tg.notifyScope(core, s, 1);
+check('turn off notifications for all groups', grpN.mute_until === 2147483647 && grpN.previews === false && (await tg.notifyScope(core, s, 0)).mute_until === 0);
+await tg.setNotifyScope(core, s, 1, {});
+await tg.mute(core, s, grace, 0);
+const dGrace = (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42'), dTeam = (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'c9');
+check('a chat with its own setting is told apart from one that follows the default', dGrace.mute_set && !dGrace.muted && !dTeam.mute_set);
 await tg.saveDraft(core, s, grace, 'черновик с сервера');
 check('draft saved on the server and listed with the chat', (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42').draft === 'черновик с сервера');
 await tg.saveDraft(core, s, grace, '');

@@ -206,6 +206,14 @@ export async function mute(core, s, peer, until) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_update_notify(...peerArgs(peer), until, a, b)));
 }
 
+/// Default notifications for a kind of chat: scope 0 private chats, 1 groups, 2 channels.
+export async function notifyScope(core, s, scope) {
+  return json(core, core.e.tg_notify_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_notify_scope(scope, a, b))));
+}
+export async function setNotifyScope(core, s, scope, { muteUntil = 0, previews = true } = {}) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_set_notify_scope(scope, muteUntil, previews ? 1 : 0, a, b)));
+}
+
 const PART = 512 * 1024, BIG = 10 * 1024 * 1024;
 /// Uploads bytes in 512 KB parts and sends them as a photo or a file. onProgress(done, total) after each part.
 export async function sendFile(core, s, peer, bytes, { name = 'file', mime = 'application/octet-stream', asPhoto = false, caption = '', replyTo = 0, onProgress = () => {} } = {}) {

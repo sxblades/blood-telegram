@@ -20,7 +20,7 @@ const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 let core, s, media, session;
 const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
 const st = {
-  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, syncedDraft: {}, folderCount: { 1: 0 }, more: { 0: true, 1: true },
+  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, syncedDraft: {}, scopes: [0, 1, 2].map(() => ({ mute_until: 0, previews: true })), folderCount: { 1: 0 }, more: { 0: true, 1: true },
   folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
   typing: new Map(), avatars: new Map(), lastTyping: 0,
 };
@@ -116,6 +116,7 @@ async function start(saved) {
   $('login').hidden = true; $('main').hidden = false;
   wire();
   const t0 = performance.now();
+  await loadScopes();
   await loadDialogs(0);
   $('stat').textContent = `${st.dialogs.size} chats · ${(performance.now() - t0).toFixed(0)} ms · Blood/WASM`;
   loadDialogs(1).catch(() => {});
@@ -171,6 +172,24 @@ const isGroup = (k) => k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast);
 const canWrite = (k) => !(k[0] === 'h' && peer(k)?.broadcast);
 function cache(k) { if (!st.msgs.has(k)) st.msgs.set(k, { byId: new Map(), all: false }); return st.msgs.get(k); }
 
+// ---------- notification defaults ----------
+/// 0 private chats, 1 groups, 2 channels: a chat without its own setting follows its kind's default.
+const scopeOf = (k) => k[0] === 'u' ? 0 : peer(k)?.broadcast ? 2 : 1;
+function effMuted(d) {
+  const until = d.mute_set ? d.mute_until : st.scopes[scopeOf(d.peer)].mute_until;
+  return until > Date.now() / 1000;
+}
+async function loadScopes() {
+  await Promise.all([0, 1, 2].map((i) => tg.notifyScope(core, s, i).then((v) => { st.scopes[i] = v; }).catch(() => {})));
+}
+async function setScope(i, patch) {
+  const v = { ...st.scopes[i], ...patch };
+  await tg.setNotifyScope(core, s, i, { muteUntil: v.mute_until, previews: v.previews });
+  st.scopes[i] = v;
+  for (const d of st.dialogs.values()) d.muted = effMuted(d);
+  renderChats(); if (st.open) updateMuteButton();
+}
+
 async function loadDialogs(folder, more = false) {
   const list = [...st.dialogs.values()].filter((d) => d.folder === folder);
   let offset = null;
@@ -180,7 +199,7 @@ async function loadDialogs(folder, more = false) {
   for (const m of res.messages) cache(m.peer).byId.set(m.id, m);
   for (const d of res.dialogs) {
     const top = res.messages.find((m) => m.peer === d.peer && m.id === d.top_message);
-    st.dialogs.set(d.peer, { ...d, folder, top });
+    st.dialogs.set(d.peer, { ...d, folder, top, muted: effMuted(d) });
     // A draft written on another device shows here too, unless this browser has its own.
     if (d.draft) { st.syncedDraft[d.peer] = d.draft; if (!(d.peer in drafts()) && d.peer !== st.open) saveDraft(d.peer, d.draft, false); }
   }
@@ -823,7 +842,7 @@ function notify(m) {
     try { audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = 0.05; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.12); } catch {}
   }
   if (prefs.notify && document.hidden && globalThis.Notification?.permission === 'granted') {
-    const n = new Notification(nameOf(m.peer), { body: prefs.previews ? ui.previewText(m) : t('message'), tag: m.peer });
+    const n = new Notification(nameOf(m.peer), { body: prefs.previews && st.scopes[scopeOf(m.peer)].previews ? ui.previewText(m) : t('message'), tag: m.peer });
     n.onclick = () => { focus(); openChat(m.peer); n.close(); };
   }
 }
@@ -972,7 +991,13 @@ function addShared(panel, k, what = 'media') {
 }
 async function setMuted(k, on) {
   const d = st.dialogs.get(k);
-  try { await tg.mute(core, s, peer(k), on ? 2147483647 : 0); if (d) d.muted = on; renderChats(); updateMuteButton(); toast(on ? t('mute') : t('unmute')); } catch (err) { toast(err.message); }
+  try { await tg.mute(core, s, peer(k), on ? 2147483647 : 0); if (d) { d.muted = on; d.mute_set = true; d.mute_until = on ? 2147483647 : 0; } renderChats(); updateMuteButton(); toast(on ? t('mute') : t('unmute')); } catch (err) { toast(err.message); }
+}
+/// "3 exceptions" under a kind's switch: chats of that kind with their own setting that differs.
+function scopeNote(i) {
+  const on = !(st.scopes[i].mute_until > Date.now() / 1000);
+  const n = [...st.dialogs.values()].filter((d) => d.mute_set && scopeOf(d.peer) === i && (d.mute_until > Date.now() / 1000) === on).length;
+  return n ? t('exceptions', n) : (on ? t('on') : t('off'));
 }
 function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
 
@@ -1079,8 +1104,9 @@ function muteMenu(k, x, y) {
   for (const b of ctx.querySelectorAll('[data-m]')) b.onclick = async () => {
     closePopups(); const sec = Number(b.dataset.m);
     try {
-      await tg.mute(core, s, peer(k), sec < 0 ? 0 : sec === 0 ? 2147483647 : Math.floor(Date.now() / 1000) + sec);
-      if (d) { d.muted = sec >= 0; d.muteUntil = sec > 0 ? Date.now() + sec * 1000 : 0; } renderChats(); updateMuteButton(); toast(t(sec < 0 ? 'unmute' : opts.find((o) => o[1] === sec)[0]));
+      const until = sec < 0 ? 0 : sec === 0 ? 2147483647 : Math.floor(Date.now() / 1000) + sec;
+      await tg.mute(core, s, peer(k), until);
+      if (d) { d.mute_set = true; d.mute_until = until; d.muted = sec >= 0; d.muteUntil = sec > 0 ? Date.now() + sec * 1000 : 0; } renderChats(); updateMuteButton(); toast(t(sec < 0 ? 'unmute' : opts.find((o) => o[1] === sec)[0]));
     } catch (err) { toast(err.message); }
   };
 }
@@ -1304,7 +1330,17 @@ async function showSettings(page = 'main') {
   } else if (page === 'notifications') {
     el.innerHTML = `${back('main')}<div class="sect"><label class="item"><span class="k">${t('desktopNotes')}</span><input type="checkbox" class="switch" id="p-notify" ${prefs.notify ? 'checked' : ''}></label>
       <label class="item"><span class="k">${t('previews')}</span><input type="checkbox" class="switch" id="p-prev" ${prefs.previews ? 'checked' : ''}></label>
-      <label class="item"><span class="k">${t('sound')}</span><input type="checkbox" class="switch" id="p-sound" ${prefs.sound ? 'checked' : ''}></label></div>`;
+      <label class="item"><span class="k">${t('sound')}</span><input type="checkbox" class="switch" id="p-sound" ${prefs.sound ? 'checked' : ''}></label></div>
+      ${['scopeUsers', 'scopeGroups', 'scopeChannels'].map((name, i) => `<div class="sect"><h4>${t(name)}</h4>
+        <label class="item"><span class="k">${t('notifications')}<small>${scopeNote(i)}</small></span><input type="checkbox" class="switch" data-scope="${i}" ${st.scopes[i].mute_until > Date.now() / 1000 ? '' : 'checked'}></label>
+        <label class="item"><span class="k">${t('previews')}</span><input type="checkbox" class="switch" data-scope-prev="${i}" ${st.scopes[i].previews ? 'checked' : ''}></label></div>`).join('')}`;
+    for (const b of el.querySelectorAll('[data-scope]')) b.onchange = async (e) => {
+      const i = Number(b.dataset.scope);
+      try { await setScope(i, { mute_until: e.target.checked ? 0 : 2147483647 }); b.parentElement.querySelector('small').textContent = scopeNote(i); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+    };
+    for (const b of el.querySelectorAll('[data-scope-prev]')) b.onchange = async (e) => {
+      try { await setScope(Number(b.dataset.scopePrev), { previews: e.target.checked }); } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+    };
     el.querySelector('#p-notify').onchange = async (e) => {
       if (e.target.checked && globalThis.Notification && Notification.permission !== 'granted') { const r = await Notification.requestPermission(); if (r !== 'granted') e.target.checked = false; }
       prefs.notify = e.target.checked; savePrefs();

@@ -155,6 +155,9 @@ pub struct VDialog {
     pub read_inbox_max_id: i32
     pub read_outbox_max_id: i32
     pub muted: bool
+    /// Whether this chat has its own mute setting; without one the chat follows its kind's default.
+    pub mute_set: bool
+    pub mute_until: i32
     pub pinned: bool
     pub folder_id: i32
     @std.Json(omit_empty)
@@ -630,7 +633,7 @@ pub fn dialogs_json(data: [u8]) -> str fails { ApiError } {
         dialogs.push(VDialog {
             peer: peer_key(x.peer), top_message: x.top_message, unread: x.unread_count, mentions: x.unread_mentions_count,
             read_inbox_max_id: x.read_inbox_max_id, read_outbox_max_id: x.read_outbox_max_id,
-            muted: (ns.mute_until ?? 0) > now_muted_until, pinned: x.pinned, folder_id: x.folder_id ?? 0, draft
+            muted: (ns.mute_until ?? 0) > now_muted_until, mute_set: ns.mute_until is .Some(_), mute_until: ns.mute_until ?? 0, pinned: x.pinned, folder_id: x.folder_id ?? 0, draft
         })
     }
     let out: Vec<VMsg> = []

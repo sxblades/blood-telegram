@@ -718,6 +718,18 @@ pub fn tg_req_pin_message(kind: u32, id: i64, access_hash: i64, msg_id: i32, fla
 @export("tg_req_save_draft")
 pub fn tg_req_save_draft(kind: u32, id: i64, access_hash: i64, text: [u8], reply_to: i32, mut out: [u8]) -> i32 { put_out(req_save_draft(kind, id, access_hash, utf8(text), reply_to), mut out) }
 
+@export("tg_req_get_notify_scope")
+pub fn tg_req_get_notify_scope(scope: u32, mut out: [u8]) -> i32 { put_out(req_get_notify_scope(scope), mut out) }
+
+@export("tg_req_set_notify_scope")
+pub fn tg_req_set_notify_scope(scope: u32, mute_until: i32, previews: u32, mut out: [u8]) -> i32 { put_out(req_set_notify_scope(scope, mute_until, previews != 0), mut out) }
+
+@export("tg_notify_json")
+pub fn tg_notify_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = notify_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

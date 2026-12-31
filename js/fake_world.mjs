@@ -88,7 +88,7 @@ export class FakeWorld {
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
     ];
     this.contactIds = [42n, 43n];
-    this.privacy = new Map(); this.blockedSet = new Set();
+    this.privacy = new Map(); this.scopes = {}; this.blockedSet = new Set();
     this.filters = [{ _: 'dialogFilter', id: 2, title: { _: 'textWithEntities', text: 'Work', entities: [] }, groups: true, pinned_peers: [], include_peers: [{ _: 'inputPeerChat', chat_id: 9n }], exclude_peers: [] }];
     this.dialogs.get('h100').msgs[1].media.webpage.photo = this.photoMedia(555n).photo;
     this.stickerDocs = [this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1500)]), homeDc, 5001n), this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1600)]), homeDc, 5002n)];
@@ -198,7 +198,7 @@ export class FakeWorld {
         const limited = list.slice(0, q.limit);
         const dialogs = limited.map(([k, d]) => ({ _: 'dialog', peer: peerTL(k), top_message: d.msgs.at(-1).id, read_inbox_max_id: d.msgs.at(-1).id - d.unread, read_outbox_max_id: d.readOut || 0,
           ...(d.draft ? { draft: { _: 'draftMessage', message: d.draft, date: this.now() } } : {}), unread_count: d.unread, unread_mentions_count: d.mentions || 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
-          notify_settings: { _: 'peerNotifySettings', ...(d.muted ? { mute_until: 2147483647 } : {}) }, ...(folder ? { folder_id: folder } : {}) }));
+          notify_settings: { _: 'peerNotifySettings', ...(d.muted ? { mute_until: 2147483647 } : d.unmuted ? { mute_until: 0 } : {}) }, ...(folder ? { folder_id: folder } : {}) }));
         const tops = limited.map(([k, d]) => [k, d.msgs.at(-1)]);
         const rel = this.related(limited.map(([k]) => k), tops);
         return { _: 'messages.dialogs', dialogs, messages: tops.map(([k, m]) => this.msgTL(k, m)), ...rel };
@@ -454,7 +454,8 @@ export class FakeWorld {
         device_model: s.device, platform: s.platform, system_version: s.system, api_id: 1, app_name: s.app.split(' ').slice(0, -1).join(' '), app_version: s.app.split(' ').at(-1),
         date_created: BASE, date_active: BASE + 1000, ip: s.ip, country: s.country, region: '' })) };
       case 'account.resetAuthorization': { this.sessions = this.sessions.filter((s) => s.hash !== q.hash); return ok; }
-      case 'account.updateNotifySettings': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); if (d) d.muted = (q.settings.mute_until || 0) > 0; this.lastMuteUntil = q.settings.mute_until || 0; return ok; }
+      case 'account.getNotifySettings': { const sc = this.scopes[q.peer._] || {}; return { _: 'peerNotifySettings', ...(sc.mute_until ? { mute_until: sc.mute_until } : {}), show_previews: sc.show_previews !== false }; }
+      case 'account.updateNotifySettings': if (q.peer._ !== 'inputNotifyPeer') { this.scopes[q.peer._] = { mute_until: q.settings.mute_until || 0, show_previews: q.settings.show_previews !== false }; return ok; } { const d = this.dialogs.get(this.keyOf(q.peer.peer)); if (d) { d.muted = (q.settings.mute_until || 0) > 0; d.unmuted = !d.muted; } this.lastMuteUntil = q.settings.mute_until || 0; return ok; }
       case 'auth.exportAuthorization': {
         if (q.dc_id === ctx.keyDc) return { error: [400, 'DC_ID_INVALID'] };
         const id = BigInt(ctx.fake.exported.size + 1), token = rnd(32); ctx.fake.exported.set(id, token);
