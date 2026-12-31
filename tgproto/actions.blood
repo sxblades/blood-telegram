@@ -1425,3 +1425,55 @@ pub fn req_get_replies(kind: u32, id: i64, access_hash: i64, msg_id: i32, offset
     tgproto.tl.fns.MessagesGetReplies { peer: input_peer(kind, id, access_hash), msg_id, offset_id, offset_date: 0, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- topics in forum supergroups ----------
+
+pub fn req_get_topics(id: i64, access_hash: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetForumTopics { peer: input_peer(3, id, access_hash), offset_date: 0, offset_id: 0, offset_topic: 0, limit }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_create_topic(id: i64, access_hash: i64, title: str, random_id: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesCreateForumTopic { peer: input_peer(3, id, access_hash), title: title.clone(), random_id }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VTopic {
+    pub id: i32
+    pub title: str
+    pub icon_color: i32
+    pub top_message: i32
+    pub unread: i32
+    pub closed: bool
+    pub pinned: bool
+}
+
+@derive(std.Json)
+pub struct VTopics {
+    pub me: str
+    pub count: i32
+    pub topics: Vec<VTopic>
+    /// The topics' newest messages.
+    pub messages: Vec<VMsg>
+    pub peers: Vec<VPeer>
+}
+
+pub fn topics_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesForumTopics.read(mut r) catch { e => fail api("messages.ForumTopics decode at ${e.at}, id ${e.id}") }
+    let .MessagesForumTopics(x) = v
+    let me = ""
+    let peers = peers_of(x.users, x.chats, mut me)
+    let topics: Vec<VTopic> = []
+    for t in x.topics {
+        if t is .ForumTopic(ft) {
+            topics.push(VTopic { id: ft.id, title: ft.title.clone(), icon_color: ft.icon_color, top_message: ft.top_message, unread: ft.unread_count, closed: ft.closed, pinned: ft.pinned })
+        }
+    }
+    let msgs: Vec<VMsg> = []
+    for m in x.messages { if msg_view(m, me) is .Some(mv) { msgs.push(mv) } }
+    std.json.encode(VTopics { me, count: x.count, topics, messages: msgs, peers })
+}

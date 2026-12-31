@@ -781,6 +781,18 @@ pub fn tg_discussion_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_get_topics")
+pub fn tg_req_get_topics(id: i64, access_hash: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_get_topics(id, access_hash, limit), mut out) }
+
+@export("tg_req_create_topic")
+pub fn tg_req_create_topic(id: i64, access_hash: i64, title: [u8], random_id: i64, mut out: [u8]) -> i32 { put_out(req_create_topic(id, access_hash, utf8(title), random_id), mut out) }
+
+@export("tg_topics_json")
+pub fn tg_topics_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = topics_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

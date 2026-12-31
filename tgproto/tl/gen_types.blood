@@ -13194,7 +13194,7 @@ pub fn tgproto.tl.types.ContactsBlockedSlice.skip_bare(mut r: tgproto.tl.Reader)
 
 /// `messages.dialogs` = messages.Dialogs
 pub struct tgproto.tl.types.MessagesDialogs {
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub dialogs: Vec<tgproto.tl.enums.Dialog>
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
@@ -13211,7 +13211,7 @@ pub fn tgproto.tl.types.MessagesDialogs.write_bare(x: tgproto.tl.types.MessagesD
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     tgproto.tl.put_vector_len(mut out, x.dialogs.len())
@@ -13233,14 +13233,12 @@ pub fn tgproto.tl.types.MessagesDialogs.write_bare(x: tgproto.tl.types.MessagesD
 }
 pub fn tgproto.tl.types.MessagesDialogs.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesDialogs fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000001 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -13300,7 +13298,7 @@ pub fn tgproto.tl.types.MessagesDialogs.skip_bare(mut r: tgproto.tl.Reader) fail
 /// `messages.dialogsSlice` = messages.Dialogs
 pub struct tgproto.tl.types.MessagesDialogsSlice {
     pub count: i32
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub dialogs: Vec<tgproto.tl.enums.Dialog>
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
@@ -13318,7 +13316,7 @@ pub fn tgproto.tl.types.MessagesDialogsSlice.write_bare(x: tgproto.tl.types.Mess
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     tgproto.tl.put_vector_len(mut out, x.dialogs.len())
@@ -13341,14 +13339,12 @@ pub fn tgproto.tl.types.MessagesDialogsSlice.write_bare(x: tgproto.tl.types.Mess
 pub fn tgproto.tl.types.MessagesDialogsSlice.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesDialogsSlice fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
     let r_count = r.i32()?
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000001 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -13428,7 +13424,7 @@ pub fn tgproto.tl.types.MessagesDialogsNotModified.skip_bare(mut r: tgproto.tl.R
 /// `messages.messages` = messages.Messages
 pub struct tgproto.tl.types.MessagesMessages {
     pub messages: Vec<tgproto.tl.enums.Message>
-    pub topics: Vec<tgproto.tl.Raw>
+    pub topics: Vec<tgproto.tl.enums.ForumTopic>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
 }
@@ -13443,7 +13439,7 @@ pub fn tgproto.tl.types.MessagesMessages.write_bare(x: tgproto.tl.types.Messages
     }
     tgproto.tl.put_vector_len(mut out, x.topics.len())
     for e_0 in x.topics {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
@@ -13461,12 +13457,10 @@ pub fn tgproto.tl.types.MessagesMessages.read(mut r: tgproto.tl.Reader) -> tgpro
         let e_0 = tgproto.tl.enums.Message.read(mut r)?
         r_messages.push(move e_0)
     }
-    let r_topics: Vec<tgproto.tl.Raw> = []
+    let r_topics: Vec<tgproto.tl.enums.ForumTopic> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.ForumTopic.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
         r_topics.push(move e_0)
     }
     let r_chats: Vec<tgproto.tl.enums.Chat> = []
@@ -13510,7 +13504,7 @@ pub struct tgproto.tl.types.MessagesMessagesSlice {
     pub offset_id_offset: Option<i32> = .None
     pub search_flood: Option<tgproto.tl.Raw> = .None
     pub messages: Vec<tgproto.tl.enums.Message>
-    pub topics: Vec<tgproto.tl.Raw>
+    pub topics: Vec<tgproto.tl.enums.ForumTopic>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
 }
@@ -13541,7 +13535,7 @@ pub fn tgproto.tl.types.MessagesMessagesSlice.write_bare(x: tgproto.tl.types.Mes
     }
     tgproto.tl.put_vector_len(mut out, x.topics.len())
     for e_0 in x.topics {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
@@ -13579,12 +13573,10 @@ pub fn tgproto.tl.types.MessagesMessagesSlice.read(mut r: tgproto.tl.Reader) -> 
         let e_0 = tgproto.tl.enums.Message.read(mut r)?
         r_messages.push(move e_0)
     }
-    let r_topics: Vec<tgproto.tl.Raw> = []
+    let r_topics: Vec<tgproto.tl.enums.ForumTopic> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.ForumTopic.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
         r_topics.push(move e_0)
     }
     let r_chats: Vec<tgproto.tl.enums.Chat> = []
@@ -13638,7 +13630,7 @@ pub struct tgproto.tl.types.MessagesChannelMessages {
     pub count: i32
     pub offset_id_offset: Option<i32> = .None
     pub messages: Vec<tgproto.tl.enums.Message>
-    pub topics: Vec<tgproto.tl.Raw>
+    pub topics: Vec<tgproto.tl.enums.ForumTopic>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
 }
@@ -13662,7 +13654,7 @@ pub fn tgproto.tl.types.MessagesChannelMessages.write_bare(x: tgproto.tl.types.M
     }
     tgproto.tl.put_vector_len(mut out, x.topics.len())
     for e_0 in x.topics {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
@@ -13689,12 +13681,10 @@ pub fn tgproto.tl.types.MessagesChannelMessages.read(mut r: tgproto.tl.Reader) -
         let e_0 = tgproto.tl.enums.Message.read(mut r)?
         r_messages.push(move e_0)
     }
-    let r_topics: Vec<tgproto.tl.Raw> = []
+    let r_topics: Vec<tgproto.tl.enums.ForumTopic> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.ForumTopic.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
         r_topics.push(move e_0)
     }
     let r_chats: Vec<tgproto.tl.enums.Chat> = []
@@ -20656,7 +20646,7 @@ pub fn tgproto.tl.types.UpdatesDifferenceEmpty.skip_bare(mut r: tgproto.tl.Reade
 
 /// `updates.difference` = updates.Difference
 pub struct tgproto.tl.types.UpdatesDifference {
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub new_messages: Vec<tgproto.tl.enums.Message>
     pub new_encrypted_messages: Vec<tgproto.tl.Raw>
     pub other_updates: Vec<tgproto.tl.enums.Update>
@@ -20675,7 +20665,7 @@ pub fn tgproto.tl.types.UpdatesDifference.write_bare(x: tgproto.tl.types.Updates
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     tgproto.tl.put_vector_len(mut out, x.new_messages.len())
@@ -20702,14 +20692,12 @@ pub fn tgproto.tl.types.UpdatesDifference.write_bare(x: tgproto.tl.types.Updates
 }
 pub fn tgproto.tl.types.UpdatesDifference.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.UpdatesDifference fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000001 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -20782,7 +20770,7 @@ pub fn tgproto.tl.types.UpdatesDifference.skip_bare(mut r: tgproto.tl.Reader) fa
 
 /// `updates.differenceSlice` = updates.Difference
 pub struct tgproto.tl.types.UpdatesDifferenceSlice {
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub new_messages: Vec<tgproto.tl.enums.Message>
     pub new_encrypted_messages: Vec<tgproto.tl.Raw>
     pub other_updates: Vec<tgproto.tl.enums.Update>
@@ -20801,7 +20789,7 @@ pub fn tgproto.tl.types.UpdatesDifferenceSlice.write_bare(x: tgproto.tl.types.Up
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     tgproto.tl.put_vector_len(mut out, x.new_messages.len())
@@ -20828,14 +20816,12 @@ pub fn tgproto.tl.types.UpdatesDifferenceSlice.write_bare(x: tgproto.tl.types.Up
 }
 pub fn tgproto.tl.types.UpdatesDifferenceSlice.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.UpdatesDifferenceSlice fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000001 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -27748,7 +27734,7 @@ pub fn tgproto.tl.types.UpdatesChannelDifferenceEmpty.skip_bare(mut r: tgproto.t
 pub struct tgproto.tl.types.UpdatesChannelDifferenceTooLong {
     pub final: bool = false
     pub timeout: Option<i32> = .None
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub dialog: tgproto.tl.enums.Dialog
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
@@ -27770,7 +27756,7 @@ pub fn tgproto.tl.types.UpdatesChannelDifferenceTooLong.write_bare(x: tgproto.tl
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     x.dialog.write(mut out)
@@ -27795,14 +27781,12 @@ pub fn tgproto.tl.types.UpdatesChannelDifferenceTooLong.read(mut r: tgproto.tl.R
         let o_v = r.i32()?
         r_timeout = .Some(move o_v)
     }
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000004 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -27859,7 +27843,7 @@ pub struct tgproto.tl.types.UpdatesChannelDifference {
     pub final: bool = false
     pub pts: i32
     pub timeout: Option<i32> = .None
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub new_messages: Vec<tgproto.tl.enums.Message>
     pub other_updates: Vec<tgproto.tl.enums.Update>
     pub chats: Vec<tgproto.tl.enums.Chat>
@@ -27882,7 +27866,7 @@ pub fn tgproto.tl.types.UpdatesChannelDifference.write_bare(x: tgproto.tl.types.
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     tgproto.tl.put_vector_len(mut out, x.new_messages.len())
@@ -27911,14 +27895,12 @@ pub fn tgproto.tl.types.UpdatesChannelDifference.read(mut r: tgproto.tl.Reader) 
         let o_v = r.i32()?
         r_timeout = .Some(move o_v)
     }
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000004 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -31420,7 +31402,7 @@ pub fn tgproto.tl.types.InlineBotSwitchPM.skip_bare(mut r: tgproto.tl.Reader) fa
 
 /// `messages.peerDialogs` = messages.PeerDialogs
 pub struct tgproto.tl.types.MessagesPeerDialogs {
-    pub topics: Option<Vec<tgproto.tl.Raw>> = .None
+    pub topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     pub dialogs: Vec<tgproto.tl.enums.Dialog>
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
@@ -31438,7 +31420,7 @@ pub fn tgproto.tl.types.MessagesPeerDialogs.write_bare(x: tgproto.tl.types.Messa
     if x.topics is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     tgproto.tl.put_vector_len(mut out, x.dialogs.len())
@@ -31461,14 +31443,12 @@ pub fn tgproto.tl.types.MessagesPeerDialogs.write_bare(x: tgproto.tl.types.Messa
 }
 pub fn tgproto.tl.types.MessagesPeerDialogs.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesPeerDialogs fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let r_topics: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_topics: Option<Vec<tgproto.tl.enums.ForumTopic>> = .None
     if f_flags & 0x00000001 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.ForumTopic> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.ForumTopic.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
             o_v.push(move e_0)
         }
         r_topics = .Some(move o_v)
@@ -37937,19 +37917,17 @@ pub fn tgproto.tl.types.ChannelAdminLogEventActionToggleForum.skip_bare(mut r: t
 
 /// `channelAdminLogEventActionCreateTopic` = ChannelAdminLogEventAction
 pub struct tgproto.tl.types.ChannelAdminLogEventActionCreateTopic {
-    pub topic: tgproto.tl.Raw
+    pub topic: tgproto.tl.enums.ForumTopic
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionCreateTopic.write(x: tgproto.tl.types.ChannelAdminLogEventActionCreateTopic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x58707D28)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionCreateTopic.write_bare(x: tgproto.tl.types.ChannelAdminLogEventActionCreateTopic, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.topic)
+    x.topic.write(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionCreateTopic.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelAdminLogEventActionCreateTopic fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.ForumTopic.skip(mut r)?
-    let r_topic = r.since(s_0)
+    let r_topic = tgproto.tl.enums.ForumTopic.read(mut r)?
     tgproto.tl.types.ChannelAdminLogEventActionCreateTopic { topic: move r_topic, }
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionCreateTopic.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -37958,24 +37936,20 @@ pub fn tgproto.tl.types.ChannelAdminLogEventActionCreateTopic.skip_bare(mut r: t
 
 /// `channelAdminLogEventActionEditTopic` = ChannelAdminLogEventAction
 pub struct tgproto.tl.types.ChannelAdminLogEventActionEditTopic {
-    pub prev_topic: tgproto.tl.Raw
-    pub new_topic: tgproto.tl.Raw
+    pub prev_topic: tgproto.tl.enums.ForumTopic
+    pub new_topic: tgproto.tl.enums.ForumTopic
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionEditTopic.write(x: tgproto.tl.types.ChannelAdminLogEventActionEditTopic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF06FE208)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionEditTopic.write_bare(x: tgproto.tl.types.ChannelAdminLogEventActionEditTopic, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.prev_topic)
-    tgproto.tl.put_raw(mut out, x.new_topic)
+    x.prev_topic.write(mut out)
+    x.new_topic.write(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionEditTopic.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelAdminLogEventActionEditTopic fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.ForumTopic.skip(mut r)?
-    let r_prev_topic = r.since(s_0)
-    let s_0 = r.offset()
-    tgproto.tl.enums.ForumTopic.skip(mut r)?
-    let r_new_topic = r.since(s_0)
+    let r_prev_topic = tgproto.tl.enums.ForumTopic.read(mut r)?
+    let r_new_topic = tgproto.tl.enums.ForumTopic.read(mut r)?
     tgproto.tl.types.ChannelAdminLogEventActionEditTopic { prev_topic: move r_prev_topic, new_topic: move r_new_topic, }
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionEditTopic.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -37985,19 +37959,17 @@ pub fn tgproto.tl.types.ChannelAdminLogEventActionEditTopic.skip_bare(mut r: tgp
 
 /// `channelAdminLogEventActionDeleteTopic` = ChannelAdminLogEventAction
 pub struct tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic {
-    pub topic: tgproto.tl.Raw
+    pub topic: tgproto.tl.enums.ForumTopic
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic.write(x: tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xAE168909)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic.write_bare(x: tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.topic)
+    x.topic.write(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.ForumTopic.skip(mut r)?
-    let r_topic = r.since(s_0)
+    let r_topic = tgproto.tl.enums.ForumTopic.read(mut r)?
     tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic { topic: move r_topic, }
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -38006,8 +37978,8 @@ pub fn tgproto.tl.types.ChannelAdminLogEventActionDeleteTopic.skip_bare(mut r: t
 
 /// `channelAdminLogEventActionPinTopic` = ChannelAdminLogEventAction
 pub struct tgproto.tl.types.ChannelAdminLogEventActionPinTopic {
-    pub prev_topic: Option<tgproto.tl.Raw> = .None
-    pub new_topic: Option<tgproto.tl.Raw> = .None
+    pub prev_topic: Option<tgproto.tl.enums.ForumTopic> = .None
+    pub new_topic: Option<tgproto.tl.enums.ForumTopic> = .None
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionPinTopic.write(x: tgproto.tl.types.ChannelAdminLogEventActionPinTopic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x5D8D353B)
@@ -38019,26 +37991,22 @@ pub fn tgproto.tl.types.ChannelAdminLogEventActionPinTopic.write_bare(x: tgproto
     if x.new_topic.is_some() { f_flags |= 0x00000002 }
     out.push_u32_le(f_flags)
     if x.prev_topic is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.new_topic is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionPinTopic.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelAdminLogEventActionPinTopic fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let r_prev_topic: Option<tgproto.tl.Raw> = .None
+    let r_prev_topic: Option<tgproto.tl.enums.ForumTopic> = .None
     if f_flags & 0x00000001 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.ForumTopic.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.ForumTopic.read(mut r)?
         r_prev_topic = .Some(move o_v)
     }
-    let r_new_topic: Option<tgproto.tl.Raw> = .None
+    let r_new_topic: Option<tgproto.tl.enums.ForumTopic> = .None
     if f_flags & 0x00000002 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.ForumTopic.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.ForumTopic.read(mut r)?
         r_new_topic = .Some(move o_v)
     }
     tgproto.tl.types.ChannelAdminLogEventActionPinTopic { prev_topic: move r_prev_topic, new_topic: move r_new_topic, }
@@ -51579,7 +51547,7 @@ pub struct tgproto.tl.types.MessagesForumTopics {
     pub order_by_create_date: bool = false
     pub top_icons: Option<Vec<i64>> = .None
     pub count: i32
-    pub topics: Vec<tgproto.tl.Raw>
+    pub topics: Vec<tgproto.tl.enums.ForumTopic>
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
@@ -51603,7 +51571,7 @@ pub fn tgproto.tl.types.MessagesForumTopics.write_bare(x: tgproto.tl.types.Messa
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.topics.len())
     for e_0 in x.topics {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.messages.len())
     for e_0 in x.messages {
@@ -51633,12 +51601,10 @@ pub fn tgproto.tl.types.MessagesForumTopics.read(mut r: tgproto.tl.Reader) -> tg
         r_top_icons = .Some(move o_v)
     }
     let r_count = r.i32()?
-    let r_topics: Vec<tgproto.tl.Raw> = []
+    let r_topics: Vec<tgproto.tl.enums.ForumTopic> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.ForumTopic.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.ForumTopic.read(mut r)?
         r_topics.push(move e_0)
     }
     let r_messages: Vec<tgproto.tl.enums.Message> = []

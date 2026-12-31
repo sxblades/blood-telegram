@@ -298,8 +298,10 @@ function renderChats() {
 function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on; renderChats(); }
 
 // ---------- opening a chat ----------
-async function openChat(k, { around = 0 } = {}) {
+async function openChat(k, { around = 0, topic = 0 } = {}) {
   closePopups();
+  st.topic = topic || null;
+  if (peer(k)?.forum && !st.topic) return showTopics(k);
   if (st.open && st.open !== k && !st.edit) saveDraft(st.open, $('text').value);
   if (st.open !== k) { $('text').value = drafts()[k] || ''; grow(); }
   $('pinned').hidden = true; $('sched-btn').hidden = true;
@@ -313,6 +315,17 @@ async function openChat(k, { around = 0 } = {}) {
   renderHead(); renderChats(); updateMuteButton();
   const c = cache(k);
   if (around) c.byId.clear();
+  if (st.topic) {
+    $('msgs').innerHTML = `<li class="service">${t('loading')}</li>`;
+    const res = await tg.topicHistory(core, s, peer(k), st.topic, { limit: 50 });
+    addPeers(res.peers);
+    if (st.open !== k) return;
+    for (const m of res.messages) c.byId.set(m.id, m);
+    (c.topicAll ||= {})[st.topic] = res.messages.length < 50;
+    renderHead(); renderMessages(true); markRead();
+    if (canWrite(k)) $('text').focus();
+    return;
+  }
   if (!c.loaded || around) {
     $('msgs').innerHTML = `<li class="service">${t('loading')}</li>`;
     const res = await tg.history(core, s, peer(k) || { is_self: k === st.me }, { limit: 50, offsetId: around ? around + 25 : 0 });
@@ -328,6 +341,15 @@ async function openChat(k, { around = 0 } = {}) {
 
 function renderHead() {
   const k = st.open, p = peer(k);
+  if (p?.forum) {
+    const tp = st.topics?.[k]?.topics.find((x) => x.id === st.topic);
+    $('topic-back').hidden = !st.topic;
+    if (st.topic) {
+      $('head-avatar').outerHTML = `<div class="avatar small topic-ic" id="head-avatar" style="background:${topicColor(tp?.icon_color)}">${esc((tp?.title || '#')[0])}</div>`;
+      $('title').textContent = tp?.title || t('topic'); $('sub').textContent = nameOf(k); $('sub').className = '';
+      return;
+    }
+  } else $('topic-back').hidden = true;
   $('head-avatar').outerHTML = avatar(k, 'small').replace('class="avatar', 'id="head-avatar" class="avatar');
   fillAvatars($('chat-head'));
   $('title').textContent = nameOf(k);
@@ -337,8 +359,16 @@ function renderHead() {
 }
 
 // ---------- messages ----------
-function sorted(k) { return [...cache(k).byId.values()].sort((a, b) => a.id - b.id); }
+function sorted(k) {
+  const all = [...cache(k).byId.values()].sort((a, b) => a.id - b.id);
+  // In a forum topic only that topic's messages show (General holds those with no topic).
+  return k === st.open && st.topic ? all.filter((m) => (m.topic || 1) === st.topic) : all;
+}
+/// What a message I send replies to: the message I picked, or in a forum topic the topic itself.
+const replyTarget = () => st.reply || (st.topic > 1 ? st.topic : 0);
 function renderMessages(toBottom = false) {
+  // A forum shows its topics until one is open; new activity refreshes that list.
+  if (peer(st.open)?.forum && !st.topic) { clearTimeout(st.topicsTimer); st.topicsTimer = setTimeout(() => { if (peer(st.open)?.forum && !st.topic) showTopics(st.open); }, 300); return; }
   const k = st.open, list = sorted(k), wrap = $('msgs-wrap');
   const before = wrap.scrollHeight - wrap.scrollTop;
   let html = '', lastDay = '';
@@ -665,11 +695,18 @@ function updateJump() {
   $('jump-n').textContent = d?.unread || '';
 }
 async function loadOlder() {
-  const k = st.open, c = cache(k);
-  if (!k || c.all || c.loading) return;
+  const k = st.open, c = cache(k), topic = st.topic;
+  if (!k || c.loading || (topic ? c.topicAll?.[topic] : c.all)) return;
   c.loading = true;
   try {
     const oldest = sorted(k)[0]?.id || 0;
+    if (topic) {
+      const res = await tg.topicHistory(core, s, peer(k), topic, { limit: 50, offsetId: oldest });
+      addPeers(res.peers); for (const m of res.messages) c.byId.set(m.id, m);
+      (c.topicAll ||= {})[topic] = res.messages.length < 50;
+      if (st.open === k && st.topic === topic) renderMessages();
+      return;
+    }
     const res = await tg.history(core, s, peer(k) || { is_self: true }, { limit: 50, offsetId: oldest });
     addPeers(res.peers);
     for (const m of res.messages) c.byId.set(m.id, m);
@@ -747,7 +784,7 @@ function newPollSheet() {
     if (!question || rows.length < 2 || (quiz.checked && !rows.some((r) => r.right))) { toast(quiz.checked && rows.length >= 2 && question ? t('rightAnswer') : t('pollNeeds')); return; }
     $('modal').hidden = true;
     try {
-      applyEvents(await tg.sendPoll(core, s, peer(k) || { is_self: true }, { question, answers: rows.map((r) => r.text), multiple: multi.checked, quiz: quiz.checked, correct: Math.max(0, rows.findIndex((r) => r.right)), public: !sheet.querySelector('#poll-anon').checked }, { replyTo: st.reply || 0 }));
+      applyEvents(await tg.sendPoll(core, s, peer(k) || { is_self: true }, { question, answers: rows.map((r) => r.text), multiple: multi.checked, quiz: quiz.checked, correct: Math.max(0, rows.findIndex((r) => r.right)), public: !sheet.querySelector('#poll-anon').checked }, { replyTo: replyTarget() }));
       st.reply = null; showBar();
     } catch (err) { toast(err.message); }
   };
@@ -761,7 +798,7 @@ function shareLocation() {
     const { latitude: lat, longitude: lon } = pos.coords;
     const sheet = modal(`<h3>${t('sendLocation')}</h3><p class="muted">${lat.toFixed(5)}, ${lon.toFixed(5)}</p><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('send')}</button></div>`);
     sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
-    sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { applyEvents(await tg.sendLocation(core, s, peer(k) || { is_self: true }, lat, lon, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+    sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { applyEvents(await tg.sendLocation(core, s, peer(k) || { is_self: true }, lat, lon, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
   }, () => toast(t('noLocation')), { enableHighAccuracy: true, timeout: 15000 });
 }
 async function shareContact() {
@@ -769,7 +806,7 @@ async function shareContact() {
   const [ck] = await pickContacts(false, t('shareContact')); if (!ck) return;
   const p = peer(ck); if (!p?.phone) { toast(t('nothing')); return; }
   const [first, ...rest] = (p.name || '').split(' ');
-  try { applyEvents(await tg.sendContact(core, s, peer(k) || { is_self: true }, { phone: p.phone, first, last: rest.join(' ') }, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
+  try { applyEvents(await tg.sendContact(core, s, peer(k) || { is_self: true }, { phone: p.phone, first, last: rest.join(' ') }, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
 }
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
@@ -901,7 +938,7 @@ async function send() {
     try { applyEvents(await tg.editText(core, s, p, id, text, entities)); } catch (err) { toast(err.message); }
     return;
   }
-  const replyTo = st.reply || 0, quote = replyTo ? st.quote : null; st.reply = null; st.quote = null; showBar();
+  const replyTo = replyTarget(), quote = st.reply ? st.quote : null; st.reply = null; st.quote = null; showBar();
   try {
     const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote });
     const sent = res.events.find((e) => e.kind === 'sent');
@@ -932,7 +969,7 @@ async function attach(files) {
     const bytes = new Uint8Array(await (f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer()));
     tg.chatAction(core, s, peer(k) || { is_self: true }, asPhoto ? 'photo' : (f.type || '').startsWith('video/') ? 'video' : 'file').catch(() => {});
     try {
-      const res = await tg.sendFile(core, s, peer(k) || { is_self: true }, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto, caption, replyTo: st.reply || 0,
+      const res = await tg.sendFile(core, s, peer(k) || { is_self: true }, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto, caption, replyTo: replyTarget(),
         onProgress: (n, total) => toast(`${t('uploading')} ${f.name}: ${Math.round(100 * n / total)}%`) });
       st.reply = null; showBar(); applyEvents(res);
     } catch (err) { toast(err.message); }
@@ -1139,6 +1176,49 @@ async function showInfo() {
   if (st.open === k && !panel.hidden) addShared(panel, k);
 }
 
+// ---------- forum topics ----------
+const topicColor = (c) => `#${((c ?? 0x6FB9F0) >>> 0).toString(16).padStart(6, '0').slice(-6)}`;
+/// A forum's topics in place of its messages: the newest activity first; a tap opens the topic.
+async function showTopics(k) {
+  closePopups();
+  if (st.open && st.open !== k && !st.edit) saveDraft(st.open, $('text').value);
+  st.open = k; st.topic = null; st.reply = null; st.edit = null; st.selected = null; showBar();
+  $('main').classList.add('open'); $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
+  $('chat-search').hidden = true; $('pinned').hidden = true; $('sched-btn').hidden = true;
+  $('composer').hidden = true; $('readonly').hidden = true;
+  renderHead(); renderChats(); updateMuteButton();
+  $('msgs').innerHTML = `<li class="service">${t('loading')}</li>`;
+  try {
+    const res = await tg.topics(core, s, peer(k)); addPeers(res.peers);
+    if (st.open !== k || st.topic) return;
+    (st.topics ||= {})[k] = res;
+    for (const m of res.messages) cache(k).byId.set(m.id, m);
+    $('sub').textContent = t('topicsN', res.count);
+    const top = (tp) => res.messages.find((m) => m.id === tp.top_message);
+    $('msgs').innerHTML = (peer(k)?.admin ? `<li class="topic-new"><button id="topic-new">＋ ${t('newTopic')}</button></li>` : '') + res.topics.map((tp) => {
+      const m = top(tp), from = m && !m.service ? (m.out ? t('you') : (peer(m.from)?.name || '').split(' ')[0]) : '';
+      return `<li class="row topic" data-topic="${tp.id}"><div class="avatar topic-ic" style="background:${topicColor(tp.icon_color)}">${esc(tp.title[0] || '#')}</div><span class="name">${esc(tp.title)}${tp.closed ? ' 🔒' : ''}</span><span class="time">${m ? ui.listTime(m.date) : ''}</span><span class="sub">${from ? `<span class="from">${esc(from)}: </span>` : ''}${esc(m ? ui.previewText(m) : '')}</span>${tp.unread ? `<span class="badge">${tp.unread}</span>` : '<span></span>'}</li>`;
+    }).join('');
+    for (const li of $('msgs').querySelectorAll('[data-topic]')) li.onclick = () => openChat(k, { topic: Number(li.dataset.topic) });
+    const nb = $('topic-new'); if (nb) nb.onclick = () => newTopicSheet(k);
+  } catch (err) { $('msgs').innerHTML = `<li class="service">${esc(err.message)}</li>`; }
+}
+function newTopicSheet(k) {
+  const sheet = modal(`<h3>${t('newTopic')}</h3><input id="topic-title" maxlength="128" placeholder="${t('topicName')}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('create')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const title = sheet.querySelector('#topic-title').value.trim(); if (!title) return;
+    $('modal').hidden = true;
+    try {
+      const ev = await tg.createTopic(core, s, peer(k), title); applyEvents(ev);
+      const root = ev.events.find((e) => e.msg?.topic)?.msg;
+      const res = await tg.topics(core, s, peer(k)); (st.topics ||= {})[k] = res;
+      if (root) openChat(k, { topic: root.topic }); else showTopics(k);
+    } catch (err) { toast(err.message); }
+  };
+  sheet.querySelector('#topic-title').focus();
+}
+
 // ---------- comments under channel posts ----------
 /// The side panel with a post's comments, oldest first, and a field to leave one.
 async function showComments(postId) {
@@ -1293,7 +1373,7 @@ function scheduleSend() {
     $('modal').hidden = true;
     const { text, entities } = ui.parseMarkdown(raw);
     try {
-      await tg.sendScheduled(core, s, peer(k) || { is_self: true }, text, at, { replyTo: st.reply || 0, entities });
+      await tg.sendScheduled(core, s, peer(k) || { is_self: true }, text, at, { replyTo: replyTarget(), entities });
       $('text').value = ''; grow(); saveDraft(k, ''); st.reply = null; showBar();
       toast(`${t('scheduledFor')} ${ui.dayLabel(at)} ${ui.clock(at)}`); await loadScheduled(k);
     } catch (err) { toast(err.message); }
@@ -1425,7 +1505,7 @@ async function showGifs() {
     grid.innerHTML = gifs.length ? '' : t('nothing');
     for (const g of gifs) {
       const b = document.createElement('button'); b.textContent = 'GIF';
-      b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, g, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+      b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, g, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
       grid.append(b);
       media.document(g).then((bytes) => { b.innerHTML = `<video src="${URL.createObjectURL(new Blob([bytes], { type: g.mime || 'video/mp4' }))}" autoplay loop muted playsinline></video>`; }).catch(() => {});
     }
@@ -1454,7 +1534,7 @@ async function toggleRecording() {
     const mime = (recorder.mimeType || type || 'audio/ogg').split(';')[0];
     const blob = new Blob(chunks, { type: mime });
     const bytes = new Uint8Array(await (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer()));
-    try { applyEvents(await tg.sendVoice(core, s, peer(k) || { is_self: true }, bytes, { mime, duration: (Date.now() - started) / 1000, replyTo: st.reply || 0, waveform: await recordWave(blob) })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
+    try { applyEvents(await tg.sendVoice(core, s, peer(k) || { is_self: true }, bytes, { mime, duration: (Date.now() - started) / 1000, replyTo: replyTarget(), waveform: await recordWave(blob) })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
   };
   recorder.start();
   $('mic').classList.add('rec'); $('text').placeholder = t('recording');
@@ -1515,7 +1595,7 @@ function stickerButton(st0, onClick) {
   if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { if (b.querySelector('canvas')) return; b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
   return b;
 }
-const sendSticker = async (st0) => { try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+const sendSticker = async (st0) => { try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
 /// A sticker set's preview: its stickers (a tap sends one) and Add or Remove.
 async function showStickerSet(ref) {
   const sheet = modal(`<h3>${t('loading')}</h3>`);
@@ -1819,6 +1899,7 @@ function wire() {
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
   let deb; $('search').oninput = (e) => { clearTimeout(deb); deb = setTimeout(() => runSearch(e.target.value.trim()), 250); };
   $('search-back').onclick = () => { $('search').value = ''; runSearch('', { close: true }); };
+  $('topic-back').onclick = () => { if (st.open) showTopics(st.open); };
   $('chat-back').onclick = () => { $('main').classList.remove('open'); st.open = null; renderChats(); };
   $('info-btn').onclick = showInfo; $('chat-head').querySelector('.who').onclick = showInfo;
   $('chat-search-btn').onclick = () => { $('chat-search').hidden = false; $('chat-search-q').focus(); };

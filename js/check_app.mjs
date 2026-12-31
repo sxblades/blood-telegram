@@ -56,7 +56,7 @@ check('unread badges, muted badge grey, group preview with author', row('Grace')
 check('unread mention shows an @ badge', row('Team').querySelector('.badge.at')?.textContent === '@');
 await until('folders', () => $$('#folders button').length === 2);
 click($$('#folders button')[1]);
-check('folder "Work" shows only Team', $$('#chats .row').length === 1 && row('Team'));
+check('folder "Work" shows the groups: Team and Blood Dev', $$('#chats .row').length === 2 && row('Team') && row('Blood Dev'));
 click($$('#folders button')[0]);
 click(row('Архив'));
 check('archive shows the old group', row('Old group') && !$('archive-bar').hidden);
@@ -509,6 +509,28 @@ $('set-q').value = 'соб'; $('set-q').dispatchEvent(new w.Event('input'));
 await until('found sets', () => $('set-found').querySelector('[data-add-set="9101"]'));
 check('find a set by name with an Add button', true);
 $('settings').hidden = true;
+
+// a forum supergroup: topics first, then a topic's own messages
+click(row('Blood Dev'));
+await until('topics', () => $$('#msgs .row.topic').length === 3);
+check('a forum opens on its topics, newest activity first', $$('#msgs .row.topic .name').map((x) => x.textContent).join() === 'General,Дизайн,Ядро' && $('sub').textContent === '3 темы' && $('composer').hidden);
+click($$('#msgs .row.topic').find((r) => r.textContent.includes('Ядро')));
+await until('topic open', () => $('title').textContent === 'Ядро' && bubbles().some((b) => b.textContent.includes('Ура')));
+check('a topic shows only its messages, with the group under its name', !bubbles().some((b) => b.textContent.includes('Всем привет') || b.textContent.includes('Новые иконки')) && $('sub').textContent === 'Blood Dev' && !$('topic-back').hidden);
+await typeAndSend('пишу в тему');
+await until('sent to topic', () => world.dialogs.get('h400').msgs.at(-1).text === 'пишу в тему');
+check('a message sent in a topic lands in that topic', world.dialogs.get('h400').msgs.at(-1).topic === 2);
+click($('topic-back'));
+await until('topics again', () => $$('#msgs .row.topic').length === 3 && $('topic-back').hidden);
+check('the back button returns to the topics', $$('#msgs .row.topic')[0].textContent.includes('Ядро'));
+world.channels.get(400n).creator = true; T.app.st.peers.get('h400').admin = true;
+await T.app.openChat('h400');
+await until('new topic button', () => $('topic-new'));
+click($('topic-new'));
+await until('topic sheet', () => $('topic-title'));
+$('topic-title').value = 'Релизы'; click($('modal').querySelector('[data-x="ok"]'));
+await until('topic created', () => $('title').textContent === 'Релизы');
+check('create a topic and open it', world.dialogs.get('h400').msgs.at(-1).service?.title === 'Релизы');
 
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));

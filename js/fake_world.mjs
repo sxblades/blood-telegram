@@ -30,6 +30,7 @@ export class FakeWorld {
       [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000, username: 'bloodnews' }],
       [200n, { title: 'Old group', hash: 4321n, megagroup: true, members: 12 }],
       [300n, { title: 'News chat', hash: 3434n, megagroup: true, members: 40 }],
+      [400n, { title: 'Blood Dev', hash: 4545n, megagroup: true, forum: true, members: 25 }],
     ]);
     this.files = new Map(); // id -> { bytes, ref, dc }
     const photo = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd(600 * 1024)]), 2, 555n);
@@ -64,6 +65,14 @@ export class FakeWorld {
         { id: 1, text: 'Новости дня', date: BASE + 100, views: 120, comments: 2 },
         { id: 2, text: 'Вторая новость https://blood.example/post', date: BASE + 7000, views: 80, reactions: { '👍': 3 }, media: { _: 'messageMediaWebPage', webpage: { _: 'webPage', has_large_media: true, id: 8001n, url: 'https://blood.example/post', display_url: 'blood.example/post', hash: 0, type: 'article', site_name: 'Blood Blog', title: 'Telegram на Blood', description: 'Как переписать клиент' } } },
       ], unread: 2, muted: true }],
+      ['h400', { msgs: [
+        { id: 2, from: 'u42', service: { _: 'messageActionTopicCreate', title: 'Ядро', icon_color: 0x6FB9F0 }, date: BASE + 2000 },
+        { id: 3, from: 'u42', topic: 2, text: 'Собрал wasm', date: BASE + 2100 },
+        { id: 4, from: 'u43', topic: 2, reply: 3, text: 'Ура', date: BASE + 2200 },
+        { id: 5, from: 'u43', service: { _: 'messageActionTopicCreate', title: 'Дизайн', icon_color: 0xFFD67E }, date: BASE + 2300 },
+        { id: 6, from: 'u42', topic: 5, text: 'Новые иконки', date: BASE + 2400 },
+        { id: 7, from: 'u43', text: 'Всем привет', date: BASE + 2500 },
+      ], unread: 0 }],
       ['u50', { msgs: [
         { id: 30, from: 'u50', text: 'Выберите действие', date: BASE + 50, markup: { _: 'replyInlineMarkup', rows: [
           { _: 'keyboardInlineButtonRow', buttons: [{ _: 'keyboardInlineButton', text: 'Сайт', type: { _: 'inlineButtonTypeUrl', url: 'https://blood.example/' } }, { _: 'keyboardInlineButton', text: 'Нажми', type: { _: 'inlineButtonTypeCallback', data: Buffer.from('press:1') } }] },
@@ -83,7 +92,7 @@ export class FakeWorld {
       ['u777000', { msgs: [{ id: 30, from: 'u777000', text: 'Login code: 54321. Do not give this code to anyone.', date: BASE + 30 }], unread: 0 }],
       ['h200', { msgs: [{ id: 1, from: 'u43', text: 'архивное сообщение', date: BASE + 50 }], unread: 0, folder: 1 }],
     ]);
-    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2], ['h300', 4]]);
+    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2], ['h300', 4], ['h400', 8]]);
     // News's discussion group: the copy of post 1 and two comments under it.
     this.discuss = [{ id: 1, fwd: 'h100', post: 1, text: 'Новости дня', date: BASE + 101 },
       { id: 2, from: 'u42', reply: 1, text: 'Отличная новость', date: BASE + 200 }, { id: 3, from: 'u43', reply: 1, text: 'Согласен', date: BASE + 300 }];
@@ -137,7 +146,7 @@ export class FakeWorld {
     const id = BigInt(key.slice(1));
     if (key[0] === 'c') { const c = this.chats.get(id); return { _: 'chat', id, title: c.title, photo: { _: 'chatPhotoEmpty' }, participants_count: (c.users || [SELF, 42n, 43n]).length, date: BASE, version: 1, ...((c.users || [SELF])[0] === SELF ? { creator: true } : {}) }; }
     const c = this.channels.get(id);
-    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}) };
+    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}), ...(c.forum ? { forum: true } : {}) };
   }
   msgTL(peer, m) {
     const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
@@ -146,7 +155,7 @@ export class FakeWorld {
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
     return { _: 'message', ...base, message: m.text || '', ...media, ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
-      ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
+      ...(m.topic ? { reply_to: { _: 'messageReplyHeader', forum_topic: true, reply_to_msg_id: m.reply || m.topic, ...(m.reply && m.reply !== m.topic ? { reply_to_top_id: m.topic } : {}) } } : m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
       ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.comments !== undefined ? { replies: { _: 'messageReplies', comments: true, replies: m.comments, replies_pts: 1, channel_id: 300n } } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
   related(peers, msgs) {
@@ -245,7 +254,28 @@ export class FakeWorld {
         const pairs = [['h300', root]], rel = this.related(['h300', 'h100'], pairs);
         return { _: 'messages.discussionMessage', messages: [this.msgTL('h300', root)], max_id: Math.max(...this.discuss.map((m) => m.id)), unread_count: 0, ...rel };
       }
+      case 'messages.getForumTopics': {
+        const key = this.keyOf(q.peer), d = this.dialogs.get(key);
+        if (!this.channels.get(BigInt(key.slice(1)))?.forum) return { error: [400, 'CHANNEL_FORUM_MISSING'] };
+        const topicOf = (m) => m.service?._ === 'messageActionTopicCreate' ? m.id : m.topic || 1;
+        const roots = [{ id: 1, title: 'General', icon_color: 0x6FB9F0, date: BASE, from: 'u42' }, ...d.msgs.filter((m) => m.service?._ === 'messageActionTopicCreate').map((m) => ({ id: m.id, title: m.service.title, icon_color: m.service.icon_color, date: m.date, from: m.from }))];
+        const topics = roots.map((r) => { const top = d.msgs.filter((m) => topicOf(m) === r.id).at(-1); return { r, top }; }).sort((a, b) => (b.top?.date || 0) - (a.top?.date || 0));
+        const tops = topics.filter((x) => x.top).map((x) => [key, x.top]);
+        return { _: 'messages.forumTopics', count: topics.length, pts: 1, topics: topics.map(({ r, top }) => ({ _: 'forumTopic', id: r.id, date: r.date, peer: peerTL(key), title: r.title, icon_color: r.icon_color, top_message: top?.id || r.id,
+          read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0, unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, from_id: peerTL(r.from), notify_settings: { _: 'peerNotifySettings' } })),
+          messages: tops.map(([k, m]) => this.msgTL(k, m)), ...this.related([key], tops) };
+      }
+      case 'messages.createForumTopic': {
+        const key = this.keyOf(q.peer), m = { id: this.newId(key), from: 'u' + SELF, out: true, service: { _: 'messageActionTopicCreate', title: q.title, icon_color: q.icon_color ?? 0x6FB9F0 }, date: this.now() };
+        this.dialogs.get(key).msgs.push(m);
+        return this.newMessageUpdates(key, m, q.random_id);
+      }
       case 'messages.getReplies': {
+        if (this.keyOf(q.peer) === 'h400') {
+          const d = this.dialogs.get('h400'), topicOf = (m) => m.service?._ === 'messageActionTopicCreate' ? m.id : m.topic || 1;
+          const list = d.msgs.filter((m) => topicOf(m) === q.msg_id && (!q.offset_id || m.id < q.offset_id)).sort((a, b) => b.id - a.id).slice(0, q.limit);
+          return { _: 'messages.channelMessages', pts: 1, count: list.length, messages: list.map((m) => this.msgTL('h400', m)), topics: [], ...this.related(['h400'], list.map((m) => ['h400', m])) };
+        }
         const key = this.keyOf(q.peer), root = key === 'h100' ? this.discuss.find((m) => m.post === q.msg_id) : null;
         const list = root ? this.discuss.filter((m) => m.reply === root.id && (!q.offset_id || m.id < q.offset_id)).sort((a, b) => b.id - a.id).slice(0, q.limit) : [];
         return { _: 'messages.channelMessages', pts: 1, count: list.length, messages: list.map((m) => this.msgTL('h300', m)), topics: [], ...this.related(['h300'], list.map((m) => ['h300', m])) };
@@ -265,6 +295,11 @@ export class FakeWorld {
           return { _: 'updates', updates: [{ _: 'updateNewScheduledMessage', message: this.msgTL(peer, m) }], users: [], chats: [], date: this.now(), seq: 0 };
         }
         const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id, ...(q.reply_to.quote_text ? { quote: q.reply_to.quote_text, quoteOffset: q.reply_to.quote_offset } : {}) } : {}) };
+        if (peer === 'h400' && m.reply) {
+          // In a forum a reply lands in the replied message's topic; replying to a topic's first message starts there.
+          const to = d.msgs.find((x) => x.id === m.reply), root = to?.service?._ === 'messageActionTopicCreate';
+          m.topic = root ? to.id : to?.topic; if (root) delete m.reply; if (!m.topic) delete m.topic;
+        }
         d.msgs.push(m); this.logPts(peer, m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
         if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
         return this.newMessageUpdates(peer, m, q.random_id);

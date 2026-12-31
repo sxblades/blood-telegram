@@ -486,6 +486,15 @@ export async function discussion(core, s, peer, msgId) {
 export async function comments(core, s, peer, msgId, { offsetId = 0, limit = 50 } = {}) {
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_replies(...peerArgs(peer), msgId, offsetId, limit, a, b))));
 }
+/// A forum's topics, newest activity first: { topics: [{ id, title, icon_color, top_message, unread, closed, pinned }], messages (their newest), peers }.
+export async function topics(core, s, peer, { limit = 50 } = {}) {
+  return json(core, core.e.tg_topics_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_topics(BigInt(peer.id), BigInt(peer.access_hash || 0), limit, a, b))));
+}
+/// The messages of one topic (newest first), as history() returns them.
+export const topicHistory = (core, s, peer, topicId, opts) => comments(core, s, peer, topicId, opts);
+export async function createTopic(core, s, peer, title) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_create_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, title), randomId(), a, b))));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));
