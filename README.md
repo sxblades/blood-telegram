@@ -28,8 +28,8 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
-- `web/app.html` + `app.mjs` + `app.css` + `ui.mjs` — the web client, laid out like Telegram: chat list with folders, archive and unread badges, avatars, history with dates, own messages on the right, replies, forwards, formatting (bold, italic, code, links, spoilers), photos from any DC, documents with download, reactions, read checks, typing, live updates; message menu (reply, edit, copy, forward, delete, react); search for chats, people and messages, search inside a chat; file and photo upload; chat info with mute; settings (profile, theme light/dark/system, accent color, text size, language ru/en, Enter to send, notifications, active sessions, folders, cache). Sign-in with your own api_id/api_hash or session.json import; everything stays in this browser's localStorage
-- `js/check_app.mjs` — offline test of the whole page in jsdom against the fake account (43 checks); `js/check_ui.mjs` — formatting and markdown unit checks
+- `web/app.html` + `app.mjs` + `app.css` + `ui.mjs` — the web client, laid out like Telegram: chat list with folders, archive and unread badges, avatars, history with dates, own messages on the right, replies, forwards, formatting (bold, italic, code, links, spoilers), photos from any DC, documents with download, reactions, read checks, typing, live updates, reconnect after a network drop with catch-up (updates.getDifference), pinned message bar, drafts, stickers and GIFs inline, videos with thumbnails, voice and music playback, albums; message menu (reply, edit, copy, forward, delete, react); search for chats, people and messages, search inside a chat; file and photo upload; chat info with mute; settings (profile, theme light/dark/system, accent color, text size, language ru/en, Enter to send, notifications, active sessions, folders, cache). Sign-in with your own api_id/api_hash or session.json import; everything stays in this browser's localStorage
+- `js/check_app.mjs` — offline test of the whole page in jsdom against the fake account (53 checks); `js/check_ui.mjs` — formatting and markdown unit checks
 - `js/check_features.mjs` — every chat feature of the core end to end against the fake account
 - `js/tl_codec.mjs` + `js/fake_world.mjs` — an independent schema-driven TL codec and the in-memory account behind the fake DC
 - `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.19 MB (371 KB gzip) (see bench/README.md)
@@ -58,8 +58,8 @@ Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/se
 
 ## Next
 1. Bring the core size down further: most of it is TL read/write code reachable from messages.Messages
-2. Stickers and GIFs inline, voice playback, albums, pinned messages, drafts, chat creation
-3. Reconnect after network loss and catch up with updates.getDifference
+2. Animated (Lottie) stickers, sticker and GIF pickers, voice recording, chat creation, polls
+3. Background sync per channel (channels.getDifference) for very long disconnects
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 

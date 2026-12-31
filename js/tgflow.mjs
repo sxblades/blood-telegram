@@ -26,8 +26,8 @@ export function initWrap(core, apiId, query) {
 }
 
 /// Opens a session on `dc` (reusing a saved auth key when given) and sends the first request through initConnection.
-export async function openDc({ core, WebSocket, dc, apiId, authKey = null, urlFor = dcUrl, extraPrime, onUpdate, log }) {
-  const s = await connect({ core, WebSocket, url: urlFor(dc), dc, authKey, extraPrime, onUpdate, log });
+export async function openDc({ core, WebSocket, dc, apiId, authKey = null, urlFor = dcUrl, extraPrime, onUpdate, onClose, pingEvery, log }) {
+  const s = await connect({ core, WebSocket, url: urlFor(dc), dc, authKey, extraPrime, onUpdate, onClose, pingEvery, log });
   const cfg = await s.invoke(initWrap(core, apiId, build(core, (a, b) => core.e.tg_req_get_config(a, b))));
   log?.(`initConnection ok on DC${dc} (config ${cfg.length} bytes)`);
   return { s, dc };
@@ -191,6 +191,33 @@ export async function serviceMessages(core, s) {
 }
 /// The login code in a service message, if it has one.
 export const loginCode = (text) => (/\b(\d{5,6})\b/.exec(text) || [])[1] || null;
+
+// ---------- staying in sync ----------
+
+/// { pts, qts, date } to catch up from after a disconnect.
+export async function getState(core, s) {
+  return json(core, core.e.tg_state_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_state(a, b))));
+}
+
+/// Everything missed since `state`, as one events object, and the new state. tooLong: reload the chat list instead.
+export async function catchUp(core, s, state) {
+  const all = { me: '', events: [], peers: [] };
+  let st = { ...state };
+  for (let i = 0; i < 20; i++) {
+    const d = json(core, core.e.tg_difference_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_difference(st.pts, st.date, st.qts, a, b))));
+    if (d.too_long) return { ...all, state: await getState(core, s), tooLong: true };
+    all.events.push(...d.events); all.peers.push(...d.peers); all.me ||= d.me;
+    if (d.pts) st = { pts: d.pts, qts: d.qts, date: d.date }; else if (d.date) st.date = d.date;
+    if (d.done) break;
+  }
+  return { ...all, state: st, tooLong: false };
+}
+
+/// The newest pinned message of a chat, or null.
+export async function pinned(core, s, peer) {
+  const r = json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_pinned(...peerArgs(peer), a, b))));
+  return r.messages[0] || null;
+}
 
 // ---------- files ----------
 

@@ -457,6 +457,27 @@ pub fn tg_req_get_document(id: i64, access_hash: i64, file_reference: [u8], thum
     put_out(req_get_document(id, access_hash, file_reference, utf8(thumb), offset, limit), mut out)
 }
 
+@export("tg_req_get_state")
+pub fn tg_req_get_state(mut out: [u8]) -> i32 { put_out(req_get_state(), mut out) }
+
+@export("tg_req_get_difference")
+pub fn tg_req_get_difference(pts: i32, date: i32, qts: i32, mut out: [u8]) -> i32 { put_out(req_get_difference(pts, date, qts), mut out) }
+
+@export("tg_state_json")
+pub fn tg_state_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = state_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_difference_json")
+pub fn tg_difference_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = difference_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_get_pinned")
+pub fn tg_req_get_pinned(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_pinned(kind, id, access_hash), mut out) }
+
 pub fn main() -> u8 {
     0
 }

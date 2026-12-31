@@ -31,6 +31,13 @@ export class FakeWorld {
     const photo = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd(600 * 1024)]), 2, 555n);
     this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), rnd(10 * 1024)]), homeDc, 3001n);
     const pdf = this.addFile(Buffer.concat([Buffer.from('%PDF-1.7\n'), rnd(50 * 1024)]), homeDc, 777n);
+    // Linus sends media of every kind: a sticker, a GIF, a video with a thumbnail, a voice message and an album.
+    const webp = this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(2000)]), homeDc, 4001n);
+    const gif = this.addFile(Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), rnd(30000)]), homeDc, 4002n);
+    const vid = this.addFile(Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), rnd(90000)]), homeDc, 4003n); vid.thumb = Buffer.concat([Buffer.from([0xff, 0xd8]), rnd(3000)]);
+    const ogg = this.addFile(Buffer.concat([Buffer.from('OggS'), rnd(8000)]), homeDc, 4004n);
+    const a1 = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8]), rnd(5000)]), homeDc, 4005n), a2 = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8]), rnd(6000)]), homeDc, 4006n);
+    this.mediaFiles = { webp, gif, vid, ogg, a1, a2 };
     this.photoBytes = photo.bytes; this.photoRef = photo.ref; this.pdfBytes = pdf.bytes;
     // peer key -> messages, oldest first. from: author key or null (the peer itself / outgoing).
     this.dialogs = new Map([
@@ -50,6 +57,14 @@ export class FakeWorld {
         { id: 2, text: 'Вторая новость', date: BASE + 7000, views: 80, reactions: { '👍': 3 } },
       ], unread: 2, muted: true }],
       ['u1000', { msgs: [{ id: 10, text: 'заметка себе', date: BASE + 600 }], unread: 0 }],
+      ['u43', { msgs: [
+        { id: 20, from: 'u43', date: BASE + 20, media: this.docX(4001n, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😀', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) },
+        { id: 21, from: 'u43', date: BASE + 21, media: this.docX(4002n, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]) },
+        { id: 22, from: 'u43', date: BASE + 22, text: 'видео', media: this.docX(4003n, 'video/mp4', [{ _: 'documentAttributeVideo', duration: 12, w: 640, h: 360 }], [{ _: 'photoSize', type: 'm', w: 320, h: 180, size: 3002 }]) },
+        { id: 23, from: 'u43', date: BASE + 23, media: { ...this.docX(4004n, 'audio/ogg', [{ _: 'documentAttributeAudio', voice: true, duration: 3 }]), voice: true } },
+        { id: 24, from: 'u43', date: BASE + 24, grouped: 5555n, media: this.photoMedia(4005n) },
+        { id: 25, from: 'u43', date: BASE + 24, grouped: 5555n, text: 'альбом', media: this.photoMedia(4006n) },
+      ], unread: 0 }],
       ['u777000', { msgs: [{ id: 30, from: 'u777000', text: 'Login code: 54321. Do not give this code to anyone.', date: BASE + 30 }], unread: 0 }],
       ['h200', { msgs: [{ id: 1, from: 'u43', text: 'архивное сообщение', date: BASE + 50 }], unread: 0, folder: 1 }],
     ]);
@@ -58,7 +73,8 @@ export class FakeWorld {
       { hash: 0n, current: true, device: 'Blood Web', platform: 'Web', system: 'Browser', app: 'blood-telegram 0.1', ip: '10.0.0.1', country: 'Ukraine' },
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
     ];
-    this.uploads = new Map(); this.log = []; this.sent = [];
+    this.uploads = new Map(); this.log = []; this.sent = []; this.pts = 1; this.ptsLog = [];
+    this.dialogs.get('u42').msgs.find((m) => m.id === 7).pinned = true;
   }
 
   addFile(bytes, dc, id = BigInt('0x' + rnd(7).toString('hex'))) { const f = { bytes, ref: rnd(12), dc, id }; this.files.set(String(id), f); return f; }
@@ -73,6 +89,11 @@ export class FakeWorld {
       attributes: [{ _: 'documentAttributeFilename', file_name: name }] } };
   }
 
+  docX(id, mime, attributes, thumbs) {
+    const f = this.files.get(String(id));
+    return { _: 'messageMediaDocument', document: { _: 'document', id, access_hash: 888n, file_reference: f.ref, date: BASE, mime_type: mime, size: BigInt(f.bytes.length), dc_id: f.dc,
+      ...(thumbs ? { thumbs } : {}), attributes } };
+  }
   userTL(id) {
     const u = this.users.get(id);
     return { _: 'user', id, access_hash: u.hash, first_name: u.first, ...(u.last ? { last_name: u.last } : {}), ...(u.username ? { username: u.username } : {}),
@@ -87,13 +108,13 @@ export class FakeWorld {
     return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.members };
   }
   msgTL(peer, m) {
-    const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
+    const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
     if (m.service) return { _: 'messageService', ...base, action: m.service };
     const reactions = m.reactions && Object.keys(m.reactions).length ? { reactions: { _: 'messageReactions', results: Object.entries(m.reactions).map(([e, n]) =>
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
     return { _: 'message', ...base, message: m.text || '', ...(m.media ? { media: m.media } : {}), ...(m.entities ? { entities: m.entities } : {}),
       ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
-      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
+      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
   related(peers, msgs) {
     const users = new Set(), chats = new Set();
@@ -125,6 +146,9 @@ export class FakeWorld {
     const rel = this.related([peer], [[peer, m]]);
     return { _: 'updates', updates: [...(randomId !== undefined ? [{ _: 'updateMessageID', id: m.id, random_id: randomId }] : []), upd], ...rel, date: m.date, seq: 0 };
   }
+  /// A message that arrives from someone else (tests use this; it is also what getDifference replays).
+  incoming(peer, m) { this.ensureDialog(peer).msgs.push(m); this.ensureDialog(peer).unread++; this.logPts(peer, m); return m; }
+  logPts(peer, m) { this.pts++; this.ptsLog.push({ pts: this.pts, peer, m }); }
   findMsg(peer, id) { const d = this.dialogs.get(peer); return d && d.msgs.find((m) => m.id === id); }
   ensureDialog(peer) { if (!this.dialogs.has(peer)) this.dialogs.set(peer, { msgs: [], unread: 0 }); return this.dialogs.get(peer); }
 
@@ -159,14 +183,15 @@ export class FakeWorld {
       case 'messages.search': case 'messages.searchGlobal': {
         const scope = q._ === 'messages.search' ? [[this.keyOf(q.peer), this.dialogs.get(this.keyOf(q.peer))]] : [...this.dialogs.entries()];
         const hits = [];
-        for (const [k, d] of scope) for (const m of d?.msgs || []) if (m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
+        const pinnedOnly = q.filter?._ === 'inputMessagesFilterPinned';
+        for (const [k, d] of scope) for (const m of d?.msgs || []) if (pinnedOnly ? m.pinned : m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
         hits.sort((a, b) => b[1].date - a[1].date);
         return this.messagesTL(hits.slice(0, q.limit));
       }
       case 'messages.sendMessage': {
         const peer = this.keyOf(q.peer), d = this.ensureDialog(peer);
         const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
-        d.msgs.push(m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
+        d.msgs.push(m); this.logPts(peer, m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
         if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
         return this.newMessageUpdates(peer, m, q.random_id);
       }
@@ -177,7 +202,7 @@ export class FakeWorld {
         const f = this.addFile(bytes, this.homeDc);
         const media = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
         const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), media, ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
-        d.msgs.push(m); this.lastUpload = bytes;
+        d.msgs.push(m); this.logPts(peer, m); this.lastUpload = bytes;
         return this.newMessageUpdates(peer, m, q.random_id);
       }
       case 'upload.saveFilePart': case 'upload.saveBigFilePart': {
@@ -214,6 +239,14 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'updates.getState': return { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 };
+      case 'updates.getDifference': {
+        const missed = this.ptsLog.filter((x) => x.pts > q.pts);
+        if (!missed.length) return { _: 'updates.differenceEmpty', date: this.now(), seq: 0 };
+        const pairs = missed.map((x) => [x.peer, x.m]);
+        return { _: 'updates.difference', new_messages: pairs.map(([p, m]) => this.msgTL(p, m)), new_encrypted_messages: [], other_updates: [],
+          ...this.related(pairs.map(([p]) => p), pairs), state: { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 } };
+      }
       case 'contacts.search': {
         const s = q.q.toLowerCase(), found = [];
         for (const [id, u] of this.users) if (!u.self && (u.first + ' ' + (u.last || '') + ' ' + (u.username || '')).toLowerCase().includes(s)) found.push('u' + id);
@@ -257,7 +290,8 @@ export class FakeWorld {
         if (q.offset % 4096n || (1 << 20) % q.limit) return { error: [400, 'LIMIT_INVALID'] };
         ctx.fake.fileChunks++;
         const o = Number(q.offset);
-        return { _: 'upload.file', type: { _: 'storage.fileUnknown' }, mtime: BASE, bytes: f.bytes.subarray(o, o + q.limit) };
+        const src = loc.thumb_size && f.thumb ? f.thumb : f.bytes;
+        return { _: 'upload.file', type: { _: 'storage.fileUnknown' }, mtime: BASE, bytes: src.subarray(o, o + q.limit) };
       }
     }
     throw new Error('fake world: unexpected request ' + q._);

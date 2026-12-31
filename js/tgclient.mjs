@@ -18,7 +18,7 @@ export async function loadCore(wasmBytes) {
   return { e, mem, put, out, keep, get, release, errBuf, errText };
 }
 
-export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, onUpdate = null, log = () => {} }) {
+export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, onUpdate = null, onClose = null, pingEvery = 30000, log = () => {} }) {
   const { e, put, out, keep, get, release, errBuf, errText, mem } = core;
   const ws = new WebSocket(url, 'binary');
   ws.binaryType = 'arraybuffer';
@@ -45,7 +45,15 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
       const w = waiters.shift(); if (w) w.ok(pkt); else pending.push(pkt);
     }
   };
-  const recv = () => pending.length ? Promise.resolve(pending.shift()) : new Promise((ok, fail) => waiters.push({ ok, fail }));
+  let closed = false, keepalive = null, dropped = false;
+  const lost = (why) => {
+    if (closed) return; closed = true; clearInterval(keepalive);
+    for (const w of waiters.splice(0)) w.fail(new Error('connection lost: ' + why));
+    if (onClose) onClose(why);
+  };
+  ws.onclose = () => lost('closed');
+  ws.onerror = () => lost('error');
+  const recv = () => closed ? Promise.reject(new Error('connection lost')) : pending.length ? Promise.resolve(pending.shift()) : new Promise((ok, fail) => waiters.push({ ok, fail }));
   const send = (payload) => { const o = out(payload.length + 8); const n = e.tg_frame(...enc, ...put(payload), ...o); ws.send(get(o, n)); release(); };
 
   let lastId = 0n;
@@ -87,6 +95,7 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
   const updates = [];
   const sendPacket = (pkt) => send(pkt);
   const invoke = (body) => new Promise((ok, fail) => {
+    if (closed) return fail(new Error('connection lost'));
     const o = out(body.length + 1400), mid = out(8);
     const n = e.tg_session_send(h, ...put(body), BigInt(Date.now()), ...put(getRandom(1100)), ...o, ...mid, ...errBuf);
     if (n < 0) { release(); return fail(new Error('session_send: ' + errText())); }
@@ -127,5 +136,12 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
   const pingMs = performance.now() - tp;
   if (pong !== pingId) throw new Error('pong ping_id mismatch');
   log(`pong in ${pingMs.toFixed(0)} ms`);
-  return { ws, authKey, sessionId, handshakeMs, pingMs, invoke, updates, close: () => { e.tg_session_drop(h); ws.close(); } };
+  // Keepalive: a ping every pingEvery ms; no pong within 15 s counts as a lost connection.
+  if (pingEvery) keepalive = setInterval(() => {
+    const po2 = out(16); const n2 = e.tg_ping_body(new DataView(getRandom(8).buffer).getBigInt64(0, true), ...po2); const body = get(po2, n2); release();
+    const timer = setTimeout(() => { try { ws.close(); } catch {} lost('ping timeout'); }, 15000);
+    invoke(body).then(() => clearTimeout(timer), () => clearTimeout(timer));
+  }, pingEvery);
+  return { ws, authKey, sessionId, handshakeMs, pingMs, invoke, updates, get closed() { return closed; },
+    close: () => { closed = true; clearInterval(keepalive); if (!dropped) { dropped = true; e.tg_session_drop(h); } try { ws.close(); } catch {} } };
 }

@@ -24,7 +24,7 @@ globalThis.__bloodTest = { WebSocket: dc.socketClass(), urlFor: (n) => `wss://fa
   core: async () => { const core = await loadCore(wasm);
     core.e = Object.assign(Object.create(null), core.e, { tg_trusted_keys: (_t, p) => { core.mem().set(dc.keyBlob, p); return dc.keyBlob.length; } });
     return core; } };
-const T = globalThis.__bloodTest;
+const T = globalThis.__bloodTest; T.reconnectDelay = 30; T.pingEvery = 0;
 
 const $ = (id) => w.document.getElementById(id);
 const $$ = (sel, root = w.document) => [...root.querySelectorAll(sel)];
@@ -73,6 +73,8 @@ check('photo from DC2 shows', $('msgs').querySelector('.photo img').src.startsWi
 await until('read', () => world.dialogs.get('u42').unread === 0);
 check('opening the chat marks it read', !row('Grace').querySelector('.badge')?.textContent.match(/\d/));
 check('header shows online status', $('sub').textContent === 'в сети');
+await until('pinned bar', () => !$('pinned').hidden);
+check('pinned message bar', $('pinned').textContent.includes('Привет из Blood'));
 
 // reply with formatting via the context menu
 const graceMsg = bubbles().find((b) => b.textContent.includes('Привет из Blood'));
@@ -120,6 +122,32 @@ dc.push(encode({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n
 await until('typing', () => $('sub').textContent === 'печатает…');
 check('typing shows in the header', true);
 
+// drafts survive switching chats
+$('text').value = 'недописанное';
+click(row('Linus'));
+await until('linus history', () => bubbles().length === 5);
+await until('draft in list', () => row('Grace').querySelector('.draft'), 9000);
+check('draft shown in the chat list', row('Grace').querySelector('.sub').textContent.includes('недописанное'));
+
+// media of every kind in Linus's chat
+await until('sticker', () => $('msgs').querySelector('.sticker-box img'));
+check('sticker shows inline without a bubble', $('msgs').querySelector('.msg.sticker .sticker-box img').src.startsWith('blob:'));
+await until('gif', () => $('msgs').querySelector('.video video'));
+check('GIF plays inline', $('msgs').querySelector('.video video').loop === true);
+await until('video thumb', () => $$('#msgs .video img').length === 1);
+click($$('#msgs .video').find((v) => v.querySelector('img')));
+await until('video plays', () => $$('#msgs .video video').length === 2);
+check('video thumbnail, then the full video on click', $$('#msgs .video video').some((v) => v.controls));
+click($$('#msgs .doc .ic').find((b) => b.closest('.msg').textContent.includes('0:03')));
+await until('voice', () => $('msgs').querySelector('.doc audio'));
+check('voice message plays in place', $('msgs').querySelector('.doc audio').src.startsWith('blob:'));
+await until('album', () => $$('#msgs .album .photo img').length === 2);
+check('album shows as one bubble with two photos and the caption', $$('#msgs .album').length === 1 && $('msgs').querySelector('.album').closest('.msg').textContent.includes('альбом'));
+click(row('Grace'));
+await until('grace again', () => bubbles().length >= 4);
+check('draft restored in the composer', $('text').value === 'недописанное');
+$('text').value = '';
+
 // group: authors, document card, download
 click(row('Team'));
 await until('team history', () => bubbles().length >= 3);
@@ -137,6 +165,14 @@ await until('upload modal', () => !$('modal').hidden);
 click($('modal').querySelector('[data-x="ok"]'));
 await uploading; await until('uploaded', () => bubbles().some((b) => b.textContent.includes('data.bin')));
 check('file upload appears in the chat', Buffer.from(world.lastUpload).equals(Buffer.from([1, 2, 3, 4, 5])));
+
+// network drop: banner, reconnect and the messages that came meanwhile
+dc.dropAll();
+await until('banner', () => !$('conn').hidden);
+check('a dropped connection shows the connecting banner', true);
+world.incoming('u42', { id: 950, from: 'u42', text: 'пока ты был офлайн', date: 1767500000 });
+await until('reconnected', () => $('conn').hidden && row('Grace').querySelector('.sub').textContent.includes('пока ты был офлайн'), 30000);
+check('after reconnecting the missed message shows', dc.log.includes('getDifference'));
 
 // channel: read only, views, mute
 click(row('News'));

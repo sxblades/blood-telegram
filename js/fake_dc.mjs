@@ -98,8 +98,9 @@ export class FakeDC {
   socketClass() {
     const dc = this;
     return class FakeSocket {
-      constructor(url, proto) { this.url = url; this.proto = proto; this.c2s = null; this.s2c = null; this.buf = Buffer.alloc(0); setTimeout(() => this.onopen && this.onopen(), 0); }
+      constructor(url, proto) { (dc.sockets ||= []).push(this); this.url = url; this.proto = proto; this.c2s = null; this.s2c = null; this.buf = Buffer.alloc(0); setTimeout(() => this.onopen && this.onopen(), 0); }
       send(data) {
+        if (this.dead) return;
         data = Buffer.from(data);
         if (!this.c2s) {
           const init = data.subarray(0, 64), rev = Buffer.from(init.subarray(8, 56)).reverse();
@@ -117,8 +118,8 @@ export class FakeDC {
       reply(payload) { const framed = this.s2c.update(Buffer.concat([u32(payload.length), payload]));
         // Split the reply across two WebSocket messages to exercise reassembly.
         const cut = Math.max(1, framed.length >> 1);
-        for (const part of [framed.subarray(0, cut), framed.subarray(cut)]) setTimeout(() => this.onmessage && this.onmessage({ data: part.buffer.slice(part.byteOffset, part.byteOffset + part.length) }), 0); }
-      close() {}
+        for (const part of [framed.subarray(0, cut), framed.subarray(cut)]) setTimeout(() => !this.dead && this.onmessage && this.onmessage({ data: part.buffer.slice(part.byteOffset, part.byteOffset + part.length) }), 0); }
+      close() { this.dead = true; }
     };
   }
   handle(pkt) {
@@ -182,10 +183,13 @@ export class FakeDC {
     this.last = { ak, salt, sessionId: Buffer.from(sessionId) };
     return this.seal(ak, salt, sessionId, container, ((BigInt(Date.now()) << 32n) / 1000n) | 1n, 3);
   }
+  /// Cuts every open connection, as a network drop would.
+  dropAll() { for (const s of [...(this.sockets || [])]) if (!s.dead) { s.dead = true; s.onclose?.(); } }
   // Server-initiated message (an update) to the session that spoke last, as Telegram pushes them.
   push(body) {
     const { ak, salt, sessionId } = this.last;
-    this.lastSocket.reply(this.seal(ak, salt, sessionId, body, ((BigInt(Date.now()) << 32n) / 1000n) | (serverMsgId++ << 2n) | 1n, 4));
+    const sock = this.lastSocket?.dead ? (this.sockets || []).filter((x) => !x.dead).at(-1) : this.lastSocket;
+    sock.reply(this.seal(ak, salt, sessionId, body, ((BigInt(Date.now()) << 32n) / 1000n) | (serverMsgId++ << 2n) | 1n, 4));
   }
   seal(ak, salt, sessionId, container, msgId, seq) {
     let plainText = Buffer.concat([salt, sessionId, i64(msgId), u32(seq), u32(container.length), container]);

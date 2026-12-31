@@ -41,6 +41,7 @@
       <button id="search-back" class="icon" hidden aria-label="Back">←</button>
       <input id="search" type="search" autocomplete="off">
     </header>
+    <div id="conn" class="conn" hidden><span data-t="connecting"></span></div>
     <nav id="folders"></nav>
     <div id="menu" class="popup" hidden>
       <button data-act="saved">🔖 <span data-t="saved"></span></button>
@@ -65,6 +66,7 @@
       <button id="chat-search-btn" class="icon" aria-label="Search">⌕</button>
       <button id="info-btn" class="icon" aria-label="Info">ⓘ</button>
     </header>
+    <div id="pinned" class="sub-bar pinned" hidden><div class="line"></div><div class="body"><b data-t="pinnedMsg"></b><span></span></div></div>
     <div id="chat-search" class="sub-bar" hidden><input id="chat-search-q" type="search"><span id="chat-search-n"></span><button class="icon close" aria-label="Close">✕</button></div>
     <div id="msgs-wrap" hidden><ol id="msgs"></ol></div>
     <button id="jump" class="fab" hidden aria-label="Jump to latest">⌄<span id="jump-n"></span></button>

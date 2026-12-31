@@ -347,3 +347,83 @@ pub fn req_get_document(id: i64, access_hash: i64, file_reference: [u8], thumb_s
     tgproto.tl.fns.UploadGetFile { location: loc, offset, limit }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- catching up after a disconnect ----------
+
+pub fn req_get_state() -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.UpdatesGetState {}.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_get_difference(pts: i32, date: i32, qts: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.UpdatesGetDifference { pts, date, qts }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VDiff {
+    pub me: str
+    pub events: Vec<VEvent>
+    pub peers: Vec<VPeer>
+    pub pts: i32
+    pub qts: i32
+    pub date: i32
+    /// false: call getDifference again with the new state (a slice). too_long: reload chats instead.
+    pub done: bool
+    pub too_long: bool
+}
+
+priv fn state_of(s: tgproto.tl.enums.UpdatesState, mut d: VDiff) {
+    let .UpdatesState(x) = s
+    d.pts = x.pts
+    d.qts = x.qts
+    d.date = x.date
+}
+
+/// updates.State -> {pts, qts, date} (as a VDiff with no events).
+pub fn state_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.UpdatesState.read(mut r) catch { e => fail api("updates.State decode at ${e.at}, id ${e.id}") }
+    let d = VDiff { me: "", events: [], peers: [], pts: 0, qts: 0, date: 0, done: true, too_long: false }
+    state_of(v, mut d)
+    std.json.encode(d)
+}
+
+/// updates.Difference -> new messages and other updates as events, plus the state to continue from.
+pub fn difference_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.UpdatesDifference.read(mut r) catch { e => fail api("updates.Difference decode at ${e.at}, id ${e.id}") }
+    let d = VDiff { me: "", events: [], peers: [], pts: 0, qts: 0, date: 0, done: true, too_long: false }
+    match v {
+        .UpdatesDifferenceEmpty(x) => d.date = x.date
+        .UpdatesDifferenceTooLong(x) => { d.pts = x.pts; d.too_long = true }
+        .UpdatesDifference(x) => {
+            let me = ""
+            d.peers = peers_of(x.users, x.chats, mut me)
+            d.me = me.clone()
+            for m in x.new_messages { d.events.push(VEvent { kind: "new", msg: msg_view(m, me), peer: "", ids: [], max_id: 0 }) }
+            update_events(x.other_updates, me, mut d.events)
+            state_of(x.state, mut d)
+        }
+        .UpdatesDifferenceSlice(x) => {
+            let me = ""
+            d.peers = peers_of(x.users, x.chats, mut me)
+            d.me = me.clone()
+            for m in x.new_messages { d.events.push(VEvent { kind: "new", msg: msg_view(m, me), peer: "", ids: [], max_id: 0 }) }
+            update_events(x.other_updates, me, mut d.events)
+            state_of(x.intermediate_state, mut d)
+            d.done = false
+        }
+    }
+    std.json.encode(d)
+}
+
+/// The newest pinned message of a chat (messages.search with the pinned filter); the answer is messages.Messages.
+pub fn req_get_pinned(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let filter = tgproto.tl.enums.MessagesFilter.InputMessagesFilterPinned(tgproto.tl.types.InputMessagesFilterPinned {})
+    tgproto.tl.fns.MessagesSearch { peer: input_peer(kind, id, access_hash), q: "", filter, min_date: 0, max_date: 0, offset_id: 0, add_offset: 0, limit: 1, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
+    vec_of(move b)
+}

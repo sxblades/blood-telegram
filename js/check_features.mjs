@@ -97,6 +97,27 @@ const pdf = (await tg.history(core, s, team)).messages.find((m) => m.id === 12).
 check('a 50 KB PDF from history downloads in one piece', Buffer.from(await media.document(pdf)).equals(w.pdfBytes));
 const avatar = await media.peerPhoto(grace);
 check('profile picture downloads', avatar.length === w.files.get('3001').bytes.length && grace.thumb === '010808');
-media.close(); s.close();
+media.close();
+
+// pinned message
+const pin = await tg.pinned(core, s, grace);
+check('pinned message of a chat', pin?.id === 7 && pin.pinned);
+
+// a network drop: messages that arrive meanwhile come back with getDifference after reconnecting
+const state = await tg.getState(core, s);
+let lostWhy = null;
+const s2 = (await tg.openDc({ ...opts, dc: r.dc, apiId: 1, authKey: s.authKey, onClose: (why) => { lostWhy = why; } })).s;
+s.close();
+dc.dropAll();
+await new Promise((ok) => setTimeout(ok, 20));
+check('a dropped connection is reported and stops taking requests', lostWhy === 'closed' && await s2.invoke(new Uint8Array(4)).then(() => false, (e) => e.message === 'connection lost'));
+w.incoming('u42', { id: 900, from: 'u42', text: 'пока тебя не было', date: 1767400000 });
+w.incoming('c9', { id: 901, from: 'u43', text: 'и тут тоже', date: 1767400001 });
+const s3 = (await tg.openDc({ ...opts, dc: r.dc, apiId: 1, authKey: s.authKey })).s;
+const missed = await tg.catchUp(core, s3, state);
+check('catch-up after reconnecting returns the missed messages', missed.events.filter((e) => e.kind === 'new').map((e) => e.msg.text).join('|') === 'пока тебя не было|и тут тоже' && missed.state.pts > state.pts && !missed.tooLong);
+const again = await tg.catchUp(core, s3, missed.state);
+check('nothing more to catch up', again.events.length === 0);
+s3.close();
 console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
 process.exit(fails.length ? 1 : 0);

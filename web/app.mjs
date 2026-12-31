@@ -99,11 +99,7 @@ const readText = (f) => f.text ? f.text() : new Promise((ok, no) => { const r = 
 
 async function start(saved) {
   session = saved;
-  const { s: sess } = await tg.openDc({ core, WebSocket: WS, ...net, dc: saved.dc, apiId: saved.apiId, authKey: unhex(saved.authKey), onUpdate, log: (m) => console.log(m) });
-  s = sess;
-  const stored = () => JSON.parse(localStorage.getItem(MEDIA) || '{}');
-  const keys = { get: (dc) => stored()[dc] && unhex(stored()[dc]), set: (dc, k) => localStorage.setItem(MEDIA, JSON.stringify({ ...stored(), [dc]: hex(k) })) };
-  media = tg.mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: saved.dc, apiId: saved.apiId, keys, log: (m) => console.log(m) });
+  await connectHome();
   $('login').hidden = true; $('main').hidden = false;
   wire();
   const t0 = performance.now();
@@ -111,9 +107,48 @@ async function start(saved) {
   $('stat').textContent = `${st.dialogs.size} chats · ${(performance.now() - t0).toFixed(0)} ms · Blood/WASM`;
   loadDialogs(1).catch(() => {});
   tg.dialogFilters(core, s).then((f) => { st.filters = f; renderFolders(); }).catch(() => {});
+  st.sync = await tg.getState(core, s).catch(() => null);
+  clearInterval(st.syncTimer);
+  st.syncTimer = setInterval(() => { if (!s.closed) tg.getState(core, s).then((x) => { st.sync = x; }).catch(() => {}); }, 300000);
 }
 
-function logout() { localStorage.removeItem(KEY); localStorage.removeItem(MEDIA); media?.close(); s?.close(); location.reload(); }
+// ---------- connection ----------
+async function connectHome() {
+  const saved = session;
+  const { s: sess } = await tg.openDc({ core, WebSocket: WS, ...net, dc: saved.dc, apiId: saved.apiId, authKey: unhex(saved.authKey), onUpdate, onClose: onLost, pingEvery: T.pingEvery ?? 30000, log: (m) => console.log(m) });
+  s = sess;
+  const stored = () => JSON.parse(localStorage.getItem(MEDIA) || '{}');
+  const keys = { get: (dc) => stored()[dc] && unhex(stored()[dc]), set: (dc, k) => localStorage.setItem(MEDIA, JSON.stringify({ ...stored(), [dc]: hex(k) })) };
+  media?.close();
+  media = tg.mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: saved.dc, apiId: saved.apiId, keys, log: (m) => console.log(m) });
+}
+function onLost(why) {
+  if (st.loggingOut) return;
+  console.log('connection lost:', why);
+  $('conn').hidden = false;
+  reconnect();
+}
+async function reconnect() {
+  if (st.reconnecting) return; st.reconnecting = true;
+  let delay = T.reconnectDelay ?? 1000;
+  for (;;) {
+    try {
+      await connectHome();
+      if (st.sync) {
+        const d = await tg.catchUp(core, s, st.sync);
+        st.sync = d.state;
+        if (d.tooLong) { await loadDialogs(0); if (st.open) { cache(st.open).loaded = false; openChat(st.open); } } else applyEvents(d, true);
+      }
+      $('conn').hidden = true; st.reconnecting = false;
+      return;
+    } catch (err) {
+      console.log('reconnect failed:', err.message);
+      await new Promise((ok) => setTimeout(ok, delay)); delay = Math.min(delay * 2, 30000);
+    }
+  }
+}
+
+function logout() { st.loggingOut = true; localStorage.removeItem(KEY); localStorage.removeItem(MEDIA); media?.close(); s?.close(); location.reload(); }
 
 // ---------- data ----------
 const peer = (k) => st.peers.get(k);
@@ -138,6 +173,9 @@ async function loadDialogs(folder, more = false) {
   st.more[folder] = res.dialogs.length === 50;
   renderChats();
 }
+const DRAFTS = 'blood-telegram:drafts';
+const drafts = () => JSON.parse(localStorage.getItem(DRAFTS) || '{}');
+function saveDraft(k, text) { const d = drafts(); if (text.trim()) d[k] = text; else delete d[k]; localStorage.setItem(DRAFTS, JSON.stringify(d)); }
 const byDate = (a, b) => (b.pinned - a.pinned) || ((b.top?.date || 0) - (a.top?.date || 0));
 
 // ---------- avatars ----------
@@ -189,7 +227,8 @@ function inFilter(d, id) {
 function chatRow(d) {
   const k = d.peer, p = peer(k), top = d.top, typing = st.typing.has(k);
   const from = top && !top.service && (top.out ? (k === st.me ? '' : t('you')) : isGroup(k) ? (peer(top.from)?.name || '').split(' ')[0] : '');
-  const sub = typing ? `<span class="mention">${t('typing')}</span>` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
+  const draft = st.open !== k && drafts()[k];
+  const sub = typing ? `<span class="mention">${t('typing')}</span>` : draft ? `<span class="draft">${t('draft')}: </span>${esc(draft.replace(/\s+/g, ' '))}` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
   const checks = top?.out && k !== st.me ? (top.id <= d.read_outbox_max_id ? '✓✓ ' : '✓ ') : '';
   const badge = d.unread ? `<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
   return `<li class="row ${st.open === k ? 'on' : ''}" data-k="${esc(k)}">${avatar(k)}
@@ -216,6 +255,15 @@ function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on
 // ---------- opening a chat ----------
 async function openChat(k, { around = 0 } = {}) {
   closePopups();
+  if (st.open && st.open !== k && !st.edit) saveDraft(st.open, $('text').value);
+  if (st.open !== k) { $('text').value = drafts()[k] || ''; grow(); }
+  $('pinned').hidden = true;
+  tg.pinned(core, s, peer(k) || { is_self: true }).then((m) => {
+    if (st.open !== k || !m) return;
+    cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
+    $('pinned').hidden = false; $('pinned').querySelector('.body span').textContent = ui.previewText(m);
+    $('pinned').onclick = () => jumpTo(m.id);
+  }).catch(() => {});
   st.open = k; st.reply = null; st.edit = null; showBar();
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
@@ -253,19 +301,25 @@ function renderMessages(toBottom = false) {
   const k = st.open, list = sorted(k), wrap = $('msgs-wrap');
   const before = wrap.scrollHeight - wrap.scrollTop;
   let html = '', lastDay = '';
+  // An album is several messages with one grouped_id; they show as one bubble with a grid.
+  const albums = new Map();
+  for (const m of list) if (m.grouped_id && m.media?.type === 'photo') { if (!albums.has(m.grouped_id)) albums.set(m.grouped_id, []); albums.get(m.grouped_id).push(m); }
   list.forEach((m, i) => {
+    const group = m.grouped_id && albums.get(m.grouped_id);
+    if (group && group.length > 1 && group.at(-1) !== m) return;
     const day = ui.dayKey(m.date);
     if (day !== lastDay) { html += `<li class="day">${esc(ui.dayLabel(m.date))}</li>`; lastDay = day; }
     const next = list[i + 1];
     const last = !next || next.from !== m.from || next.out !== m.out || next.service || ui.dayKey(next.date) !== day || next.date - m.date > 300;
     const prev = list[i - 1];
     const first = !prev || prev.from !== m.from || prev.out !== m.out || prev.service || ui.dayKey(prev.date) !== day || m.date - prev.date > 300;
-    html += msgHtml(m, first, last);
+    html += group && group.length > 1 ? albumHtml(group, first, last) : msgHtml(m, first, last);
   });
   $('msgs').innerHTML = html;
   for (const li of $('msgs').querySelectorAll('.msg')) wireMsg(li);
   fillAvatars($('msgs'));
   for (const box of $('msgs').querySelectorAll('.photo[data-id]')) loadPhoto(box);
+  for (const box of $('msgs').querySelectorAll('.sticker-box[data-id], .video[data-id]')) loadInline(box);
   if (toBottom) wrap.scrollTop = wrap.scrollHeight; else wrap.scrollTop = wrap.scrollHeight - before;
   updateJump();
 }
@@ -282,6 +336,11 @@ function msgHtml(m, first, last) {
   if (md?.type === 'photo') {
     const ratio = md.w && md.h ? `aspect-ratio:${md.w}/${md.h};width:${Math.min(md.w, 420)}px;max-width:100%` : '';
     body += `<span class="photo ${m.text ? '' : 'solo'}" data-id="${m.id}" style="${ratio}">${t('photo')}</span>`;
+  } else if (md?.type === 'doc' && md.kind === 'sticker') {
+    body += `<span class="sticker-box" data-id="${m.id}">${esc(md.emoji || '🙂')}</span>`;
+  } else if (md?.type === 'doc' && (md.kind === 'gif' || md.kind === 'video' || md.kind === 'round')) {
+    const ratio = md.w && md.h && md.kind !== 'round' ? `aspect-ratio:${md.w}/${md.h};width:${Math.min(md.w, 420)}px;max-width:100%` : '';
+    body += `<span class="video ${md.kind === 'round' ? 'round' : ''} ${m.text ? '' : 'solo'}" data-id="${m.id}" style="${ratio}">${md.kind === 'gif' ? 'GIF' : `<span class="play">▶</span><span class="dur">${ui.duration(md.duration)} · ${ui.size(md.bytes)}</span>`}</span>`;
   } else if (md?.type === 'doc') {
     const icon = { voice: '🎤', audio: '🎵', video: '🎬', round: '⏺', gif: 'GIF', sticker: md.emoji || '🙂', file: '📄' }[md.kind] || '📄';
     const label = md.kind === 'file' ? (md.name || t('file')) : ui.mediaLabel(md);
@@ -292,7 +351,16 @@ function msgHtml(m, first, last) {
   const reacts = m.reactions?.length ? `<span class="reactions">${m.reactions.map((r) => `<button data-e="${esc(r.emoji)}" class="${r.chosen ? 'mine' : ''}">${esc(r.emoji === 'custom' ? '★' : r.emoji)} ${r.count}</button>`).join('')}</span>` : '';
   const text = m.text ? `<span class="text">${ui.richText(m.text, m.entities)}</span>` : '';
   const av = group && !m.out ? avatar(m.from) : '';
-  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${meta}${reacts}</div></li>`;
+  const sticker = md?.type === 'doc' && md.kind === 'sticker' && !m.text ? 'sticker' : '';
+  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${meta}${reacts}</div></li>`;
+}
+
+function albumHtml(group, first, last) {
+  const withText = group.find((x) => x.text) || group.at(-1);
+  const html = msgHtml({ ...withText, id: group.at(-1).id, media: null }, first, last);
+  const grid = `<span class="album ${withText.text ? '' : 'solo'}">${group.map((x) => `<span class="photo" data-id="${x.id}">${t('photo')}</span>`).join('')}</span>`;
+  const at = html.indexOf('</span>', html.indexOf('<span class="author"'));
+  return html.includes('<span class="author"') ? html.slice(0, at + 7) + grid + html.slice(at + 7) : html.replace('<div class="bubble">', '<div class="bubble">' + grid);
 }
 
 function wireMsg(li) {
@@ -304,7 +372,8 @@ function wireMsg(li) {
   for (const sp of li.querySelectorAll('.spoiler')) sp.onclick = () => sp.classList.add('show');
   const q = li.querySelector('.quote'); if (q) q.onclick = () => jumpTo(Number(q.dataset.to));
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
-  const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => downloadDoc(id);
+  const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
+  const vid = li.querySelector('.video[data-id]'); if (vid && !vid.dataset.gif) vid.onclick = () => playVideo(Number(vid.dataset.id), vid);
 }
 
 function loadPhoto(box) {
@@ -313,6 +382,46 @@ function loadPhoto(box) {
   if (m.media._url) return show(m.media._url);
   media.photo(m.media).then((b) => { m.media._url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); if (box.isConnected) show(m.media._url); })
     .catch((err) => { box.textContent = t('photo') + ': ' + err.message; });
+}
+// Stickers and GIFs play inline; videos show their thumbnail until clicked.
+function loadInline(box) {
+  const m = cache(st.open).byId.get(Number(box.dataset.id)); const md = m?.media; if (!md) return;
+  const video = (url, controls = false) => `<video src="${url}" ${controls ? 'controls autoplay' : 'autoplay loop muted playsinline'}></video>`;
+  if (md.kind === 'sticker') {
+    if (md.mime === 'application/x-tgsticker') return; // animated (Lottie) stickers show their emoji
+    const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url) : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
+    if (md._url) return show(md._url);
+    media.document(md).then((b) => { md._url = URL.createObjectURL(new Blob([b], { type: md.mime })); if (box.isConnected) show(md._url); }).catch(() => {});
+  } else if (md.kind === 'gif' && md.bytes < 8 << 20) {
+    box.dataset.gif = '1';
+    const show = (url) => { box.innerHTML = video(url); };
+    if (md._url) return show(md._url);
+    media.document(md).then((b) => { md._url = URL.createObjectURL(new Blob([b], { type: md.mime || 'video/mp4' })); if (box.isConnected) show(md._url); }).catch(() => {});
+  } else if (md.size_type && !md._url) {
+    const put = (url) => { const play = box.querySelector('.play')?.outerHTML || '', d2 = box.querySelector('.dur')?.outerHTML || ''; box.innerHTML = `<img src="${url}" alt="">${play}${d2}`; };
+    if (md._thumb) return put(md._thumb);
+    media.document(md, md.size_type).then((b) => { md._thumb = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); if (box.isConnected) put(md._thumb); }).catch(() => {});
+  }
+}
+async function playVideo(id, box) {
+  const md = cache(st.open).byId.get(id)?.media; if (!md) return;
+  if (!md._url) {
+    box.querySelector('.play') && (box.querySelector('.play').textContent = '…');
+    try { const b = await media.document(md); md._url = URL.createObjectURL(new Blob([b], { type: md.mime || 'video/mp4' })); } catch (err) { toast(err.message); return; }
+  }
+  box.innerHTML = `<video src="${md._url}" controls autoplay playsinline></video>`; box.onclick = null;
+}
+// Voice and music play in place; other files are saved.
+async function openDoc(id, btn) {
+  const m = cache(st.open).byId.get(id), md = m?.media; if (!md) return;
+  if (md.kind !== 'voice' && md.kind !== 'audio') return downloadDoc(id);
+  btn.textContent = '…';
+  try {
+    const b = await media.document(md);
+    md._url ||= URL.createObjectURL(new Blob([b], { type: md.mime || 'audio/ogg' }));
+    const a = document.createElement('audio'); a.src = md._url; a.controls = true; a.autoplay = true;
+    btn.closest('.doc').querySelector('.nm').replaceWith(a); btn.textContent = '♪';
+  } catch (err) { toast(err.message); btn.textContent = '▶'; }
 }
 function viewer(url) { const v = document.createElement('div'); v.className = 'viewer'; v.innerHTML = `<img src="${url}" alt="">`; v.onclick = () => v.remove(); document.body.append(v); }
 
@@ -455,7 +564,7 @@ async function send() {
   const k = st.open, raw = $('text').value; if (!k || !raw.trim()) return;
   const { text, entities } = ui.parseMarkdown(raw.trim());
   const p = peer(k) || { is_self: true };
-  $('text').value = ''; grow();
+  $('text').value = ''; grow(); saveDraft(k, '');
   if (st.edit) {
     const id = st.edit; st.edit = null; showBar();
     try { applyEvents(await tg.editText(core, s, p, id, text, entities)); } catch (err) { toast(err.message); }

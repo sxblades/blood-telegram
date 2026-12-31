@@ -180,3 +180,25 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
   #main:not(.open) #chat { display: none; }
   #chat-back { display: inline-grid; }
 }
+
+/* connection, pinned, drafts, inline media, albums */
+.conn { background: var(--accent); color: #fff; text-align: center; font-size: 13px; padding: 4px; }
+.pinned { cursor: pointer; } .pinned .line { width: 3px; align-self: stretch; background: var(--accent); border-radius: 2px; }
+.pinned .body { display: grid; min-width: 0; font-size: 14px; } .pinned b { color: var(--accent); font-size: 13px; }
+.pinned .body span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draft { color: var(--danger); }
+.msg.sticker .bubble { background: none !important; box-shadow: none; padding: 0; }
+.sticker-box { display: block; width: 180px; height: 180px; display: grid; place-items: center; font-size: 96px; }
+.sticker-box img, .sticker-box video { width: 100%; height: 100%; object-fit: contain; }
+.msg.sticker .meta { background: rgba(0,0,0,.3); color: #fff !important; border-radius: 10px; padding: 0 6px; }
+.video { position: relative; display: block; margin: -6px -10px 6px; border-radius: 15px 15px 0 0; overflow: hidden; background: #000; min-width: 220px; min-height: 120px; display: grid; place-items: center; color: #fff; cursor: pointer; }
+.video.solo { margin-bottom: -6px; border-radius: 15px; }
+.video img, .video video { width: 100%; display: block; max-height: 420px; object-fit: cover; }
+.video .play { position: absolute; width: 54px; height: 54px; border-radius: 50%; background: rgba(0,0,0,.5); display: grid; place-items: center; font-size: 22px; }
+.video .dur { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.5); border-radius: 8px; padding: 0 6px; font-size: 12px; }
+.video.round { width: 220px; height: 220px; border-radius: 50%; margin: 0; }
+.doc audio { width: 240px; height: 36px; }
+.album { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; margin: -6px -10px 6px; border-radius: 15px 15px 0 0; overflow: hidden; min-width: 260px; }
+.album.solo { margin-bottom: -6px; border-radius: 15px; }
+.album .photo { margin: 0; border-radius: 0; min-width: 0; aspect-ratio: 1 / 1 !important; width: auto !important; }
+.album .photo:first-child:nth-last-child(odd) { grid-column: span 2; aspect-ratio: 2 / 1 !important; }

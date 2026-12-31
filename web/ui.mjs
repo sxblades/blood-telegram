@@ -21,6 +21,7 @@ const STR = {
     attach: 'Прикрепить', sendPhoto: 'Отправить как фото', sendFile: 'Отправить файлом', caption: 'Подпись', uploading: 'Загрузка', loading: 'Загрузка…',
     pickChat: 'Выберите чат, чтобы начать переписку', readOnly: 'Только чтение', photo: 'Фото', video: 'Видео', voice: 'Голосовое сообщение',
     round: 'Видеосообщение', gif: 'GIF', sticker: 'Стикер', file: 'Файл', audio: 'Аудио', service: 'Сервисное сообщение', emoji: 'Эмодзи',
+    connecting: 'Соединение…', draft: 'Черновик', pinnedMsg: 'Закреплённое сообщение', play: 'Воспроизвести',
     commonChats: 'общих чатов', back: 'Назад', close: 'Закрыть', jump: 'К последним', unread: 'Непрочитанные', spoiler: 'спойлер', pinned: 'Закреплён',
   },
   en: {
@@ -39,6 +40,7 @@ const STR = {
     attach: 'Attach', sendPhoto: 'Send as photo', sendFile: 'Send as file', caption: 'Caption', uploading: 'Uploading', loading: 'Loading…',
     pickChat: 'Select a chat to start messaging', readOnly: 'Read only', photo: 'Photo', video: 'Video', voice: 'Voice message',
     round: 'Video message', gif: 'GIF', sticker: 'Sticker', file: 'File', audio: 'Audio', service: 'Service message', emoji: 'Emoji',
+    connecting: 'Connecting…', draft: 'Draft', pinnedMsg: 'Pinned message', play: 'Play',
     commonChats: 'chats in common', back: 'Back', close: 'Close', jump: 'Jump to latest', unread: 'Unread', spoiler: 'spoiler', pinned: 'Pinned',
   },
 };
