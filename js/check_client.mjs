@@ -12,7 +12,7 @@ core.e = Object.assign(Object.create(null), core.e, { tg_trusted_keys: (_t, p, n
 const s = await connect({ core, WebSocket: dc.socketClass(), url: 'wss://fake/apiws', dc: 2, extraPrime: dc.P, log: (m) => console.log('client:', m) });
 // A request through the Blood session: help.getConfig#c4f9186b, answered as gzip_packed rpc_result.
 const res = await s.invoke(new Uint8Array([0x6b, 0x18, 0xf9, 0xc4]));
-const rpcOk = Buffer.from(res).equals(Buffer.from([0xb5, 0x75, 0x72, 0x99, 0x6b, 0x18, 0xf9, 0xc4]));
+const rpcOk = Buffer.from(res).equals(Buffer.concat([Buffer.from([0xb5, 0x75, 0x72, 0x99]), Buffer.from('config')]));
 console.log('rpc_result (gzip_packed) through the Blood session:', rpcOk ? 'ok' : 'FAIL');
 s.close();
 const same = Buffer.from(s.authKey).equals(dc.authKey) && rpcOk && dc.log.includes('bad_server_salt');
