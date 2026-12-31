@@ -4753,7 +4753,7 @@ pub struct tgproto.tl.types.ChatFull {
     pub chat_photo: Option<tgproto.tl.enums.Photo> = .None
     pub notify_settings: tgproto.tl.enums.PeerNotifySettings
     pub exported_invite: Option<tgproto.tl.enums.ExportedChatInvite> = .None
-    pub bot_info: Option<Vec<tgproto.tl.Raw>> = .None
+    pub bot_info: Option<Vec<tgproto.tl.enums.BotInfo>> = .None
     pub pinned_msg_id: Option<i32> = .None
     pub folder_id: Option<i32> = .None
     pub call: Option<tgproto.tl.Raw> = .None
@@ -4802,7 +4802,7 @@ pub fn tgproto.tl.types.ChatFull.write_bare(x: tgproto.tl.types.ChatFull, mut ou
     if x.bot_info is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     if x.pinned_msg_id is .Some(v) {
@@ -4859,14 +4859,12 @@ pub fn tgproto.tl.types.ChatFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl.ty
         let o_v = tgproto.tl.enums.ExportedChatInvite.read(mut r)?
         r_exported_invite = .Some(move o_v)
     }
-    let r_bot_info: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_bot_info: Option<Vec<tgproto.tl.enums.BotInfo>> = .None
     if f_flags & 0x00000008 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.BotInfo> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.BotInfo.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.BotInfo.read(mut r)?
             o_v.push(move e_0)
         }
         r_bot_info = .Some(move o_v)
@@ -5020,7 +5018,7 @@ pub struct tgproto.tl.types.ChannelFull {
     pub chat_photo: tgproto.tl.enums.Photo
     pub notify_settings: tgproto.tl.enums.PeerNotifySettings
     pub exported_invite: Option<tgproto.tl.enums.ExportedChatInvite> = .None
-    pub bot_info: Vec<tgproto.tl.Raw>
+    pub bot_info: Vec<tgproto.tl.enums.BotInfo>
     pub migrated_from_chat_id: Option<i64> = .None
     pub migrated_from_max_id: Option<i32> = .None
     pub pinned_msg_id: Option<i32> = .None
@@ -5151,7 +5149,7 @@ pub fn tgproto.tl.types.ChannelFull.write_bare(x: tgproto.tl.types.ChannelFull, 
     }
     tgproto.tl.put_vector_len(mut out, x.bot_info.len())
     for e_0 in x.bot_info {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     if x.migrated_from_chat_id is .Some(v) {
         tgproto.tl.put_i64(mut out, v)
@@ -5319,12 +5317,10 @@ pub fn tgproto.tl.types.ChannelFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl
         let o_v = tgproto.tl.enums.ExportedChatInvite.read(mut r)?
         r_exported_invite = .Some(move o_v)
     }
-    let r_bot_info: Vec<tgproto.tl.Raw> = []
+    let r_bot_info: Vec<tgproto.tl.enums.BotInfo> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.BotInfo.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.BotInfo.read(mut r)?
         r_bot_info.push(move e_0)
     }
     let r_migrated_from_chat_id: Option<i64> = .None
@@ -12261,7 +12257,7 @@ pub struct tgproto.tl.types.UserFull {
     pub profile_photo: Option<tgproto.tl.enums.Photo> = .None
     pub fallback_photo: Option<tgproto.tl.enums.Photo> = .None
     pub notify_settings: tgproto.tl.enums.PeerNotifySettings
-    pub bot_info: Option<tgproto.tl.Raw> = .None
+    pub bot_info: Option<tgproto.tl.enums.BotInfo> = .None
     pub pinned_msg_id: Option<i32> = .None
     pub common_chats_count: i32
     pub folder_id: Option<i32> = .None
@@ -12378,7 +12374,7 @@ pub fn tgproto.tl.types.UserFull.write_bare(x: tgproto.tl.types.UserFull, mut ou
     }
     x.notify_settings.write(mut out)
     if x.bot_info is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.pinned_msg_id is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
@@ -12526,11 +12522,9 @@ pub fn tgproto.tl.types.UserFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl.ty
         r_fallback_photo = .Some(move o_v)
     }
     let r_notify_settings = tgproto.tl.enums.PeerNotifySettings.read(mut r)?
-    let r_bot_info: Option<tgproto.tl.Raw> = .None
+    let r_bot_info: Option<tgproto.tl.enums.BotInfo> = .None
     if f_flags & 0x00000008 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.BotInfo.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.BotInfo.read(mut r)?
         r_bot_info = .Some(move o_v)
     }
     let r_pinned_msg_id: Option<i32> = .None
@@ -17456,7 +17450,7 @@ pub fn tgproto.tl.types.UpdateGroupCallConnection.skip_bare(mut r: tgproto.tl.Re
 pub struct tgproto.tl.types.UpdateBotCommands {
     pub peer: tgproto.tl.enums.Peer
     pub bot_id: i64
-    pub commands: Vec<tgproto.tl.Raw>
+    pub commands: Vec<tgproto.tl.enums.BotCommand>
 }
 pub fn tgproto.tl.types.UpdateBotCommands.write(x: tgproto.tl.types.UpdateBotCommands, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4D712F2E)
@@ -17467,18 +17461,16 @@ pub fn tgproto.tl.types.UpdateBotCommands.write_bare(x: tgproto.tl.types.UpdateB
     tgproto.tl.put_i64(mut out, x.bot_id)
     tgproto.tl.put_vector_len(mut out, x.commands.len())
     for e_0 in x.commands {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 pub fn tgproto.tl.types.UpdateBotCommands.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.UpdateBotCommands fails { tgproto.tl.Bad } {
     let r_peer = tgproto.tl.enums.Peer.read(mut r)?
     let r_bot_id = r.i64()?
-    let r_commands: Vec<tgproto.tl.Raw> = []
+    let r_commands: Vec<tgproto.tl.enums.BotCommand> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.BotCommand.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.BotCommand.read(mut r)?
         r_commands.push(move e_0)
     }
     tgproto.tl.types.UpdateBotCommands { peer: move r_peer, bot_id: move r_bot_id, commands: move r_commands, }
@@ -26507,7 +26499,7 @@ pub struct tgproto.tl.types.BotInfo {
     pub description: Option<str> = .None
     pub description_photo: Option<tgproto.tl.enums.Photo> = .None
     pub description_document: Option<tgproto.tl.enums.Document> = .None
-    pub commands: Option<Vec<tgproto.tl.Raw>> = .None
+    pub commands: Option<Vec<tgproto.tl.enums.BotCommand>> = .None
     pub menu_button: Option<tgproto.tl.Raw> = .None
     pub privacy_policy_url: Option<str> = .None
     pub app_settings: Option<tgproto.tl.Raw> = .None
@@ -26545,7 +26537,7 @@ pub fn tgproto.tl.types.BotInfo.write_bare(x: tgproto.tl.types.BotInfo, mut out:
     if x.commands is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     if x.menu_button is .Some(v) {
@@ -26584,14 +26576,12 @@ pub fn tgproto.tl.types.BotInfo.read(mut r: tgproto.tl.Reader) -> tgproto.tl.typ
         let o_v = tgproto.tl.enums.Document.read(mut r)?
         r_description_document = .Some(move o_v)
     }
-    let r_commands: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_commands: Option<Vec<tgproto.tl.enums.BotCommand>> = .None
     if f_flags & 0x00000004 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.BotCommand> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.BotCommand.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.BotCommand.read(mut r)?
             o_v.push(move e_0)
         }
         r_commands = .Some(move o_v)

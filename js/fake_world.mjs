@@ -19,7 +19,8 @@ export class FakeWorld {
     this.homeDc = homeDc;
     this.users = new Map([
       [SELF, { first: 'Ada', last: 'Lovelace', hash: 31337n, username: 'ada', phone: '15550100', self: true, about: 'Analytical engine' }],
-      [50n, { first: 'Blood Bot', hash: 5050n, username: 'blood_bot', bot: true }],
+      [50n, { first: 'Blood Bot', hash: 5050n, username: 'blood_bot', bot: true, botAbout: 'Бот проекта Blood', commands: [['start', 'Начать'], ['help', 'Помощь'], ['ping', 'Проверить связь']] }],
+      [51n, { first: 'Weather Bot', hash: 5151n, username: 'weather_bot', bot: true, botAbout: 'Погода в любом городе. Нажмите «Начать».', commands: [['start', 'Начать'], ['now', 'Погода сейчас']] }],
       [44n, { first: 'Alan', last: 'Turing', hash: 4444n, phone: '15550144', status: 'offline' }],
       [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers', username: 'grace_h' }],
       [43n, { first: 'Linus', hash: 98n, status: 'offline' }],
@@ -737,7 +738,7 @@ export class FakeWorld {
       }
       case 'users.getFullUser': {
         const id = q.id._ === 'inputUserSelf' ? SELF : q.id.user_id, u = this.users.get(id);
-        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.blockedSet.has(id) ? { blocked: true } : {}), ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}), ...(u.birthday ? { birthday: { _: 'birthday', ...u.birthday } } : {}) }, chats: [], users: [this.userTL(id)] };
+        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.blockedSet.has(id) ? { blocked: true } : {}), ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}), ...(u.birthday ? { birthday: { _: 'birthday', ...u.birthday } } : {}), ...(u.bot ? { bot_info: { _: 'botInfo', user_id: id, description: u.botAbout || '', commands: (u.commands || []).map(([command, description]) => ({ _: 'botCommand', command, description })) } } : {}) }, chats: [], users: [this.userTL(id)] };
       }
       case 'account.updateBirthday': { const u = this.users.get(SELF); u.birthday = q.birthday ? { day: q.birthday.day, month: q.birthday.month, ...(q.birthday.year ? { year: q.birthday.year } : {}) } : null; return { _: 'boolTrue' }; }
       case 'account.updateProfile': { const u = this.users.get(SELF); u.first = q.first_name; u.last = q.last_name; u.about = q.about; return this.userTL(SELF); }

@@ -1384,6 +1384,22 @@ await until('private again', () => !world.channels.get(400n).username && !T.app.
 check('make it private again', !T.app.st.peers.get('h400').username);
 $('info').hidden = true;
 
+// a bot: the start card in an empty chat, and its commands after "/"
+await T.app.openUsername('weather_bot');
+await until('bot start card', () => !$('bot-start').hidden && $('msgs').querySelector('.bot-start')?.textContent.includes('Погода в любом городе'));
+check('an empty bot chat shows what the bot does and a Start button', $('composer').hidden && $('bot-start').textContent === 'Start');
+click($('bot-start').querySelector('button'));
+await until('start sent', () => world.dialogs.get('u51')?.msgs.at(-1)?.text === '/start' && $('bot-start').hidden && !$('composer').hidden);
+check('Start sends /start', true);
+$('text').value = '/'; $('text').dispatchEvent(new w.Event('input'));
+await until('bot commands', () => !$('mention-pop').hidden && $$('#mention-pop [data-cmd]').length === 2);
+check('"/" lists the bot\'s commands with their descriptions', $('mention-pop').textContent.includes('Погода сейчас'));
+$('text').value = '/n'; $('text').dispatchEvent(new w.Event('input'));
+await until('filtered commands', () => $$('#mention-pop [data-cmd]').length === 1);
+click($('mention-pop').querySelector('[data-cmd="now"]'));
+await until('command sent', () => world.dialogs.get('u51').msgs.at(-1).text === '/now' && $('mention-pop').hidden);
+check('picking a command sends it', $('text').value === '');
+
 // topics in a basic group: it is upgraded to a supergroup first, then split into topics
 await T.app.openChat('c9'); T.app.showInfo();
 await until('topics switch', () => $('tg-forum') && !$('tg-forum').checked);

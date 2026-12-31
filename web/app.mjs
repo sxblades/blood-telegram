@@ -375,7 +375,7 @@ async function openChat(k, { around = 0, topic = 0 } = {}) {
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
   $('chat-search').hidden = true;
-  $('composer').hidden = !canWrite(k); $('readonly').hidden = canWrite(k);
+  $('composer').hidden = !canWrite(k); $('readonly').hidden = canWrite(k); $('bot-start').hidden = true;
   renderHead(); renderChats(); updateMuteButton();
   const c = cache(k);
   if (around) c.byId.clear();
@@ -404,6 +404,7 @@ async function openChat(k, { around = 0, topic = 0 } = {}) {
   renderMessages(true);
   if (st.unreadFrom) $('msgs').querySelector('.unread-sep')?.scrollIntoView?.({ block: 'start' });
   if (around) jumpTo(around); else markRead();
+  if (peer(k)?.bot && !sorted(k).length) botStartCard(k);
   if (canWrite(k)) $('text').focus();
 }
 
@@ -2007,6 +2008,34 @@ async function mentionPicker() {
     const pos = at + ins.length; ta.setSelectionRange?.(pos, pos); pop.hidden = true; ta.focus(); grow();
   };
 }
+// ---------- bots: commands and the start card ----------
+/// A bot's description and commands, read once per bot.
+async function botInfo(k) {
+  if ((st.bots ||= {})[k]) return st.bots[k];
+  const f = await tg.fullUser(core, s, peer(k)); addPeers(f.peers);
+  return (st.bots[k] = { about: f.bot_about || '', commands: f.commands || [] });
+}
+/// "/" at the start of the field in a bot chat: the bot's commands to pick; a pick sends it.
+async function commandPicker() {
+  const ta = $('text'), pop = $('mention-pop'), k = st.open, v = ta.value;
+  if (!k || !peer(k)?.bot || !/^\/[\w]*$/.test(v)) { if (pop.dataset.kind === 'cmd') pop.hidden = true; return; }
+  let info; try { info = await botInfo(k); } catch { return; }
+  if (ta.value !== v || st.open !== k) return;
+  const q = v.slice(1).toLowerCase(), hits = info.commands.filter((c) => c.command.toLowerCase().startsWith(q));
+  if (!hits.length) { pop.hidden = true; return; }
+  pop.dataset.kind = 'cmd';
+  pop.innerHTML = hits.map((c) => `<div class="row cmd" data-cmd="${esc(c.command)}">${avatar(k)}<span class="name">/${esc(c.command)}</span><span></span><span class="sub">${esc(c.description)}</span><span></span></div>`).join('');
+  pop.hidden = false; fillAvatars(pop);
+  for (const r of pop.querySelectorAll('[data-cmd]')) r.onmousedown = r.onclick = (e) => { e.preventDefault(); pop.hidden = true; ta.value = '/' + r.dataset.cmd; send(); };
+}
+/// An empty chat with a bot: what it does and a Start button that sends /start.
+async function botStartCard(k) {
+  let info; try { info = await botInfo(k); } catch { return; }
+  if (st.open !== k || sorted(k).length) return;
+  $('msgs').innerHTML = `<li class="bot-start"><div class="card"><b>${t('botWhat')}</b><p>${esc(info.about || '')}</p></div></li>`;
+  const bar = $('bot-start'); bar.hidden = false; $('composer').hidden = true;
+  bar.querySelector('button').onclick = () => { bar.hidden = true; $('composer').hidden = !canWrite(k); $('text').value = '/start'; send(); };
+}
 /// Opens a chat by its username (a t.me link or an @mention), at a message when one is given.
 async function openUsername(name, msgId = 0) {
   const known = [...st.peers.values()].find((p) => p.username?.toLowerCase() === name.toLowerCase());
@@ -2632,7 +2661,7 @@ function wire() {
     if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
-  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); suggestStickers(); linkBar(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); commandPicker(); suggestStickers(); linkBar(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
   $('attach-btn').onclick = (e) => { e.stopPropagation(); const m = $('attach-menu'), open = m.hidden; closePopups(); m.hidden = !open; };
   for (const b of $('attach-menu').querySelectorAll('[data-att]')) b.onclick = (e) => {
     e.stopPropagation(); $('attach-menu').hidden = true;
@@ -2679,5 +2708,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

@@ -8770,7 +8770,7 @@ pub fn tgproto.tl.fns.BotsAnswerWebhookJSONQuery.write(x: tgproto.tl.fns.BotsAns
 pub struct tgproto.tl.fns.BotsSetBotCommands {
     pub r#scope: tgproto.tl.Raw
     pub lang_code: str
-    pub commands: Vec<tgproto.tl.Raw>
+    pub commands: Vec<tgproto.tl.enums.BotCommand>
 }
 pub fn tgproto.tl.fns.BotsSetBotCommands.write(x: tgproto.tl.fns.BotsSetBotCommands, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x0517165A)
@@ -8778,7 +8778,7 @@ pub fn tgproto.tl.fns.BotsSetBotCommands.write(x: tgproto.tl.fns.BotsSetBotComma
     tgproto.tl.put_string(mut out, x.lang_code)
     tgproto.tl.put_vector_len(mut out, x.commands.len())
     for e_0 in x.commands {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 

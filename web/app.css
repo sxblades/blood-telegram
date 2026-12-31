@@ -324,3 +324,7 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 
 .log { max-height: 60vh; overflow-y: auto; }
 .log .sub.wrap { white-space: normal; }
+
+.bot-start { display: flex; justify-content: center; padding: 40px 16px; list-style: none; }
+.bot-start .card { max-width: 320px; background: var(--panel, #fff); border-radius: 14px; padding: 14px 16px; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+.bot-start .card p { margin: 6px 0 0; white-space: pre-wrap; }
