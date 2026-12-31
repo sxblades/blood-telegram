@@ -444,8 +444,9 @@ function renderChats() {
 function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on; renderChats(); renderFolders(); }
 
 // ---------- opening a chat ----------
-async function openChat(k, { around = 0, topic = 0 } = {}) {
+async function openChat(k, { around = 0, topic = 0, saved = '' } = {}) {
   closePopups();
+  st.savedPeer = k === st.me ? saved || null : null;
   if (st.open !== k) st.unreadFrom = 0;
   st.topic = topic || null;
   if (peer(k)?.forum && !st.topic) return showTopics(k);
@@ -463,6 +464,18 @@ async function openChat(k, { around = 0, topic = 0 } = {}) {
   renderHead(); renderChats(); updateMuteButton();
   const c = cache(k);
   if (around) c.byId.clear();
+  $('saved-chats-btn').hidden = k !== st.me;
+  if (st.savedPeer) {
+    // One chat inside Saved Messages: only what was saved from it.
+    $('msgs').innerHTML = `<li class="service">${t('loading')}</li>`;
+    const sp = st.savedPeer, res = await tg.savedHistory(core, s, peer(sp) || { is_self: true }, { limit: 100 });
+    addPeers(res.peers);
+    if (st.open !== k || st.savedPeer !== sp) return;
+    for (const m of res.messages) c.byId.set(m.id, m);
+    $('composer').hidden = sp !== st.me; $('readonly').hidden = true;
+    renderHead(); renderMessages(true);
+    return;
+  }
   if (st.topic) {
     $('msgs').innerHTML = `<li class="service">${t('loading')}</li>`;
     const res = await tg.topicHistory(core, s, peer(k), st.topic, { limit: 50 });
@@ -502,7 +515,14 @@ function renderHead() {
       $('title').textContent = tp?.title || t('topic'); $('sub').textContent = nameOf(k); $('sub').className = '';
       return;
     }
-  } else $('topic-back').hidden = true;
+  } else $('topic-back').hidden = !st.savedPeer;
+  if (st.savedPeer && k === st.me) {
+    const sp = st.savedPeer;
+    $('head-avatar').outerHTML = (sp === st.me ? avatar(st.me, 'small') : avatar(sp, 'small')).replace('class="avatar', 'id="head-avatar" class="avatar');
+    fillAvatars($('chat-head'));
+    $('title').textContent = sp === st.me ? t('myNotes') : nameOf(sp); $('sub').textContent = t('saved'); $('sub').className = '';
+    return;
+  }
   $('head-avatar').outerHTML = avatar(k, 'small').replace('class="avatar', 'id="head-avatar" class="avatar');
   fillAvatars($('chat-head'));
   $('title').textContent = nameOf(k);
@@ -515,6 +535,7 @@ function renderHead() {
 function sorted(k) {
   const all = [...cache(k).byId.values()].sort((a, b) => a.id - b.id);
   // In a forum topic only that topic's messages show (General holds those with no topic).
+  if (k === st.open && st.savedPeer) return all.filter((m) => (m.saved_peer || st.me) === st.savedPeer);
   return k === st.open && st.topic ? all.filter((m) => (m.topic || 1) === st.topic) : all;
 }
 /// What a message I send replies to: the message I picked, or in a forum topic the topic itself.
@@ -842,6 +863,19 @@ async function downloadDoc(id) {
     const a = document.createElement('a'); a.href = url; a.download = m.media.name || 'file'; document.body.append(a); a.click(); a.remove();
     m.media._downloaded = b.length; toast(`${m.media.name || t('file')} · ${ui.size(b.length)}`);
   } catch (err) { toast(err.message); }
+}
+
+/// Saved Messages as chats: where the saved messages came from, newest first, and My notes.
+async function showSavedChats() {
+  const sheet = modal(`<h3>${t('savedChats')}</h3><ul class="pick-list" id="sv-list"><li class="muted">${t('loading')}</li></ul><div class="actions"><button data-x="close">${t('close')}</button></div>`);
+  sheet.querySelector('[data-x="close"]').onclick = () => { $('modal').hidden = true; };
+  try {
+    const r = await tg.savedDialogs(core, s); addPeers(r.peers);
+    const byId = new Map(r.messages.map((m) => [m.id, m])), box = sheet.querySelector('#sv-list'); if (!box) return;
+    box.innerHTML = r.dialogs.map((d) => { const m = byId.get(d.top), mine = d.peer === st.me; return `<li class="row" data-sp="${esc(d.peer)}">${mine ? avatar(st.me) : avatar(d.peer)}<span class="name">${esc(mine ? t('myNotes') : nameOf(d.peer))}</span><span class="time">${m ? ui.clock(m.date) : ''}</span><span class="sub">${esc(m ? ui.previewText(m).replace(/\s+/g, ' ') : '')}</span><span></span></li>`; }).join('') || `<li class="muted">${t('nothing')}</li>`;
+    fillAvatars(box);
+    for (const li of box.querySelectorAll('[data-sp]')) li.onclick = () => { $('modal').hidden = true; openChat(st.me, { saved: li.dataset.sp }); };
+  } catch (err) { const box = sheet.querySelector('#sv-list'); if (box) box.innerHTML = `<li class="muted">${esc(friendly(err))}</li>`; }
 }
 
 /// The pinned messages in the bar above the chat: a tap goes to the one shown and then shows the next older one;
@@ -2909,7 +2943,8 @@ function wire() {
   $('archive-bar').oncontextmenu = (e) => { e.preventDefault(); folderMenu(e, (d) => d.folder === 1); };
   let deb; $('search').oninput = (e) => { clearTimeout(deb); deb = setTimeout(() => runSearch(e.target.value.trim()), 250); };
   $('search-back').onclick = () => { $('search').value = ''; runSearch('', { close: true }); };
-  $('topic-back').onclick = () => { if (st.open) showTopics(st.open); };
+  $('topic-back').onclick = () => { if (st.savedPeer) { openChat(st.me); showSavedChats(); } else if (st.open) showTopics(st.open); };
+  $('saved-chats-btn').onclick = () => showSavedChats();
   $('chat-back').onclick = () => { $('main').classList.remove('open'); st.open = null; renderChats(); };
   $('info-btn').onclick = showInfo; $('chat-head').querySelector('.who').onclick = showInfo;
   $('chat-search-btn').onclick = () => { $('chat-search').hidden = false; $('chat-search-from').hidden = !isGroup(st.open); $('chat-search-q').focus(); };

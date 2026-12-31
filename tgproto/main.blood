@@ -514,6 +514,18 @@ pub fn tg_sticker_list_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_saved_dialogs")
+pub fn tg_req_saved_dialogs(limit: i32, mut out: [u8]) -> i32 { put_out(req_saved_dialogs(limit), mut out) }
+
+@export("tg_req_saved_history")
+pub fn tg_req_saved_history(kind: u32, id: i64, access_hash: i64, offset_id: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_saved_history(kind, id, access_hash, offset_id, limit), mut out) }
+
+@export("tg_saved_dialogs_json")
+pub fn tg_saved_dialogs_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = saved_dialogs_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 @export("tg_req_send_vote")
 pub fn tg_req_send_vote(kind: u32, id: i64, access_hash: i64, msg_id: i32, options: [u8], mut out: [u8]) -> i32 { put_out(req_send_vote(kind, id, access_hash, msg_id, utf8(options)), mut out) }
 

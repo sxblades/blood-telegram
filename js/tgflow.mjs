@@ -311,6 +311,14 @@ export async function peerSettings(core, s, peer) {
 }
 export async function hidePeerSettings(core, s, peer) { await s.invoke(build(core, (a, b) => core.e.tg_req_hide_peer_settings(...peerArgs(peer), a, b))); }
 export async function reportSpam(core, s, peer) { await s.invoke(build(core, (a, b) => core.e.tg_req_report_spam(...peerArgs(peer), a, b))); }
+/// Saved Messages grouped by the chat each message came from: { dialogs: [{peer, top, pinned}], messages, peers }.
+export async function savedDialogs(core, s, limit = 100) {
+  return json(core, core.e.tg_saved_dialogs_json, await s.invoke(build(core, (a, b) => core.e.tg_req_saved_dialogs(limit, a, b))));
+}
+/// The saved messages that came from one chat, newest first (history's shape).
+export async function savedHistory(core, s, peer, { limit = 50, offsetId = 0 } = {}) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_saved_history(...peerArgs(peer), offsetId, limit, a, b))));
+}
 export async function pinned(core, s, peer) {
   const r = json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_pinned(...peerArgs(peer), a, b))));
   return r.messages[0] || null;

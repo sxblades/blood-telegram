@@ -186,7 +186,7 @@ export class FakeWorld {
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
     return { _: 'message', ...base, message: m.text || '', ...media, ...(m.viaBot ? { via_bot_id: m.viaBot } : {}), ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
       ...(m.topic ? { reply_to: { _: 'messageReplyHeader', forum_topic: true, reply_to_msg_id: m.reply || m.topic, ...(m.reply && m.reply !== m.topic ? { reply_to_top_id: m.topic } : {}) } } : m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.replyPeer ? { reply_to_peer_id: peerTL(m.replyPeer) } : {}), ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
-      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.comments !== undefined ? { replies: { _: 'messageReplies', comments: true, replies: m.comments, replies_pts: 1, channel_id: 300n } } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
+      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.comments !== undefined ? { replies: { _: 'messageReplies', comments: true, replies: m.comments, replies_pts: 1, channel_id: 300n } } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...(peer === 'u' + SELF ? { saved_peer_id: peerTL(m.fwd || peer) } : {}), ...reactions };
   }
   related(peers, msgs) {
     const users = new Set(), chats = new Set();
@@ -706,6 +706,13 @@ export class FakeWorld {
         const ids = (this[key] ||= key === 'recentIds' ? [5002n] : []);
         this[key] = off ? ids.filter((x) => x !== id) : [id, ...ids.filter((x) => x !== id)];
         return { _: 'boolTrue' };
+      }
+      case 'messages.getSavedDialogs': case 'messages.getSavedHistory': {
+        const self = 'u' + SELF, all = this.dialogs.get(self)?.msgs || [], group = (m) => m.fwd || self;
+        if (q._ === 'messages.getSavedHistory') { const k = this.keyOf(q.peer); return this.messagesTL(all.filter((m) => group(m) === k).sort((a, b) => b.id - a.id).slice(0, q.limit).map((m) => [self, m])); }
+        const tops = new Map(); for (const m of all) { const g = group(m); if (!tops.has(g) || tops.get(g).id < m.id) tops.set(g, m); }
+        const list = [...tops.entries()].sort((a, b) => b[1].id - a[1].id).slice(0, q.limit);
+        return { _: 'messages.savedDialogs', dialogs: list.map(([g, m]) => ({ _: 'savedDialog', peer: peerTL(g), top_message: m.id })), messages: list.map(([, m]) => this.msgTL(self, m)), ...this.related(list.map(([g]) => g), list.map(([, m]) => [self, m])) };
       }
       case 'messages.getStickers': {
         this.stickerAsks = (this.stickerAsks || 0) + 1;

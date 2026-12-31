@@ -1945,6 +1945,21 @@ pub fn stickers_json(data: [u8]) -> str fails { ApiError } {
     std.json.encode(out)
 }
 
+// ---------- Saved Messages by chat ----------
+
+pub fn req_saved_dialogs(limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetSavedDialogs { offset_date: 0, offset_id: 0, offset_peer: tgproto.tl.enums.InputPeer.InputPeerEmpty(tgproto.tl.types.InputPeerEmpty {}), limit, hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+/// The saved messages that came from one chat (history_json reads the answer).
+pub fn req_saved_history(kind: u32, id: i64, access_hash: i64, offset_id: i32, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetSavedHistory { peer: input_peer(kind, id, access_hash), offset_id, offset_date: 0, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
 // ---------- recent and favourite stickers ----------
 
 pub fn req_get_recent_stickers() -> Vec<u8> {

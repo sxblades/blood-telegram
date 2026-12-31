@@ -1538,6 +1538,25 @@ await until('find by phone contacts', () => (world.privacy.get('inputPrivacyKeyA
 check('only my contacts can find me by my number', true);
 $('settings').hidden = true;
 
+// Saved Messages by chat: the list groups by where each message came from; a chat shows only its messages; ← goes back
+const selfK = 'u1000', savedD = world.ensureDialog(selfK);
+savedD.msgs.push({ id: world.newId(selfK), fwd: 'u42', text: 'из чата с Grace', date: 1767610000 }, { id: world.newId(selfK), fwd: 'h100', text: 'пост из News', date: 1767610001 });
+await T.app.openChat(selfK);
+await until('saved chats button', () => !$('saved-chats-btn').hidden);
+click($('saved-chats-btn'));
+await until('saved chats list', () => $$('#sv-list [data-sp]').length >= 3);
+check('Saved Messages lists the chats the messages came from, newest first', $$('#sv-list [data-sp]').map((li) => li.dataset.sp).slice(0, 2).join() === 'h100,u42' && /Мои заметки|My Notes/.test($('sv-list').textContent));
+click($$('#sv-list [data-sp]').find((li) => li.dataset.sp === 'u42'));
+await until('saved from Grace', () => !$('topic-back').hidden && $('title').textContent === 'Grace' && bubbles().length >= 1);
+check('a saved chat shows only what was saved from it', bubbles().every((b) => !b.textContent.includes('пост из News')) && bubbles().some((b) => b.textContent.includes('из чата с Grace')) && $('composer').hidden);
+click($('topic-back'));
+await until('back to the list', () => !$('modal').hidden && $$('#sv-list [data-sp]').length >= 3);
+click($$('#sv-list [data-sp]').find((li) => li.dataset.sp === selfK));
+await until('my notes', () => !$('composer').hidden && bubbles().some((b) => b.textContent.includes('заметка себе')));
+check('My notes keep the composer and leave out forwarded posts', bubbles().every((b) => !b.textContent.includes('из чата с Grace')));
+await T.app.openChat('u42');
+check('another chat hides the saved-chats button', $('saved-chats-btn').hidden && $('topic-back').hidden);
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();

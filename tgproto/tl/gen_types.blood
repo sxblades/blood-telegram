@@ -56369,7 +56369,7 @@ pub fn tgproto.tl.types.MonoForumDialog.skip_bare(mut r: tgproto.tl.Reader) fail
 
 /// `messages.savedDialogs` = messages.SavedDialogs
 pub struct tgproto.tl.types.MessagesSavedDialogs {
-    pub dialogs: Vec<tgproto.tl.Raw>
+    pub dialogs: Vec<tgproto.tl.enums.SavedDialog>
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
@@ -56381,7 +56381,7 @@ pub fn tgproto.tl.types.MessagesSavedDialogs.write(x: tgproto.tl.types.MessagesS
 pub fn tgproto.tl.types.MessagesSavedDialogs.write_bare(x: tgproto.tl.types.MessagesSavedDialogs, mut out: std.bytes.Bytes) {
     tgproto.tl.put_vector_len(mut out, x.dialogs.len())
     for e_0 in x.dialogs {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.messages.len())
     for e_0 in x.messages {
@@ -56397,12 +56397,10 @@ pub fn tgproto.tl.types.MessagesSavedDialogs.write_bare(x: tgproto.tl.types.Mess
     }
 }
 pub fn tgproto.tl.types.MessagesSavedDialogs.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesSavedDialogs fails { tgproto.tl.Bad } {
-    let r_dialogs: Vec<tgproto.tl.Raw> = []
+    let r_dialogs: Vec<tgproto.tl.enums.SavedDialog> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.SavedDialog.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.SavedDialog.read(mut r)?
         r_dialogs.push(move e_0)
     }
     let r_messages: Vec<tgproto.tl.enums.Message> = []
@@ -56447,7 +56445,7 @@ pub fn tgproto.tl.types.MessagesSavedDialogs.skip_bare(mut r: tgproto.tl.Reader)
 /// `messages.savedDialogsSlice` = messages.SavedDialogs
 pub struct tgproto.tl.types.MessagesSavedDialogsSlice {
     pub count: i32
-    pub dialogs: Vec<tgproto.tl.Raw>
+    pub dialogs: Vec<tgproto.tl.enums.SavedDialog>
     pub messages: Vec<tgproto.tl.enums.Message>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
@@ -56460,7 +56458,7 @@ pub fn tgproto.tl.types.MessagesSavedDialogsSlice.write_bare(x: tgproto.tl.types
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.dialogs.len())
     for e_0 in x.dialogs {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.messages.len())
     for e_0 in x.messages {
@@ -56477,12 +56475,10 @@ pub fn tgproto.tl.types.MessagesSavedDialogsSlice.write_bare(x: tgproto.tl.types
 }
 pub fn tgproto.tl.types.MessagesSavedDialogsSlice.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesSavedDialogsSlice fails { tgproto.tl.Bad } {
     let r_count = r.i32()?
-    let r_dialogs: Vec<tgproto.tl.Raw> = []
+    let r_dialogs: Vec<tgproto.tl.enums.SavedDialog> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.SavedDialog.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.SavedDialog.read(mut r)?
         r_dialogs.push(move e_0)
     }
     let r_messages: Vec<tgproto.tl.enums.Message> = []
