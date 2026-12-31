@@ -430,6 +430,32 @@ await until('grace not admin', () => !world.chats.get(9n).admins.has(42n) && !$(
 check('dismiss an admin', true);
 $('info').hidden = true;
 
+// folders: create one with Grace and contacts, open it, then delete it
+await T.app.showSettings('folders');
+click($('fl-new'));
+await until('folder editor', () => $('fl-title'));
+$('fl-title').value = 'Друзья'; $('fl-title').dispatchEvent(new w.Event('input'));
+for (const r of $$('#modal .row')) r.remove();
+click($('settings').querySelector('[data-addc="include"]'));
+await until('chats to add', () => $$('#modal .row').length > 3);
+click($$('#modal .row').find((r) => r.textContent.includes('Grace')));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('grace included', () => $('settings').querySelector('[data-rmc="include:u42"]'));
+click($('fl-save'));
+await until('folder saved', () => world.filters.some((f) => f.title.text === 'Друзья') && $$('#folders button').length === 3);
+check('create a folder with a chat', world.filters.find((f) => f.title.text === 'Друзья').include_peers[0].user_id === 42n);
+click($$('#folders button').find((b) => b.textContent.includes('Друзья')));
+await until('folder list', () => $$('#chats .row').length === 1 && row('Grace'));
+check('the new folder shows its chat', true);
+click($$('#folders button')[0]);
+await T.app.showSettings('folders');
+click($$('#settings [data-fid]').find((b) => b.textContent.includes('Друзья')));
+await until('editor again', () => $('fl-del'));
+click($('fl-del'));
+await until('folder deleted', () => !world.filters.some((f) => f.title.text === 'Друзья') && $$('#folders button').length === 2);
+check('delete a folder', true);
+$('settings').hidden = true;
+
 // contacts page from the menu: add by phone, open, delete
 click($('menu').querySelector('[data-act="contacts"]'));
 await until('contacts page', () => $$('#ct-list .row').length === 2);

@@ -145,6 +145,14 @@ export async function searchPeers(core, s, q, limit = 20) {
 }
 
 /// Chat folders: [{ id, title, groups, broadcasts, ..., include, exclude, pinned (peer keys) }].
+const peerRef = (p) => { const [kind, id, access_hash] = peerArgs(p); return { kind, id: String(id), access_hash: String(access_hash) }; };
+/// Saves folder f ({id, title, emoticon, contacts, non_contacts, groups, broadcasts, bots, exclude_muted, exclude_read, exclude_archived, include, exclude, pinned}
+/// with peers as objects); null deletes folder id.
+export async function saveFilter(core, s, id, f) {
+  const j = f ? JSON.stringify({ emoticon: '', contacts: false, non_contacts: false, groups: false, broadcasts: false, bots: false, exclude_muted: false, exclude_read: false, exclude_archived: false,
+    ...f, id, include: (f.include || []).map(peerRef), exclude: (f.exclude || []).map(peerRef), pinned: (f.pinned || []).map(peerRef) }) : '';
+  await s.invoke(build(core, (a, b) => core.e.tg_req_update_filter(id, ...putStr(core, j), a, b), j.length * 3 + 1024));
+}
 export async function dialogFilters(core, s) {
   return json(core, core.e.tg_filters_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_dialog_filters(a, b))));
 }

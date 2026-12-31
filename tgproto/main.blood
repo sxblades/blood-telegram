@@ -678,6 +678,9 @@ pub fn tg_read_by_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_update_filter")
+pub fn tg_req_update_filter(id: i32, json: [u8], mut out: [u8]) -> i32 { put_out(req_update_filter(id, utf8(json)), mut out) }
+
 pub fn main() -> u8 {
     0
 }

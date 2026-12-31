@@ -1084,6 +1084,19 @@ async function showStickers() {
 }
 
 // ---------- settings ----------
+const folderSummary = (f) => [...['contacts', 'non_contacts', 'groups', 'broadcasts', 'bots'].filter((x) => f[x]).map((x) => t('ft_' + x)), ...(f.include.length || f.pinned.length ? [`${new Set([...f.include, ...f.pinned]).size} ${t('chatsN')}`] : [])].join(', ');
+function pickChats(title) {
+  const list = [...st.dialogs.values()].sort(byDate);
+  return new Promise((ok) => {
+    const sheet = modal(`<h3>${esc(title)}</h3><input id="pc-q" type="search" placeholder="${t('search')}"><ul class="pick-list">${list.map((d) => `<li class="row" data-k="${esc(d.peer)}">${avatar(d.peer)}<span class="name">${esc(nameOf(d.peer))}</span><input type="checkbox" class="switch" data-c="${esc(d.peer)}"><span class="sub"></span><span></span></li>`).join('')}</ul>
+      <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('add')}</button></div>`);
+    fillAvatars(sheet);
+    sheet.querySelector('#pc-q').oninput = (e) => { const q = e.target.value.toLowerCase(); for (const li of sheet.querySelectorAll('.row')) li.hidden = !nameOf(li.dataset.k).toLowerCase().includes(q); };
+    for (const li of sheet.querySelectorAll('.row')) li.onclick = (e) => { if (e.target.tagName !== 'INPUT') { const c = li.querySelector('input'); c.checked = !c.checked; } };
+    sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; ok([]); };
+    sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; ok([...sheet.querySelectorAll('input[data-c]:checked')].map((c) => c.dataset.c)); };
+  });
+}
 const pvSummary = (pv) => t(['everybody', 'myContacts', 'nobody'][pv.value]) + (pv.deny.length ? ` (−${pv.deny.length})` : '') + (pv.allow.length ? ` (+${pv.allow.length})` : '');
 async function showSettings(page = 'main') {
   const el = $('settings'); el.hidden = false;
@@ -1215,7 +1228,47 @@ async function showSettings(page = 'main') {
       };
     };
   } else if (page === 'folders') {
-    el.innerHTML = `${back('main')}<div class="sect">${st.filters.length ? st.filters.map((f) => `<div class="item"><span>🗂</span><span class="k">${esc(f.title)}<small>${[...f.include, ...f.pinned].length} + ${['groups', 'broadcasts', 'bots', 'contacts', 'non_contacts'].filter((x) => f[x]).join(', ')}</small></span></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`}</div>`;
+    el.innerHTML = `${back('main')}<div class="sect">${st.filters.length ? st.filters.map((f) => `<button class="item" data-fid="${f.id}"><span>${esc(f.emoticon || '🗂')}</span><span class="k">${esc(f.title)}<small>${folderSummary(f)}</small></span><span>›</span></button>`).join('') : `<div class="item muted">${t('nothing')}</div>`}</div>
+      <div class="sect"><button class="item" id="fl-new"><span>＋</span><span class="k">${t('newFolder')}</span></button></div>`;
+    for (const b of el.querySelectorAll('[data-fid]')) b.onclick = () => { st.editFilter = structuredClone(st.filters.find((f) => f.id === Number(b.dataset.fid))); for (const w of ['include', 'exclude', 'pinned']) st.editFilter[w] = st.editFilter[w].map((k) => k === 'self' ? st.me : k); showSettings('folder'); };
+    el.querySelector('#fl-new').onclick = () => {
+      const id = Math.max(1, ...st.filters.map((f) => f.id)) + 1;
+      st.editFilter = { id, isNew: true, title: '', emoticon: '', contacts: false, non_contacts: false, groups: false, broadcasts: false, bots: false, exclude_muted: false, exclude_read: false, exclude_archived: false, include: [], exclude: [], pinned: [] };
+      showSettings('folder');
+    };
+  } else if (page === 'folder') {
+    const f = st.editFilter;
+    const types = ['contacts', 'non_contacts', 'groups', 'broadcasts', 'bots'], excl = ['exclude_muted', 'exclude_read', 'exclude_archived'];
+    const chips = (list, which) => list.map((k) => `<div class="item"><span class="k">${esc(nameOf(k))}</span><button class="icon" data-rmc="${which}:${esc(k)}">✕</button></div>`).join('');
+    el.innerHTML = `<header><button class="icon" data-back="folders">←</button><b>${esc(f.isNew ? t('newFolder') : f.title)}</b></header>
+      <div class="sect" style="padding:12px 16px"><input id="fl-title" value="${esc(f.title)}" placeholder="${t('folderName')}" maxlength="12"></div>
+      <div class="sect"><h4>${t('included')}</h4>${types.map((x) => `<label class="item"><span class="k">${t('ft_' + x)}</span><input type="checkbox" class="switch" data-flag="${x}" ${f[x] ? 'checked' : ''}></label>`).join('')}
+      ${chips([...f.pinned, ...f.include.filter((k) => !f.pinned.includes(k))], 'include')}<button class="item" data-addc="include"><span>＋</span><span class="k">${t('addChats')}</span></button></div>
+      <div class="sect"><h4>${t('excluded')}</h4>${excl.map((x) => `<label class="item"><span class="k">${t('ft_' + x)}</span><input type="checkbox" class="switch" data-flag="${x}" ${f[x] ? 'checked' : ''}></label>`).join('')}
+      ${chips(f.exclude, 'exclude')}<button class="item" data-addc="exclude"><span>＋</span><span class="k">${t('addChats')}</span></button></div>
+      <div class="sect" style="padding:12px 16px;display:grid;gap:8px"><button class="primary" id="fl-save">${t('save')}</button>${f.isNew ? '' : `<button class="danger" id="fl-del">${t('deleteFolder')}</button>`}</div>`;
+    el.querySelector('#fl-title').oninput = (e) => { f.title = e.target.value; };
+    for (const c of el.querySelectorAll('[data-flag]')) c.onchange = () => { f[c.dataset.flag] = c.checked; };
+    for (const b of el.querySelectorAll('[data-rmc]')) b.onclick = () => { const [w, k] = b.dataset.rmc.split(':'); f[w] = f[w].filter((x) => x !== k); if (w === 'include') f.pinned = f.pinned.filter((x) => x !== k); showSettings('folder'); };
+    for (const b of el.querySelectorAll('[data-addc]')) b.onclick = async () => {
+      const ks = await pickChats(t('addChats')); if (!ks.length) return;
+      const w = b.dataset.addc, o = w === 'include' ? 'exclude' : 'include';
+      f[w] = [...new Set([...f[w], ...ks])]; f[o] = f[o].filter((x) => !ks.includes(x)); if (o === 'include') f.pinned = f.pinned.filter((x) => !ks.includes(x));
+      showSettings('folder');
+    };
+    el.querySelector('#fl-save').onclick = async () => {
+      if (!f.title.trim()) { toast(t('folderName')); return; }
+      if (!types.some((x) => f[x]) && !f.include.length && !f.pinned.length) { toast(t('folderEmpty')); return; }
+      const ref = (k) => k === st.me ? { is_self: true } : peer(k);
+      try {
+        await tg.saveFilter(core, s, f.id, { ...f, title: f.title.trim(), include: f.include.map(ref).filter(Boolean), exclude: f.exclude.map(ref).filter(Boolean), pinned: f.pinned.map(ref).filter(Boolean) });
+        st.filters = await tg.dialogFilters(core, s); renderFolders(); renderChats(); showSettings('folders');
+      } catch (err) { toast(err.message); }
+    };
+    const del = el.querySelector('#fl-del');
+    if (del) del.onclick = async () => {
+      try { await tg.saveFilter(core, s, f.id, null); if (st.filter === f.id) st.filter = 0; st.filters = await tg.dialogFilters(core, s); renderFolders(); renderChats(); showSettings('folders'); } catch (err) { toast(err.message); }
+    };
   } else if (page === 'data') {
     el.innerHTML = `${back('main')}<div class="sect"><button class="item" id="clear"><span>🧹</span><span class="k">${t('clearCache')}</span></button></div>`;
     el.querySelector('#clear').onclick = () => { for (const [k, v] of st.avatars) if (typeof v === 'string' && v.startsWith('blob:')) URL.revokeObjectURL(v); st.avatars.clear(); for (const c of st.msgs.values()) for (const m of c.byId.values()) if (m.media?._url) { URL.revokeObjectURL(m.media._url); delete m.media._url; } toast(t('clearCache') + ' ✓'); };

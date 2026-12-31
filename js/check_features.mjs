@@ -238,6 +238,19 @@ w.findMsg('c9', 11).readBy = [[42n, 1767300000], [43n, 1767300500]];
 const rb = await tg.readBy(core, s3, aTeam, 11);
 check('who read a message', rb.length === 2 && rb[0].peer === 'u42' && rb[1].date === 1767300500);
 
+// create, edit and delete a chat folder
+const flPeers = (await tg.dialogs(core, s3)).peers;
+const fGrace = flPeers.find((p) => p.key === 'u42'), fNewsF = flPeers.find((p) => p.key === 'h100');
+await tg.saveFilter(core, s3, 3, { title: 'Личное', emoticon: '🏠', contacts: true, exclude_muted: true, include: [fGrace], pinned: [fGrace], exclude: [fNewsF] });
+let fl = await tg.dialogFilters(core, s3);
+const mine3 = fl.find((f) => f.id === 3);
+check('create a folder', mine3?.title === 'Личное' && mine3.contacts && mine3.exclude_muted && mine3.pinned.join() === 'u42' && mine3.exclude.join() === 'h100' && mine3.emoticon === '🏠');
+await tg.saveFilter(core, s3, 3, { title: 'Дом', groups: true, include: [] });
+fl = await tg.dialogFilters(core, s3);
+check('rename and change a folder', fl.find((f) => f.id === 3).title === 'Дом' && fl.find((f) => f.id === 3).groups && !fl.find((f) => f.id === 3).contacts);
+await tg.saveFilter(core, s3, 3, null);
+check('delete a folder', !(await tg.dialogFilters(core, s3)).some((f) => f.id === 3));
+
 // scheduled messages
 const sGrace = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'u42');
 const when = Math.floor(Date.now() / 1000) + 3600;

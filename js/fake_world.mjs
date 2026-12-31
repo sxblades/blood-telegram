@@ -81,6 +81,7 @@ export class FakeWorld {
     ];
     this.contactIds = [42n, 43n];
     this.privacy = new Map(); this.blockedSet = new Set();
+    this.filters = [{ _: 'dialogFilter', id: 2, title: { _: 'textWithEntities', text: 'Work', entities: [] }, groups: true, pinned_peers: [], include_peers: [{ _: 'inputPeerChat', chat_id: 9n }], exclude_peers: [] }];
     this.dialogs.get('h100').msgs[1].media.webpage.photo = this.photoMedia(555n).photo;
     this.stickerDocs = [this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1500)]), homeDc, 5001n), this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1600)]), homeDc, 5002n)];
     this.uploads = new Map(); this.log = []; this.sent = []; this.pts = 1; this.ptsLog = [];
@@ -397,8 +398,13 @@ export class FakeWorld {
         const rel = this.related(found, []);
         return { _: 'contacts.found', my_results: found.map(peerTL), results: [], ...rel };
       }
-      case 'messages.getDialogFilters': return { _: 'messages.dialogFilters', filters: [{ _: 'dialogFilterDefault' }, { _: 'dialogFilter', id: 2, title: { _: 'textWithEntities', text: 'Work', entities: [] },
-        groups: true, pinned_peers: [], include_peers: [{ _: 'inputPeerChat', chat_id: 9n }], exclude_peers: [] }] };
+      case 'messages.getDialogFilters': return { _: 'messages.dialogFilters', filters: [{ _: 'dialogFilterDefault' }, ...this.filters] };
+      case 'messages.updateDialogFilter': {
+        this.filters = this.filters.filter((f) => f.id !== q.id);
+        if (q.filter) this.filters.push(q.filter);
+        this.filters.sort((a, b) => a.id - b.id);
+        return ok;
+      }
       case 'users.getFullUser': {
         const id = q.id._ === 'inputUserSelf' ? SELF : q.id.user_id, u = this.users.get(id);
         return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1 }, chats: [], users: [this.userTL(id)] };

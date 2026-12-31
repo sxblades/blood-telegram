@@ -1063,3 +1063,53 @@ pub fn read_by_json(data: [u8]) -> str fails { ApiError } {
     }
     std.json.encode(out)
 }
+
+// ---------- editing chat folders ----------
+
+@derive(std.Json)
+pub struct VPeerRef {
+    /// 0 self, 1 user, 2 basic group, 3 channel or supergroup (as input_peer)
+    pub kind: u32
+    pub id: str
+    pub access_hash: str
+}
+
+@derive(std.Json)
+pub struct VFilterIn {
+    pub id: i32
+    pub title: str
+    pub emoticon: str
+    pub contacts: bool
+    pub non_contacts: bool
+    pub groups: bool
+    pub broadcasts: bool
+    pub bots: bool
+    pub exclude_muted: bool
+    pub exclude_read: bool
+    pub exclude_archived: bool
+    pub include: Vec<VPeerRef>
+    pub exclude: Vec<VPeerRef>
+    pub pinned: Vec<VPeerRef>
+}
+
+priv fn peer_refs(list: [VPeerRef]) -> Vec<tgproto.tl.enums.InputPeer> {
+    let out: Vec<tgproto.tl.enums.InputPeer> = []
+    for p in list { out.push(input_peer(p.kind, dec_i64(p.id.clone()), dec_i64(p.access_hash.clone()))) }
+    out
+}
+
+/// Saves a folder from VFilterIn JSON; an empty json deletes folder `id`.
+pub fn req_update_filter(id: i32, json: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if json.is_empty() { tgproto.tl.fns.MessagesUpdateDialogFilter { id }.write(mut b); return vec_of(move b) }
+    let f: VFilterIn = std.json.decode(json) catch { _ => { tgproto.tl.fns.MessagesUpdateDialogFilter { id }.write(mut b); return vec_of(move b) } }
+    let title = tgproto.tl.enums.TextWithEntities.TextWithEntities(tgproto.tl.types.TextWithEntities { text: f.title.clone(), entities: [] })
+    let df = tgproto.tl.types.DialogFilter {
+        contacts: f.contacts, non_contacts: f.non_contacts, groups: f.groups, broadcasts: f.broadcasts, bots: f.bots,
+        exclude_muted: f.exclude_muted, exclude_read: f.exclude_read, exclude_archived: f.exclude_archived,
+        id, title, emoticon: if f.emoticon.is_empty() { .None } else { .Some(f.emoticon.clone()) },
+        pinned_peers: peer_refs(f.pinned.view_of()), include_peers: peer_refs(f.include.view_of()), exclude_peers: peer_refs(f.exclude.view_of())
+    }
+    tgproto.tl.fns.MessagesUpdateDialogFilter { id, filter: .Some(tgproto.tl.enums.DialogFilter.DialogFilter(df)) }.write(mut b)
+    vec_of(move b)
+}
