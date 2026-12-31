@@ -9,7 +9,9 @@ import { loadCore } from './tgclient.mjs';
 import { FakeDC } from './fake_dc.mjs';
 
 const { JSDOM } = createRequire(path.join(process.argv[3], 'x.js'))('jsdom');
-const html = fs.readFileSync(new URL('../web/app.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '');
+const html = fs.readFileSync(new URL('../web/app.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '')
+  // Inline the stylesheet so jsdom applies it and the visibility checks see the real cascade.
+  .replace(/<link rel="stylesheet" href="app.css">/, () => `<style>${fs.readFileSync(new URL('../web/app.css', import.meta.url), 'utf8')}</style>`);
 const dom = new JSDOM(html, { url: 'http://localhost/web/app.html' });
 const w = dom.window;
 Object.assign(globalThis, { document: w.document, localStorage: w.localStorage });
@@ -26,18 +28,21 @@ const $ = (id) => w.document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, ms = 15000) { for (let t = 0; t < ms; t += 20) { if (f()) return; await sleep(20); } throw new Error('timed out waiting for ' + what); }
 const submit = (form) => form.dispatchEvent(new w.Event('submit', { cancelable: true }));
+const shown = (el) => { for (let e = el; e; e = e.parentElement) if (w.getComputedStyle(e).display === 'none') return false; return true; };
 const fails = []; const check = (name, ok) => { console.log((ok ? '  ok   ' : '  FAIL ') + name); if (!ok) fails.push(name); };
 
 await import('../web/app.mjs');
 await until('login screen', () => !$('login').hidden);
-check('fresh browser shows the sign-in form', $('main').hidden && !$('f-api').hidden);
+check('fresh browser shows only the api_id/api_hash step', shown($('f-api')) && !shown($('f-ask')) && !shown($('main')) && !shown($('composer')));
 $('f-api').elements.apiId.value = '12345'; $('f-api').elements.apiHash.value = 'fakehash'; submit($('f-api'));
 for (const [label, value] of [['Phone', '+1 555 0100'], ['Code', dc.code], ['2FA', dc.password]]) {
   await until(label + ' prompt', () => !$('f-ask').hidden && $('ask-label').textContent.includes(label));
+  check(label + ' step is the only one on screen', shown($('f-ask')) && !shown($('f-api')));
   $('f-ask').elements.v.value = value; submit($('f-ask'));
 }
 await until('chat list', () => !$('main').hidden && $('chats').children.length > 0);
 check('signed in after PHONE_MIGRATE and 2FA', dc.log.includes('PHONE_MIGRATE') && dc.log.includes('checkPassword'));
+check('main view replaces the sign-in screen', shown($('main')) && !shown($('login')) && !shown($('composer')));
 check('chat list shows Grace', $('chats').textContent.includes('Grace'));
 check('session saved locally', JSON.parse(w.localStorage.getItem('blood-telegram:session')).dc === 4);
 
