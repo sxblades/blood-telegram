@@ -1045,7 +1045,7 @@ function onShortcut(e) {
   }
 }
 
-function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop', 'attach-menu', 'fmt-bar']) $(id).hidden = true; }
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'sticker-menu', 'new-menu', 'mention-pop', 'attach-menu', 'fmt-bar']) $(id).hidden = true; }
 
 // ---------- formatting the selected text ----------
 // The composer writes Markdown (**bold**, __italic__, ~~strike~~, `code`, ||spoiler||, [text](url));
@@ -1132,7 +1132,7 @@ function showCtx(id, x, y) {
   st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
   const prot = !!peer(k)?.noforwards;
-  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text && !prot ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' && !prot ? [['saveGif', '🎞']] : []), ...(prot ? [] : [['forward', '↪']]), ...(own && m.media?.type === 'poll' && m.media.poll && !m.media.poll.closed ? [['stopPoll', '⏹']] : []), ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text && !prot ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' && !prot ? [['saveGif', '🎞']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'sticker' ? [[(st.faved || new Set()).has(String(m.media.id)) ? 'favRemove' : 'favAdd', '⭐']] : []), ...(prot ? [] : [['forward', '↪']]), ...(own && m.media?.type === 'poll' && m.media.poll && !m.media.poll.closed ? [['stopPoll', '⏹']] : []), ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   const quick = quickReactions(k), cfg = st.reactCfg?.[k];
@@ -1163,7 +1163,7 @@ function showCtx(id, x, y) {
       };
     }).catch(() => {});
   }
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, saveGif: saveGifFrom, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg, stopPoll: stopPollAsk })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, saveGif: saveGifFrom, favAdd: faveFrom, favRemove: faveFrom, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg, stopPoll: stopPollAsk })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;
@@ -2484,6 +2484,24 @@ function stickerButton(st0, onClick) {
   if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { if (b.querySelector('canvas')) return; b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
   return b;
 }
+/// Adds a sticker to Favourites or takes it off; from Recent it can also be removed.
+async function faveToggle(doc) {
+  const on = (st.faved ||= new Set()).has(String(doc.id));
+  try { await tg.faveSticker(core, s, doc, on); st.faved[on ? 'delete' : 'add'](String(doc.id)); delete $('sticker-grid').dataset.loaded; toast(t(on ? 'favRemoved' : 'favAdded')); } catch (err) { toast(friendly(err)); }
+}
+function stickerMenu(doc, kind, e) {
+  const on = (st.faved ||= new Set()).has(String(doc.id));
+  const items = [['fav', on ? t('favRemove') : t('favAdd')], ...(kind === 'recent' ? [['rmRecent', t('removeRecent')]] : [])];
+  const m = $('sticker-menu');
+  m.innerHTML = items.map(([a, l]) => `<button data-s="${a}">${a === 'fav' ? '⭐' : '✕'} ${esc(l)}</button>`).join('');
+  m.style.left = Math.max(4, (e.clientX || 0) - 100) + 'px'; m.style.top = Math.max(4, (e.clientY || 0) - 10) + 'px'; m.hidden = false;
+  for (const b of m.querySelectorAll('[data-s]')) b.onclick = async () => {
+    m.hidden = true;
+    if (b.dataset.s === 'fav') return faveToggle(doc);
+    try { await tg.unsaveRecentSticker(core, s, doc); delete $('sticker-grid').dataset.loaded; showStickers(); } catch (err) { toast(friendly(err)); }
+  };
+}
+const faveFrom = (id) => { const m = cache(st.open).byId.get(id); if (m?.media) faveToggle(m.media); };
 const sendSticker = async (st0) => { try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
 /// A sticker set's preview: its stickers (a tap sends one) and Add or Remove.
 async function showStickerSet(ref) {
@@ -2507,12 +2525,21 @@ async function showStickers() {
   if (grid.dataset.loaded) return;
   grid.dataset.loaded = '1'; grid.textContent = t('loading');
   try {
-    const sets = await tg.stickerSets(core, s);
+    const [sets, faved, recent] = await Promise.all([tg.stickerSets(core, s), tg.favedStickers(core, s).catch(() => []), tg.recentStickers(core, s).catch(() => [])]);
     grid.innerHTML = '';
+    st.faved = new Set(faved.map((x) => String(x.id)));
+    // Favourites, then Recent (without the favourites), then the sets; right-click a sticker to add or remove it.
+    const section = (title, list, kind) => {
+      if (!list.length) return;
+      grid.insertAdjacentHTML('beforeend', `<div class="set-title" data-sec="${kind}">${esc(title)}</div>`);
+      for (const st0 of list) { const b = stickerButton(st0, () => { closePopups(); sendSticker(st0); }); b.dataset.sec = kind; b.oncontextmenu = (e) => { e.preventDefault(); stickerMenu(st0, kind, e); }; grid.append(b); }
+    };
+    section(t('favStickers'), faved, 'fav');
+    section(t('recent'), recent.filter((x) => !st.faved.has(String(x.id))).slice(0, 20), 'recent');
     for (const set0 of sets.slice(0, 10)) {
       const set = await tg.stickerSet(core, s, set0);
       grid.insertAdjacentHTML('beforeend', `<div class="set-title">${esc(set.title)}</div>`);
-      for (const st0 of set.stickers) grid.append(stickerButton(st0, () => { closePopups(); sendSticker(st0); }));
+      for (const st0 of set.stickers) { const b = stickerButton(st0, () => { closePopups(); sendSticker(st0); }); b.oncontextmenu = (e) => { e.preventDefault(); stickerMenu(st0, 'set', e); }; grid.append(b); }
     }
     if (!sets.length) grid.textContent = t('nothing');
   } catch (err) { grid.textContent = err.message; delete grid.dataset.loaded; }

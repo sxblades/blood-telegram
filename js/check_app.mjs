@@ -326,11 +326,32 @@ $('info').hidden = true;
 // sticker picker: send a sticker into Team
 click($('emoji-btn'));
 click($('emoji').querySelector('[data-tab="stickers"]'));
-await until('stickers', () => $$('#sticker-grid button img').length === 2);
+await until('stickers', () => $$('#sticker-grid button:not([data-sec]) img').length === 2);
 check('sticker picker shows the installed set', $('sticker-grid').textContent.includes('Котики'));
-click($$('#sticker-grid button')[0]);
+check('a Recent row comes first', $('sticker-grid').querySelector('.set-title').textContent === 'Недавние' && $$('#sticker-grid button[data-sec="recent"]').length === 1);
+click($$('#sticker-grid button:not([data-sec])')[0]);
 await until('sticker sent', () => bubbles().at(-1)?.classList.contains('sticker'));
 check('sticker sent from the picker', world.dialogs.get('c9').msgs.at(-1).media?.document?.id === 5001n);
+// favourites: from the sent sticker's menu, then a Favorites row above Recent; right-click a favourite takes it off
+T.app.showCtx(world.dialogs.get('c9').msgs.at(-1).id, 10, 10);
+click($('ctx').querySelector('[data-a="favAdd"]'));
+await until('faved', () => (world.favedIds || []).includes(5001n));
+$('sticker-grid').removeAttribute('data-loaded');
+click($('emoji-btn')); click($('emoji').querySelector('[data-tab="stickers"]'));
+await until('fav row', () => $$('#sticker-grid button[data-sec="fav"]').length === 1);
+check('Favorites come first and the sent sticker leaves Recent for them', $('sticker-grid').querySelector('.set-title').textContent === 'Избранные' && $$('#sticker-grid button[data-sec="recent"]').length === 1);
+$$('#sticker-grid button[data-sec="fav"]')[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+await until('sticker menu', () => !$('sticker-menu').hidden);
+click($('sticker-menu').querySelector('[data-s="fav"]'));
+await until('unfaved', () => !(world.favedIds || []).includes(5001n));
+check('remove a sticker from Favorites', true);
+$$('#sticker-grid button[data-sec="recent"]')[0].dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+await until('recent menu', () => !$('sticker-menu').hidden && $('sticker-menu').querySelector('[data-s="rmRecent"]'));
+const recentBefore = world.recentIds.length;
+click($('sticker-menu').querySelector('[data-s="rmRecent"]'));
+await until('recent removed', () => world.recentIds.length === recentBefore - 1);
+check('remove a sticker from Recent', true);
+$('emoji').hidden = true; $('sticker-menu').hidden = true;
 
 // new group with Grace
 const creating = T.app.newChat('group');

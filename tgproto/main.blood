@@ -496,6 +496,24 @@ pub fn tg_peer_settings_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_get_recent_stickers")
+pub fn tg_req_get_recent_stickers(mut out: [u8]) -> i32 { put_out(req_get_recent_stickers(), mut out) }
+
+@export("tg_req_get_faved_stickers")
+pub fn tg_req_get_faved_stickers(mut out: [u8]) -> i32 { put_out(req_get_faved_stickers(), mut out) }
+
+@export("tg_req_fave_sticker")
+pub fn tg_req_fave_sticker(doc_id: i64, doc_hash: i64, file_reference: [u8], unfave: u32, mut out: [u8]) -> i32 { put_out(req_fave_sticker(doc_id, doc_hash, file_reference, unfave != 0), mut out) }
+
+@export("tg_req_unsave_recent_sticker")
+pub fn tg_req_unsave_recent_sticker(doc_id: i64, doc_hash: i64, file_reference: [u8], mut out: [u8]) -> i32 { put_out(req_unsave_recent_sticker(doc_id, doc_hash, file_reference), mut out) }
+
+@export("tg_sticker_list_json")
+pub fn tg_sticker_list_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = sticker_list_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 @export("tg_req_send_vote")
 pub fn tg_req_send_vote(kind: u32, id: i64, access_hash: i64, msg_id: i32, options: [u8], mut out: [u8]) -> i32 { put_out(req_send_vote(kind, id, access_hash, msg_id, utf8(options)), mut out) }
 

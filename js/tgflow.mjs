@@ -355,6 +355,19 @@ export async function fullChat(core, s, peer) {
 }
 
 /// Installed sticker sets: [{ id, access_hash, title, count }]; stickerSet() adds { stickers }.
+/// Recently sent stickers, newest first.
+export async function recentStickers(core, s) {
+  return json(core, core.e.tg_sticker_list_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_recent_stickers(a, b))));
+}
+export async function favedStickers(core, s) {
+  return json(core, core.e.tg_sticker_list_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_faved_stickers(a, b))));
+}
+export async function faveSticker(core, s, doc, unfave = false) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_fave_sticker(BigInt(doc.id), BigInt(doc.access_hash), ...core.put(hexBytes(doc.file_reference)), unfave ? 1 : 0, a, b)));
+}
+export async function unsaveRecentSticker(core, s, doc) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_unsave_recent_sticker(BigInt(doc.id), BigInt(doc.access_hash), ...core.put(hexBytes(doc.file_reference)), a, b)));
+}
 export async function stickerSets(core, s) {
   return json(core, core.e.tg_sticker_sets_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_all_stickers(a, b))));
 }

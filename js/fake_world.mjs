@@ -367,6 +367,7 @@ export class FakeWorld {
           if (!f || !Buffer.from(q.media.id.file_reference).equals(f.ref)) return { error: [400, 'FILE_REFERENCE_EXPIRED'] };
           const m = { id: this.newId(peer), out: true, date: this.now(), media: this.docX(f.id, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😺', stickerset: { _: 'inputStickerSetEmpty' } }]) };
           d.msgs.push(m); this.logPts(peer, m);
+          if (this.stickerDocs.some((x) => x.id === f.id)) this.recentIds = [f.id, ...(this.recentIds ||= [5002n]).filter((x) => x !== f.id)];
           return this.newMessageUpdates(peer, m, q.random_id);
         }
         if (q.media._ === 'inputMediaPoll') {
@@ -694,6 +695,18 @@ export class FakeWorld {
         return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.bans?.has(u) ? banP(u) : ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: ch.rights?.get(u)?.rights || { _: 'chatAdminRights', delete_messages: true }, ...(ch.rights?.get(u)?.rank ? { rank: ch.rights.get(u).rank } : {}) } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
       }
       case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: this.stickerPacks.filter((p) => p.installed).map((p) => this.packTL(p)) };
+      case 'messages.getRecentStickers': case 'messages.getFavedStickers': {
+        const fav = q._ === 'messages.getFavedStickers', ids = fav ? (this.favedIds ||= []) : (this.recentIds ||= [5002n]);
+        const docs = ids.map((id) => { const i = this.stickerDocs.findIndex((f) => f.id === id); const p = this.stickerPacks[0]; return this.docX(id, 'image/webp', [{ _: 'documentAttributeSticker', alt: p.emoji[i] || '😺', stickerset: { _: 'inputStickerSetID', id: p.id, access_hash: p.hash } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]).document; });
+        return fav ? { _: 'messages.favedStickers', hash: 0n, packs: [], stickers: docs } : { _: 'messages.recentStickers', hash: 0n, packs: [], stickers: docs, dates: docs.map(() => this.now()) };
+      }
+      case 'messages.faveSticker': case 'messages.saveRecentSticker': {
+        const id = q.id.id; if (!this.files.has(String(id))) return { error: [400, 'STICKER_ID_INVALID'] };
+        const key = q._ === 'messages.faveSticker' ? 'favedIds' : 'recentIds', off = q._ === 'messages.faveSticker' ? q.unfave : q.unsave;
+        const ids = (this[key] ||= key === 'recentIds' ? [5002n] : []);
+        this[key] = off ? ids.filter((x) => x !== id) : [id, ...ids.filter((x) => x !== id)];
+        return { _: 'boolTrue' };
+      }
       case 'messages.getStickers': {
         this.stickerAsks = (this.stickerAsks || 0) + 1;
         const docs = [];
