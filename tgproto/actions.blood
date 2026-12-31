@@ -1410,3 +1410,18 @@ pub fn found_sticker_sets_json(data: [u8]) -> str fails { ApiError } {
     }
     std.json.encode(out)
 }
+
+// ---------- comments under channel posts, replies in groups ----------
+
+pub fn req_get_discussion(kind: u32, id: i64, access_hash: i64, msg_id: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetDiscussionMessage { peer: input_peer(kind, id, access_hash), msg_id }.write(mut b)
+    vec_of(move b)
+}
+
+/// The comments under a post (or replies to a message), newest first; history_json reads them.
+pub fn req_get_replies(kind: u32, id: i64, access_hash: i64, msg_id: i32, offset_id: i32, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetReplies { peer: input_peer(kind, id, access_hash), msg_id, offset_id, offset_date: 0, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
+    vec_of(move b)
+}

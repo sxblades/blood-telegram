@@ -6084,7 +6084,7 @@ pub struct tgproto.tl.types.Message {
     pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
     pub views: Option<i32> = .None
     pub forwards: Option<i32> = .None
-    pub replies: Option<tgproto.tl.Raw> = .None
+    pub replies: Option<tgproto.tl.enums.MessageReplies> = .None
     pub edit_date: Option<i32> = .None
     pub post_author: Option<str> = .None
     pub grouped_id: Option<i64> = .None
@@ -6213,7 +6213,7 @@ pub fn tgproto.tl.types.Message.write_bare(x: tgproto.tl.types.Message, mut out:
         tgproto.tl.put_i32(mut out, v)
     }
     if x.replies is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.edit_date is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
@@ -6374,11 +6374,9 @@ pub fn tgproto.tl.types.Message.read(mut r: tgproto.tl.Reader) -> tgproto.tl.typ
         let o_v = r.i32()?
         r_forwards = .Some(move o_v)
     }
-    let r_replies: Option<tgproto.tl.Raw> = .None
+    let r_replies: Option<tgproto.tl.enums.MessageReplies> = .None
     if f_flags & 0x00800000 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.MessageReplies.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.MessageReplies.read(mut r)?
         r_replies = .Some(move o_v)
     }
     let r_edit_date: Option<i32> = .None
@@ -45547,7 +45545,7 @@ pub fn tgproto.tl.types.HelpCountriesList.skip_bare(mut r: tgproto.tl.Reader) fa
 pub struct tgproto.tl.types.MessageViews {
     pub views: Option<i32> = .None
     pub forwards: Option<i32> = .None
-    pub replies: Option<tgproto.tl.Raw> = .None
+    pub replies: Option<tgproto.tl.enums.MessageReplies> = .None
 }
 pub fn tgproto.tl.types.MessageViews.write(x: tgproto.tl.types.MessageViews, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x455B853D)
@@ -45566,7 +45564,7 @@ pub fn tgproto.tl.types.MessageViews.write_bare(x: tgproto.tl.types.MessageViews
         tgproto.tl.put_i32(mut out, v)
     }
     if x.replies is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
 }
 pub fn tgproto.tl.types.MessageViews.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessageViews fails { tgproto.tl.Bad } {
@@ -45581,11 +45579,9 @@ pub fn tgproto.tl.types.MessageViews.read(mut r: tgproto.tl.Reader) -> tgproto.t
         let o_v = r.i32()?
         r_forwards = .Some(move o_v)
     }
-    let r_replies: Option<tgproto.tl.Raw> = .None
+    let r_replies: Option<tgproto.tl.enums.MessageReplies> = .None
     if f_flags & 0x00000004 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.MessageReplies.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.MessageReplies.read(mut r)?
         r_replies = .Some(move o_v)
     }
     tgproto.tl.types.MessageViews { views: move r_views, forwards: move r_forwards, replies: move r_replies, }

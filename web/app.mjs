@@ -417,7 +417,8 @@ function msgHtml(m, first, last) {
   const av = group && !m.out ? avatar(m.from) : '';
   const sticker = md?.type === 'doc' && md.kind === 'sticker' && !m.text ? 'sticker' : '';
   const inline = m.buttons?.length && m.buttons[0][0]?.kind !== 'reply' ? `<div class="kb">${m.buttons.map((row) => `<div class="kb-row">${row.map((b, j) => `<button data-kb="${esc(b.kind)}" data-kbu="${esc(b.url || '')}" data-kbd="${esc(b.data || '')}">${esc(b.text)}${b.kind === 'url' ? ' ↗' : b.kind === 'copy' ? ' ⧉' : ''}</button>`).join('')}</div>`).join('')}</div>` : '';
-  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${wp}${meta}${reacts}</div>${inline}</li>`;
+  const cm = m.comments_in ? `<button class="comments-btn" data-comments="${m.id}">💬 ${m.replies ? esc(t('commentsN', m.replies)) : t('leaveComment')}<span>›</span></button>` : '';
+  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${wp}${meta}${reacts}${cm}</div>${inline}</li>`;
 }
 
 function albumHtml(group, first, last) {
@@ -443,6 +444,7 @@ function wireMsg(li) {
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
   const vb = li.querySelector('.voice'); if (vb) wireVoice(id, vb);
+  const cb = li.querySelector('[data-comments]'); if (cb) cb.onclick = (e) => { e.stopPropagation(); if (!st.selected) showComments(id); };
   const sb = li.querySelector('.sticker-box[data-id]');
   if (sb) sb.onclick = (e) => { if (st.selected) return; const md = cache(st.open).byId.get(id)?.media; if (md?.set_id) { e.stopPropagation(); showStickerSet({ id: md.set_id, access_hash: md.set_hash }); } };
   for (const a of li.querySelectorAll('a[href*="t.me/addstickers/"]')) a.onclick = (e) => { const name = /t\.me\/addstickers\/([A-Za-z0-9_]+)/.exec(a.href)?.[1]; if (!name) return; e.preventDefault(); e.stopPropagation(); showStickerSet({ name }); };
@@ -1135,6 +1137,36 @@ async function showInfo() {
   }
   if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) { draw(f.about, f.common_chats); if (k !== st.me) addTimers(panel, k, f); } } catch {} }
   if (st.open === k && !panel.hidden) addShared(panel, k);
+}
+
+// ---------- comments under channel posts ----------
+/// The side panel with a post's comments, oldest first, and a field to leave one.
+async function showComments(postId) {
+  const k = st.open, p = peer(k), panel = $('info'); panel.hidden = false;
+  panel.innerHTML = `<div class="panel" style="position:static"><header><button class="icon" id="info-close">✕</button><b>${t('commentsTitle')}</b></header><div class="sect comments-list" id="cm-list">${t('loading')}</div>
+    <form id="cm-form" class="cm-form"><input id="cm-text" autocomplete="off" placeholder="${t('leaveComment')}…"><button class="send" aria-label="${t('send')}">➤</button></form></div>`;
+  $('info-close').onclick = () => { panel.hidden = true; };
+  let group, rootId;
+  const draw = async () => {
+    const res = await tg.comments(core, s, p, postId, { limit: 100 }); addPeers(res.peers);
+    const box = $('cm-list'); if (!box) return;
+    const list = [...res.messages].reverse();
+    box.innerHTML = list.length ? list.map((c) => `<div class="row comment" data-cid="${c.id}">${avatar(c.from || c.peer)}<span class="name">${esc(c.out ? t('you') : nameOf(c.from || c.peer))}</span><span class="time">${ui.clock(c.date)}</span><span class="sub">${c.text ? ui.richText(c.text, c.entities) : esc(ui.previewText(c))}</span><span></span></div>`).join('') : `<div class="item muted">${t('noComments')}</div>`;
+    fillAvatars(box);
+    // Keep the post's counter in step with what the group holds.
+    const post = cache(k).byId.get(postId); if (post && post.replies !== res.count) { post.replies = res.count; if (st.open === k) renderMessages(st.atBottom); }
+  };
+  try {
+    const d = await tg.discussion(core, s, p, postId); addPeers(d.peers);
+    rootId = d.messages[0]?.id; group = peer(d.messages[0]?.peer);
+    await draw();
+  } catch (err) { const box = $('cm-list'); if (box) box.textContent = err.message; return; }
+  $('cm-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = $('cm-text'), text = inp.value.trim(); if (!text || !group) return;
+    inp.value = '';
+    try { await tg.sendText(core, s, group, text, { replyTo: rootId }); await draw(); } catch (err) { inp.value = text; toast(err.message); }
+  };
 }
 
 // ---------- auto-delete and slow mode ----------

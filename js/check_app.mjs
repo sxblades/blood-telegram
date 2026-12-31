@@ -699,6 +699,16 @@ check('link preview under the post, with its picture', bubbles()[1].querySelecto
 click($('mute-btn'));
 await until('unmuted', () => !world.dialogs.get('h100').muted && $('mute-btn').textContent === 'Выключить уведомления');
 check('unmute from the channel button', $('mute-btn').textContent === 'Выключить уведомления');
+// comments under a channel post
+check('a post shows how many comments it has', bubbles()[0].querySelector('.comments-btn')?.textContent.includes('2 комментария'));
+click(bubbles()[0].querySelector('.comments-btn'));
+await until('comments panel', () => !$('info').hidden && $$('#cm-list .comment').length === 2);
+check('the comments panel lists them oldest first with their authors', $$('#cm-list .comment .name').map((x) => x.textContent).join() === 'Grace,Linus');
+$('cm-text').value = 'Хороший пост'; $('cm-form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+await until('comment sent', () => $$('#cm-list .comment').length === 3 && world.discuss.at(-1).text === 'Хороший пост');
+await until('count updated', () => bubbles()[0].querySelector('.comments-btn')?.textContent.includes('3 комментария'));
+check('leave a comment: the count under the post goes up', world.dialogs.get('h100').msgs[0].comments === 3);
+$('info').hidden = true;
 
 // channel post: copy link, forward without the author, paste a picture
 T.app.showCtx(2, 10, 10);

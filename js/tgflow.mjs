@@ -478,6 +478,14 @@ export async function searchIn(core, s, peer, q, what = '', { offsetId = 0, limi
   const n = ['media', 'files', 'links', 'voice', 'music', 'gifs'].indexOf(what), p = peer ? peerArgs(peer) : [255, 0n, 0n];
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search_in(...p, ...putStr(core, q), n < 0 ? 255 : n, offsetId, limit, a, b))));
 }
+/// A channel post's discussion: { messages: [the post's copy in the group], peers, count (unread) }.
+export async function discussion(core, s, peer, msgId) {
+  return json(core, core.e.tg_discussion_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_discussion(...peerArgs(peer), msgId, a, b))));
+}
+/// The comments under a post (newest first), as history() returns them.
+export async function comments(core, s, peer, msgId, { offsetId = 0, limit = 50 } = {}) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_replies(...peerArgs(peer), msgId, offsetId, limit, a, b))));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));

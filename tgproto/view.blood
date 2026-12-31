@@ -119,6 +119,10 @@ pub struct VMsg {
     @std.Json(omit_empty)
     pub fwd_from: str
     pub views: i32
+    /// A channel post's comments: their count and the discussion group ("h<id>"); a group message's replies count.
+    pub replies: i32 = 0
+    @std.Json(omit_empty)
+    pub comments_in: str = ""
     @std.Json(omit_empty)
     pub grouped_id: str
     pub reactions: Vec<VReaction>
@@ -630,7 +634,11 @@ priv fn msg_view(m: tgproto.tl.enums.Message, me: str) -> Option<VMsg> {
                 let .MessageFwdHeader(f) = fh
                 fwd = if f.from_name is .Some(n) { n.clone() } else if f.from_id is .Some(p) { peer_key(p) } else { "unknown" }
             }
+            let replies: i32 = 0
+            let comments_in = ""
+            if x.replies is .Some(rs) { let .MessageReplies(rp) = rs; replies = rp.replies; if rp.comments { if rp.channel_id is .Some(c) { comments_in = "h$c" } } }
             .Some(VMsg {
+                replies, comments_in,
                 peer, id: x.id, out: mine, date: x.date, from, text: x.message.clone(), entities: ents,
                 media: media_view(x.media), reply_to: reply, quote, buttons: buttons_view(x.reply_markup), edit_date: x.edit_date ?? 0, fwd_from: fwd,
                 views: x.views ?? 0, grouped_id: if x.grouped_id is .Some(g) { "$g" } else { "" },
@@ -667,6 +675,19 @@ pub fn history_json(data: [u8]) -> str fails { ApiError } {
     let out: Vec<VMsg> = []
     for m in msgs { if msg_view(m, me) is .Some(v) { out.push(v) } }
     std.json.encode(VMessages { me, count, messages: out, peers })
+}
+
+/// messages.DiscussionMessage -> the post's copy in the discussion group, as history_json's shape
+/// ("count" is the unread comments).
+pub fn discussion_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesDiscussionMessage.read(mut r) catch { e => fail api("messages.DiscussionMessage decode at ${e.at}, id ${e.id}") }
+    let .MessagesDiscussionMessage(x) = v
+    let me = ""
+    let peers = peers_of(x.users, x.chats, mut me)
+    let out: Vec<VMsg> = []
+    for m in x.messages { if msg_view(m, me) is .Some(mv) { out.push(mv) } }
+    std.json.encode(VMessages { me, count: x.unread_count, messages: out, peers })
 }
 
 /// messages.Dialogs -> {"me", "count", "dialogs", "messages" (the top ones), "peers"}.

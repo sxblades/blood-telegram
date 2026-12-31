@@ -29,6 +29,7 @@ export class FakeWorld {
     this.channels = new Map([
       [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000, username: 'bloodnews' }],
       [200n, { title: 'Old group', hash: 4321n, megagroup: true, members: 12 }],
+      [300n, { title: 'News chat', hash: 3434n, megagroup: true, members: 40 }],
     ]);
     this.files = new Map(); // id -> { bytes, ref, dc }
     const photo = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd(600 * 1024)]), 2, 555n);
@@ -60,7 +61,7 @@ export class FakeWorld {
         { id: 13, from: 'u43', date: BASE + 13 * 60, poll: { question: 'Когда созвон?', answers: ['Утром', 'Вечером'], votes: [1, 0], chosen: null } },
       ], unread: 1, mentions: 1 }],
       ['h100', { msgs: [
-        { id: 1, text: 'Новости дня', date: BASE + 100, views: 120 },
+        { id: 1, text: 'Новости дня', date: BASE + 100, views: 120, comments: 2 },
         { id: 2, text: 'Вторая новость https://blood.example/post', date: BASE + 7000, views: 80, reactions: { '👍': 3 }, media: { _: 'messageMediaWebPage', webpage: { _: 'webPage', has_large_media: true, id: 8001n, url: 'https://blood.example/post', display_url: 'blood.example/post', hash: 0, type: 'article', site_name: 'Blood Blog', title: 'Telegram на Blood', description: 'Как переписать клиент' } } },
       ], unread: 2, muted: true }],
       ['u50', { msgs: [
@@ -82,7 +83,10 @@ export class FakeWorld {
       ['u777000', { msgs: [{ id: 30, from: 'u777000', text: 'Login code: 54321. Do not give this code to anyone.', date: BASE + 30 }], unread: 0 }],
       ['h200', { msgs: [{ id: 1, from: 'u43', text: 'архивное сообщение', date: BASE + 50 }], unread: 0, folder: 1 }],
     ]);
-    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2]]);
+    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2], ['h300', 4]]);
+    // News's discussion group: the copy of post 1 and two comments under it.
+    this.discuss = [{ id: 1, fwd: 'h100', post: 1, text: 'Новости дня', date: BASE + 101 },
+      { id: 2, from: 'u42', reply: 1, text: 'Отличная новость', date: BASE + 200 }, { id: 3, from: 'u43', reply: 1, text: 'Согласен', date: BASE + 300 }];
     this.sessions = [
       { hash: 0n, current: true, device: 'Blood Web', platform: 'Web', system: 'Browser', app: 'blood-telegram 0.1', ip: '10.0.0.1', country: 'Ukraine' },
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
@@ -143,7 +147,7 @@ export class FakeWorld {
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
     return { _: 'message', ...base, message: m.text || '', ...media, ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
       ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
-      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
+      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.comments !== undefined ? { replies: { _: 'messageReplies', comments: true, replies: m.comments, replies_pts: 1, channel_id: 300n } } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
   related(peers, msgs) {
     const users = new Set(), chats = new Set();
@@ -235,7 +239,25 @@ export class FakeWorld {
         hits.sort((a, b) => b[1].date - a[1].date);
         return this.messagesTL(hits.slice(0, q.limit));
       }
+      case 'messages.getDiscussionMessage': {
+        const root = this.discuss.find((m) => m.post === q.msg_id && this.keyOf(q.peer) === 'h100');
+        if (!root) return { error: [400, 'MSG_ID_INVALID'] };
+        const pairs = [['h300', root]], rel = this.related(['h300', 'h100'], pairs);
+        return { _: 'messages.discussionMessage', messages: [this.msgTL('h300', root)], max_id: Math.max(...this.discuss.map((m) => m.id)), unread_count: 0, ...rel };
+      }
+      case 'messages.getReplies': {
+        const key = this.keyOf(q.peer), root = key === 'h100' ? this.discuss.find((m) => m.post === q.msg_id) : null;
+        const list = root ? this.discuss.filter((m) => m.reply === root.id && (!q.offset_id || m.id < q.offset_id)).sort((a, b) => b.id - a.id).slice(0, q.limit) : [];
+        return { _: 'messages.channelMessages', pts: 1, count: list.length, messages: list.map((m) => this.msgTL('h300', m)), topics: [], ...this.related(['h300'], list.map((m) => ['h300', m])) };
+      }
       case 'messages.sendMessage': {
+        if (this.keyOf(q.peer) === 'h300') {
+          const m = { id: this.newId('h300'), from: 'u' + SELF, out: true, text: q.message, date: this.now(), reply: q.reply_to?.reply_to_msg_id };
+          this.discuss.push(m);
+          const root = this.discuss.find((x) => x.id === m.reply), post = root && this.dialogs.get('h100').msgs.find((x) => x.id === root.post);
+          if (post) post.comments = (post.comments || 0) + 1;
+          return { _: 'updates', updates: [{ _: 'updateMessageID', id: m.id, random_id: q.random_id }, { _: 'updateNewChannelMessage', message: this.msgTL('h300', m), pts: 1, pts_count: 1 }], ...this.related(['h300'], [['h300', m]]), date: m.date, seq: 0 };
+        }
         const peer = this.keyOf(q.peer), d = this.ensureDialog(peer);
         if (q.schedule_date) {
           const m = { id: (this.schedNext = (this.schedNext || 0) + 1), out: true, from: 'u' + SELF, text: q.message, date: q.schedule_date, ...(q.entities ? { entities: q.entities } : {}) };
