@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 // The account behind FakeDC: users, chats, a channel, messages and files, kept in memory so that
 // sending, editing, deleting, forwarding, reactions, read marks, uploads and downloads change it.
 // Requests and answers go through tl_codec.mjs (schema/api.tl), not through the Blood code.
@@ -34,6 +35,9 @@ export class FakeWorld {
     const pdf = this.addFile(Buffer.concat([Buffer.from('%PDF-1.7\n'), rnd(50 * 1024)]), homeDc, 777n);
     // Linus sends media of every kind: a sticker, a GIF, a video with a thumbnail, a voice message and an album.
     const webp = this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(2000)]), homeDc, 4001n);
+    this.addFile(zlib.gzipSync(Buffer.from(JSON.stringify({ v: '5.5.2', fr: 60, ip: 0, op: 60, w: 512, h: 512, layers: [{ ty: 4, ind: 1, ip: 0, op: 60, st: 0,
+      ks: { p: { k: [256, 256] }, r: { a: 1, k: [{ t: 0, s: [0], o: { x: [0.4], y: [0] }, i: { x: [0.6], y: [1] } }, { t: 60, s: [360] }] } },
+      shapes: [{ ty: 'rc', p: { k: [0, 0] }, s: { k: [200, 200] }, r: { k: 30 } }, { ty: 'fl', c: { k: [0.9, 0.2, 0.3, 1] }, o: { k: 100 } }] }] }))), homeDc, 4010n);
     const gif = this.addFile(Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), rnd(30000)]), homeDc, 4002n);
     const vid = this.addFile(Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), rnd(90000)]), homeDc, 4003n); vid.thumb = Buffer.concat([Buffer.from([0xff, 0xd8]), rnd(3000)]);
     const ogg = this.addFile(Buffer.concat([Buffer.from('OggS'), rnd(8000)]), homeDc, 4004n);
@@ -58,7 +62,7 @@ export class FakeWorld {
         { id: 1, text: 'Новости дня', date: BASE + 100, views: 120 },
         { id: 2, text: 'Вторая новость https://blood.example/post', date: BASE + 7000, views: 80, reactions: { '👍': 3 }, media: { _: 'messageMediaWebPage', webpage: { _: 'webPage', has_large_media: true, id: 8001n, url: 'https://blood.example/post', display_url: 'blood.example/post', hash: 0, type: 'article', site_name: 'Blood Blog', title: 'Telegram на Blood', description: 'Как переписать клиент' } } },
       ], unread: 2, muted: true }],
-      ['u1000', { msgs: [{ id: 10, text: 'заметка себе', date: BASE + 600 }], unread: 0 }],
+      ['u1000', { msgs: [{ id: 5, date: BASE + 500, media: this.docX(4010n, 'application/x-tgsticker', [{ _: 'documentAttributeSticker', alt: '🎉', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) }, { id: 10, text: 'заметка себе', date: BASE + 600 }], unread: 0 }],
       ['u43', { msgs: [
         { id: 20, from: 'u43', date: BASE + 20, media: this.docX(4001n, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😀', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) },
         { id: 21, from: 'u43', date: BASE + 21, media: this.docX(4002n, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]) },

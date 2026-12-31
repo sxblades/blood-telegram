@@ -3,6 +3,7 @@
 import { loadCore } from '../js/tgclient.mjs';
 import * as tg from '../js/tgflow.mjs';
 import * as ui from './ui.mjs';
+import * as lottie from './lottie.mjs';
 const { t, esc } = ui;
 
 const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys', PREFS = 'blood-telegram:prefs';
@@ -416,14 +417,28 @@ async function castVote(id, options) {
   try { applyEvents(await tg.vote(core, s, peer(st.open) || { is_self: true }, id, options)); } catch (err) { toast(err.message); }
 }
 
+// Animated stickers: unpack the .tgs and play it on a canvas; the thumbnail stays if that fails.
+async function playTgs(box, md, px, loops = Infinity) {
+  if (!globalThis.DecompressionStream || md.bytes > 1 << 20) return;
+  try {
+    md._anim ||= await lottie.loadTgs(await media.document(md));
+    if (!box.isConnected) return;
+    const c = document.createElement('canvas'); c.width = c.height = px; c.className = 'tgs';
+    if (!c.getContext?.('2d')) return;
+    box.innerHTML = ''; box.append(c);
+    box._stop?.(); box._stop = lottie.play(c, md._anim, { loops });
+    if (loops !== Infinity) box.onmouseenter = () => { box._stop?.(); box._stop = lottie.play(c, md._anim, { loops: 1 }); };
+  } catch (err) { console.warn('animated sticker', err.message); }
+}
+
 // Stickers and GIFs play inline; videos show their thumbnail until clicked.
 function loadInline(box) {
   const m = cache(st.open).byId.get(Number(box.dataset.id)); const md = m?.media; if (!md) return;
   const video = (url, controls = false) => `<video src="${url}" ${controls ? 'controls autoplay' : 'autoplay loop muted playsinline'}></video>`;
   if (md.kind === 'sticker') {
-    if (md.mime === 'application/x-tgsticker') { // animated (Lottie) stickers show their still thumbnail
-      if (!md.size_type) return;
-      media.document(md, md.size_type).then((b) => { if (box.isConnected) box.innerHTML = `<img src="${URL.createObjectURL(new Blob([b], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
+    if (md.mime === 'application/x-tgsticker') { // animated (Lottie): the still thumbnail first, then the animation
+      if (md.size_type) media.document(md, md.size_type).then((b) => { if (box.isConnected && !box.querySelector('canvas')) box.innerHTML = `<img src="${URL.createObjectURL(new Blob([b], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
+      playTgs(box, md, 360);
       return;
     }
     const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url) : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
@@ -1060,7 +1075,8 @@ async function showStickers() {
         b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
         grid.append(b);
         const thumb = st0.mime === 'application/x-tgsticker' ? st0.size_type : '';
-        if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
+        if (st0.mime === 'application/x-tgsticker') playTgs(b, st0, 144, 1);
+        if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { if (b.querySelector('canvas')) return; b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
       }
     }
     if (!sets.length) grid.textContent = t('nothing');

@@ -247,3 +247,4 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .row .role { justify-self: end; color: var(--accent); font-size: 12px; }
 .swatches.bgs button { width: 44px; height: 44px; border-radius: 10px; } .bg-color { display: inline-grid; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; border: 1px dashed var(--muted); place-items: center; cursor: pointer; } .bg-color input { width: 56px; height: 56px; border: 0; padding: 0; background: none; cursor: pointer; }
 .emoji .grid .set-title { grid-column: 1 / -1; }
+canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers canvas.tgs { width: 72px; height: 72px; }
