@@ -2862,7 +2862,23 @@ async function showSettings(page = 'main') {
     };
   } else if (page === 'folders') {
     el.innerHTML = `${back('main')}<div class="sect">${st.filters.length ? st.filters.map((f) => `<button class="item" data-fid="${f.id}"><span>${esc(f.emoticon || '🗂')}</span><span class="k">${esc(f.title)}<small>${folderSummary(f)}</small></span><span>›</span></button>`).join('') : `<div class="item muted">${t('nothing')}</div>`}</div>
-      <div class="sect"><button class="item" id="fl-new"><span>＋</span><span class="k">${t('newFolder')}</span></button></div>`;
+      <div class="sect"><button class="item" id="fl-new"><span>＋</span><span class="k">${t('newFolder')}</span></button></div>
+      <div class="sect" id="fl-sugg" hidden><h4>${t('recommendedFolders')}</h4></div>`;
+    // Recommended folders (messages.getSuggestedDialogFilters), minus those already made; Add saves one as it is.
+    tg.suggestedFilters(core, s).then((list) => {
+      const box = el.querySelector('#fl-sugg'); if (!box) return;
+      const have = new Set(st.filters.map((f) => f.title.toLowerCase()));
+      list = list.filter((x) => !have.has(x.filter.title.toLowerCase()));
+      if (!list.length) return;
+      box.hidden = false;
+      box.insertAdjacentHTML('beforeend', list.map((x, i) => `<div class="item"><span>${esc(x.filter.emoticon || '🗂')}</span><span class="k">${esc(x.filter.title)}<small>${esc(x.description)}</small></span><button class="pill" data-sugg="${i}">${t('add')}</button></div>`).join(''));
+      for (const b of box.querySelectorAll('[data-sugg]')) b.onclick = async () => {
+        const f = list[Number(b.dataset.sugg)].filter, id = Math.max(1, ...st.filters.map((x) => x.id)) + 1;
+        b.disabled = true;
+        try { await tg.saveFilter(core, s, id, { ...f, include: [], exclude: [], pinned: [] }); st.filters = await tg.dialogFilters(core, s); renderFolders(); renderChats(); showSettings('folders'); }
+        catch (err) { b.disabled = false; toast(friendly(err)); }
+      };
+    }).catch(() => {});
     for (const b of el.querySelectorAll('[data-fid]')) b.onclick = () => { st.editFilter = structuredClone(st.filters.find((f) => f.id === Number(b.dataset.fid))); for (const w of ['include', 'exclude', 'pinned']) st.editFilter[w] = st.editFilter[w].map((k) => k === 'self' ? st.me : k); showSettings('folder'); };
     el.querySelector('#fl-new').onclick = () => {
       const id = Math.max(1, ...st.filters.map((f) => f.id)) + 1;

@@ -409,3 +409,6 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 [data-noanim] *, [data-noanim] *::before, [data-noanim] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 [data-nofx] body::after { display: none; }
 [data-nofx] #chat { background-image: var(--chat-grad, none) !important; }
+
+.pill { background: var(--accent); color: var(--accent-text); border-radius: 14px; padding: 4px 14px; font-weight: 600; font-size: 13px; }
+[data-theme="blood"] .pill { border-radius: 2px; text-transform: uppercase; }

@@ -526,6 +526,15 @@ pub fn tg_saved_dialogs_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_suggested_filters")
+pub fn tg_req_suggested_filters(mut out: [u8]) -> i32 { put_out(req_suggested_filters(), mut out) }
+
+@export("tg_suggested_filters_json")
+pub fn tg_suggested_filters_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = suggested_filters_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 @export("tg_req_send_vote")
 pub fn tg_req_send_vote(kind: u32, id: i64, access_hash: i64, msg_id: i32, options: [u8], mut out: [u8]) -> i32 { put_out(req_send_vote(kind, id, access_hash, msg_id, utf8(options)), mut out) }
 

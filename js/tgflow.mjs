@@ -188,6 +188,10 @@ export async function saveFilter(core, s, id, f) {
     ...f, id, include: (f.include || []).map(peerRef), exclude: (f.exclude || []).map(peerRef), pinned: (f.pinned || []).map(peerRef) }) : '';
   await s.invoke(build(core, (a, b) => core.e.tg_req_update_filter(id, ...putStr(core, j), a, b), j.length * 3 + 1024));
 }
+/// Folders Telegram suggests: [{ filter (dialogFilters' shape), description }].
+export async function suggestedFilters(core, s) {
+  return json(core, core.e.tg_suggested_filters_json, await s.invoke(build(core, (a, b) => core.e.tg_req_suggested_filters(a, b))));
+}
 export async function dialogFilters(core, s) {
   return json(core, core.e.tg_filters_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_dialog_filters(a, b))));
 }

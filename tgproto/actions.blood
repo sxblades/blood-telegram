@@ -247,22 +247,52 @@ pub fn filters_json(data: [u8]) -> str fails { ApiError } {
     let v = tgproto.tl.enums.MessagesDialogFilters.read(mut r) catch { e => fail api("messages.DialogFilters decode at ${e.at}, id ${e.id}") }
     let .MessagesDialogFilters(x) = v
     let out: Vec<VFilter> = []
-    for f in x.filters {
-        match f {
-            .DialogFilter(d) => {
-                let .TextWithEntities(t) = d.title
-                out.push(VFilter { id: d.id, title: t.text.clone(), emoticon: (d.emoticon ?? "").clone(), contacts: d.contacts, non_contacts: d.non_contacts,
-                    groups: d.groups, broadcasts: d.broadcasts, bots: d.bots, exclude_muted: d.exclude_muted, exclude_read: d.exclude_read,
-                    exclude_archived: d.exclude_archived, include: input_keys(d.include_peers), exclude: input_keys(d.exclude_peers), pinned: input_keys(d.pinned_peers) })
-            }
-            .DialogFilterChatlist(d) => {
-                let .TextWithEntities(t) = d.title
-                out.push(VFilter { id: d.id, title: t.text.clone(), emoticon: (d.emoticon ?? "").clone(), contacts: false, non_contacts: false,
-                    groups: false, broadcasts: false, bots: false, exclude_muted: false, exclude_read: false, exclude_archived: false,
-                    include: input_keys(d.include_peers), exclude: [], pinned: input_keys(d.pinned_peers) })
-            }
-            _ => {}
+    for f in x.filters { if filter_view(f) is .Some(fv) { out.push(fv) } }
+    std.json.encode(out)
+}
+
+priv fn filter_view(f: tgproto.tl.enums.DialogFilter) -> Option<VFilter> {
+    match f {
+        .DialogFilter(d) => {
+            let .TextWithEntities(t) = d.title
+            .Some(VFilter { id: d.id, title: t.text.clone(), emoticon: (d.emoticon ?? "").clone(), contacts: d.contacts, non_contacts: d.non_contacts,
+                groups: d.groups, broadcasts: d.broadcasts, bots: d.bots, exclude_muted: d.exclude_muted, exclude_read: d.exclude_read,
+                exclude_archived: d.exclude_archived, include: input_keys(d.include_peers), exclude: input_keys(d.exclude_peers), pinned: input_keys(d.pinned_peers) })
         }
+        .DialogFilterChatlist(d) => {
+            let .TextWithEntities(t) = d.title
+            .Some(VFilter { id: d.id, title: t.text.clone(), emoticon: (d.emoticon ?? "").clone(), contacts: false, non_contacts: false,
+                groups: false, broadcasts: false, bots: false, exclude_muted: false, exclude_read: false, exclude_archived: false,
+                include: input_keys(d.include_peers), exclude: [], pinned: input_keys(d.pinned_peers) })
+        }
+        _ => .None
+    }
+}
+
+/// A folder Telegram suggests, with the line that says what it holds.
+@derive(std.Json)
+pub struct VSuggestedFilter {
+    pub filter: VFilter
+    pub description: str
+}
+
+pub fn req_suggested_filters() -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetSuggestedDialogFilters {}.write(mut b)
+    vec_of(move b)
+}
+
+/// Vector<DialogFilterSuggested> -> [{filter, description}].
+pub fn suggested_filters_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let out: Vec<VSuggestedFilter> = []
+    let ctor = r.u32() catch { _ => fail api("suggested folders: short answer") }
+    if ctor != 0x1cb5c415 { fail api("suggested folders: not a vector") }
+    let n = r.u32() catch { _ => fail api("suggested folders: short answer") }
+    for _ in 0..n {
+        let v = tgproto.tl.enums.DialogFilterSuggested.read(mut r) catch { e => fail api("DialogFilterSuggested decode at ${e.at}, id ${e.id}") }
+        let .DialogFilterSuggested(x) = v
+        if filter_view(x.filter) is .Some(fv) { out.push(VSuggestedFilter { filter: fv, description: x.description.clone() }) }
     }
     std.json.encode(out)
 }

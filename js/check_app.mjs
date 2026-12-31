@@ -1586,6 +1586,15 @@ await until('cache page', () => $('clear'));
 check('the file cache page opens from Data and storage', true);
 $('settings').hidden = true;
 
+// recommended folders: listed under the folders, Add makes one as Telegram suggests it, and it leaves the list
+await T.app.showSettings('folders');
+await until('recommended', () => !$('fl-sugg').hidden && $$('#fl-sugg [data-sugg]').length === 2);
+check('Recommended folders with what each holds', $('fl-sugg').textContent.includes('Только личные сообщения'));
+click($$('#fl-sugg [data-sugg]').find((b) => b.closest('.item').textContent.includes('Личные')));
+await until('folder added', () => world.filters.some((f) => f.title.text === 'Личные') && $$('#fl-sugg [data-sugg]').length === 1);
+check('Add makes the recommended folder (private chats only)', world.filters.find((f) => f.title.text === 'Личные').contacts && !world.filters.find((f) => f.title.text === 'Личные').groups && $$('#folders button').some((b) => b.textContent.includes('Личные')));
+$('settings').hidden = true;
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();

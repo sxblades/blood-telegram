@@ -783,6 +783,13 @@ export class FakeWorld {
         const rel = this.related(found, []);
         return { _: 'contacts.found', my_results: found.map(peerTL), results: [], ...rel };
       }
+      case 'messages.getSuggestedDialogFilters': {
+        const sugg = (id, title, emo, desc, f) => ({ _: 'dialogFilterSuggested', filter: { _: 'dialogFilter', id, title: { _: 'textWithEntities', text: title, entities: [] }, emoticon: emo, ...f, pinned_peers: [], include_peers: [], exclude_peers: [] }, description: desc });
+        const list = [sugg(0, 'Непрочитанные', '✅', 'Новые сообщения из всех чатов', { contacts: true, non_contacts: true, groups: true, broadcasts: true, bots: true, exclude_read: true }),
+          sugg(0, 'Личные', '👤', 'Только личные сообщения', { contacts: true, non_contacts: true })];
+        const head = Buffer.alloc(8); head.writeUInt32LE(0x1cb5c415, 0); head.writeUInt32LE(list.length, 4);
+        return { _raw: Buffer.concat([head, ...list.map((x) => encode(x))]) };
+      }
       case 'messages.getDialogFilters': return { _: 'messages.dialogFilters', filters: [{ _: 'dialogFilterDefault' }, ...this.filters] };
       case 'messages.updateDialogFilter': {
         this.filters = this.filters.filter((f) => f.id !== q.id);
