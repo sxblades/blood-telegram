@@ -87,6 +87,10 @@ export async function history(core, s, peer, { limit = 50, offsetId = 0 } = {}) 
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_history(...peerArgs(peer), limit, offsetId, a, b))));
 }
 
+/// Saves the chat's draft on the server (empty text clears it), so other devices see it.
+export async function saveDraft(core, s, peer, text, replyTo = 0) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_save_draft(...peerArgs(peer), ...putStr(core, text), replyTo, a, b), text.length * 3 + 256));
+}
 /// Pins a message (unpin: true takes it off). silent: no notification; oneSide: only for me in a private chat.
 export async function pinMessage(core, s, peer, msgId, { unpin = false, silent = false, oneSide = false } = {}) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_pin_message(...peerArgs(peer), msgId, (unpin ? 1 : 0) | (silent ? 2 : 0) | (oneSide ? 4 : 0), a, b))));

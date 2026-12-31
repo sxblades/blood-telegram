@@ -197,7 +197,7 @@ export class FakeWorld {
           .sort((a, b) => (!!b[1].pinned - !!a[1].pinned) || b[1].msgs.at(-1).date - a[1].msgs.at(-1).date);
         const limited = list.slice(0, q.limit);
         const dialogs = limited.map(([k, d]) => ({ _: 'dialog', peer: peerTL(k), top_message: d.msgs.at(-1).id, read_inbox_max_id: d.msgs.at(-1).id - d.unread, read_outbox_max_id: d.readOut || 0,
-          unread_count: d.unread, unread_mentions_count: d.mentions || 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
+          ...(d.draft ? { draft: { _: 'draftMessage', message: d.draft, date: this.now() } } : {}), unread_count: d.unread, unread_mentions_count: d.mentions || 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
           notify_settings: { _: 'peerNotifySettings', ...(d.muted ? { mute_until: 2147483647 } : {}) }, ...(folder ? { folder_id: folder } : {}) }));
         const tops = limited.map(([k, d]) => [k, d.msgs.at(-1)]);
         const rel = this.related(limited.map(([k]) => k), tops);
@@ -296,6 +296,7 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.saveDraft': { const d = this.ensureDialog(this.keyOf(q.peer)); d.draft = q.message || ''; return ok; }
       case 'messages.updatePinnedMessage': {
         const k = this.keyOf(q.peer), m = this.findMsg(k, q.id); if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };
         m.pinned = !q.unpin; this.lastPin = { silent: !!q.silent, oneSide: !!q.pm_oneside };

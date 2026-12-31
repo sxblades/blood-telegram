@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { loadCore } from './tgclient.mjs';
 import * as tg from './tgflow.mjs';
 import { FakeDC } from './fake_dc.mjs';
+import { encode as encodeTL } from './fake_world.mjs';
 
 const dc = new FakeDC(), w = dc.world; globalThis.__dc = dc; if (process.env.DBG) await import('/tmp/dbg.mjs');
 const wasm = fs.readFileSync(process.argv[2]);
@@ -60,6 +61,12 @@ check('pin a message', pinEv.events.some((e) => e.kind === 'pinned' && e.peer ==
 check('the newest pinned message is the one just pinned', (await tg.pinned(core, s, grace))?.id === 9);
 const unpinEv = await tg.pinMessage(core, s, grace, 9, { unpin: true });
 check('unpin a message', unpinEv.events.some((e) => e.kind === 'unpinned' && e.ids.join() === '9') && !w.findMsg('u42', 9).pinned);
+await tg.saveDraft(core, s, grace, 'черновик с сервера');
+check('draft saved on the server and listed with the chat', (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42').draft === 'черновик с сервера');
+await tg.saveDraft(core, s, grace, '');
+check('draft cleared on the server', !(await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42').draft);
+const drEv = tg.events(core, encodeTL({ _: 'updates', updates: [{ _: 'updateDraftMessage', peer: { _: 'peerUser', user_id: 42n }, draft: { _: 'draftMessage', message: 'с телефона', date: 1 } }], users: [], chats: [], date: 1, seq: 0 }));
+check('a draft from another device arrives as an event', drEv.events.some((e) => e.kind === 'draft' && e.peer === 'u42' && e.from === 'с телефона'));
 const allR = await tg.availableReactions(core, s);
 check('all available reactions, without retired ones', allR.length === 13 && allR.some((r) => r.emoji === '🐳' && r.premium) && !allR.some((r) => r.emoji === '💩'));
 check('channel posts carry views', nh.messages.find((m) => m.id === 1).views === 120);

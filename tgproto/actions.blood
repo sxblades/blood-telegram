@@ -1206,3 +1206,12 @@ pub fn req_pin_message(kind: u32, id: i64, access_hash: i64, msg_id: i32, unpin:
     tgproto.tl.fns.MessagesUpdatePinnedMessage { silent, unpin, pm_oneside: one_side, peer: input_peer(kind, id, access_hash), id: msg_id }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- drafts on the server ----------
+
+/// Saves (or, with empty text, clears) the draft of a chat so other devices see it.
+pub fn req_save_draft(kind: u32, id: i64, access_hash: i64, text: str, reply_to: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSaveDraft { reply_to: reply_header(reply_to), peer: input_peer(kind, id, access_hash), message: text.clone() }.write(mut b)
+    vec_of(move b)
+}

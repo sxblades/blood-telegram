@@ -20,7 +20,7 @@ const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 let core, s, media, session;
 const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
 const st = {
-  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, folderCount: { 1: 0 }, more: { 0: true, 1: true },
+  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, syncedDraft: {}, folderCount: { 1: 0 }, more: { 0: true, 1: true },
   folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
   typing: new Map(), avatars: new Map(), lastTyping: 0,
 };
@@ -181,6 +181,8 @@ async function loadDialogs(folder, more = false) {
   for (const d of res.dialogs) {
     const top = res.messages.find((m) => m.peer === d.peer && m.id === d.top_message);
     st.dialogs.set(d.peer, { ...d, folder, top });
+    // A draft written on another device shows here too, unless this browser has its own.
+    if (d.draft) { st.syncedDraft[d.peer] = d.draft; if (!(d.peer in drafts()) && d.peer !== st.open) saveDraft(d.peer, d.draft, false); }
   }
   st.folderCount[folder] = Math.max(res.count, [...st.dialogs.values()].filter((d) => d.folder === folder).length);
   st.more[folder] = res.dialogs.length === 50;
@@ -188,7 +190,15 @@ async function loadDialogs(folder, more = false) {
 }
 const DRAFTS = 'blood-telegram:drafts';
 const drafts = () => JSON.parse(localStorage.getItem(DRAFTS) || '{}');
-function saveDraft(k, text) { const d = drafts(); if (text.trim()) d[k] = text; else delete d[k]; localStorage.setItem(DRAFTS, JSON.stringify(d)); }
+function saveDraft(k, text, sync = true) {
+  const d = drafts(); if (text.trim()) d[k] = text; else delete d[k]; localStorage.setItem(DRAFTS, JSON.stringify(d));
+  // Keep the server's copy in step, so other devices see the same draft.
+  const now = text.trim() ? text : '';
+  if (sync && s && (st.syncedDraft[k] || '') !== now && (now || st.syncedDraft[k])) {
+    st.syncedDraft[k] = now;
+    tg.saveDraft(core, s, peer(k) || { is_self: true }, now).catch(() => {});
+  }
+}
 const byDate = (a, b) => (b.pinned - a.pinned) || ((b.top?.date || 0) - (a.top?.date || 0));
 
 // ---------- avatars ----------
@@ -779,6 +789,10 @@ function applyEvents(ev, pushed = false) {
       if (m.peer === st.open) { redraw = true; if (!m.out) markRead(); }
       if (pushed && fresh && !m.out) notify(m);
       if (st.typing.has(m.peer)) { st.typing.delete(m.peer); if (m.peer === st.open) renderHead(); }
+    } else if (e.kind === 'draft') {
+      const text = e.from || '';
+      st.syncedDraft[e.peer] = text;
+      if (e.peer !== st.open) { saveDraft(e.peer, text, false); list = true; }
     } else if (e.kind === 'pinned' || e.kind === 'unpinned') {
       for (const id of e.ids) { const m = cache(e.peer).byId.get(id); if (m) m.pinned = e.kind === 'pinned'; }
       if (e.peer === st.open) loadPinned(e.peer);
