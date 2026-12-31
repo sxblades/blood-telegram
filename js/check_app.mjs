@@ -321,6 +321,36 @@ await until('username saved', () => world.users.get(1000n).username === 'ada_blo
 check('username changed', true);
 $('settings').hidden = true;
 
+// group admin from the info panel: rename, invite link, remove and add a member
+click(row('Team'));
+await until('team open', () => $('title').textContent === 'Team');
+T.app.showInfo();
+await until('admin tools', () => $('adm-edit') && $$('#info [data-kick]').length === 2);
+check('admin tools and remove buttons in my group', !$$('#info [data-kick]').some((b) => b.dataset.kick === T.app.st.me));
+click($('adm-edit'));
+await until('edit sheet', () => $('ec-title'));
+$('ec-title').value = 'Team Blood';
+click($('modal').querySelector('[data-x="ok"]'));
+await until('renamed', () => $('title').textContent === 'Team Blood' && row('Team Blood'));
+check('rename the group', world.chats.get(9n).title === 'Team Blood');
+await until('info again', () => $('adm-link'));
+click($('adm-link'));
+await until('link', () => $('adm-link-v')?.textContent === 'https://t.me/+fakec9');
+check('invite link shown', true);
+click($('info').querySelector('[data-kick="u43"]'));
+await until('kick sheet', () => !$('modal').hidden && $('modal').textContent.includes('Linus'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('kicked', () => !world.chats.get(9n).users.includes(43n) && $('adm-add') && !$('info').querySelector('[data-kick="u43"]'));
+check('remove a member', true);
+for (const r of $$('#modal .row')) r.remove();
+click($('adm-add'));
+await until('pick to add', () => $$('#modal .row').length === 2);
+click($$('#modal .row').find((r) => r.textContent.includes('Linus')));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('added', () => world.chats.get(9n).users.includes(43n) && $('info').querySelector('[data-kick="u43"]'));
+check('add a member', true);
+$('info').hidden = true;
+
 // network drop: banner, reconnect and the messages that came meanwhile
 dc.dropAll();
 await until('banner', () => !$('conn').hidden);
@@ -333,6 +363,8 @@ check('after reconnecting the missed message shows', dc.log.includes('getDiffere
 click(row('News'));
 await until('channel', () => bubbles().length === 2);
 check('channel is read only with views', $('composer').hidden && !$('readonly').hidden && bubbles()[0].querySelector('.views')?.textContent.includes('120') && $('mute-btn').textContent === 'Включить уведомления');
+await until('preview picture', () => bubbles()[1].querySelector('.wp.large .photo img'));
+check('link preview under the post, with its picture', bubbles()[1].querySelector('.wp .site').textContent === 'Blood Blog' && bubbles()[1].querySelector('.wp').getAttribute('href') === 'https://blood.example/post' && bubbles()[1].querySelector('.wp').getAttribute('rel').includes('noopener'));
 click($('mute-btn'));
 await until('unmuted', () => !world.dialogs.get('h100').muted && $('mute-btn').textContent === 'Выключить уведомления');
 check('unmute from the channel button', $('mute-btn').textContent === 'Выключить уведомления');

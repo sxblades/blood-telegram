@@ -53,6 +53,13 @@ pub struct VMedia {
     pub url: str
     @std.Json(omit_empty)
     pub poll: Option<VPoll>
+    /// Link preview: site name, title and description (type "webpage"; photo fields when it has a picture).
+    @std.Json(omit_empty)
+    pub site: str
+    @std.Json(omit_empty)
+    pub title: str
+    @std.Json(omit_empty)
+    pub description: str
 }
 
 @derive(std.Json)
@@ -118,6 +125,8 @@ pub struct VPeer {
     pub members: i32
     @std.Json(omit_empty)
     pub phone: str
+    /// Groups and channels: I created it or have admin rights there.
+    pub admin: bool
 }
 
 @derive(std.Json)
@@ -207,7 +216,7 @@ priv fn user_peer(u: tgproto.tl.enums.User) -> Option<VPeer> {
     .Some(VPeer {
         key: "u${x.id}", kind: "user", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name,
         username: (x.username ?? "").clone(), is_self: x.r#self, bot: x.bot, verified: x.verified, broadcast: false,
-        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone()
+        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone(), admin: false
     })
 }
 
@@ -229,7 +238,7 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "c${x.id}", kind: "chat", id: "${x.id}", access_hash: "0", name: x.title.clone(), username: "",
                 is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: dc, thumb, status: "",
-                members: x.participants_count, phone: ""
+                members: x.participants_count, phone: "", admin: x.creator || x.admin_rights.is_some()
             })
         }
         .Channel(x) => {
@@ -237,16 +246,16 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name: x.title.clone(),
                 username: (x.username ?? "").clone(), is_self: false, bot: false, verified: x.verified, broadcast: x.broadcast,
-                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: ""
+                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some()
             })
         }
         .ChatForbidden(x) => .Some(VPeer {
             key: "c${x.id}", kind: "chat", id: "${x.id}", access_hash: "0", name: x.title.clone(), username: "",
-            is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: 0, thumb, status: "", members: 0, phone: ""
+            is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: 0, thumb, status: "", members: 0, phone: "", admin: false
         })
         .ChannelForbidden(x) => .Some(VPeer {
             key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash}", name: x.title.clone(), username: "",
-            is_self: false, bot: false, verified: false, broadcast: x.broadcast, photo, photo_dc: 0, thumb, status: "", members: 0, phone: ""
+            is_self: false, bot: false, verified: false, broadcast: x.broadcast, photo, photo_dc: 0, thumb, status: "", members: 0, phone: "", admin: false
         })
         _ => .None
     }
@@ -298,7 +307,7 @@ priv fn entity_view(e: tgproto.tl.enums.MessageEntity) -> VEntity {
 }
 
 priv fn empty_media(t: str) -> VMedia {
-    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "", poll: .None }
+    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "", poll: .None, site: "", title: "", description: "" }
 }
 
 priv fn other_media(label: str) -> VMedia {
@@ -405,12 +414,27 @@ priv fn poll_view(poll: tgproto.tl.Raw, results: tgproto.tl.Raw) -> VMedia {
     m
 }
 
+/// A link preview; only full previews with a title or description are shown.
+priv fn webpage_view(raw: tgproto.tl.Raw) -> Option<VMedia> {
+    let wp = tgproto.tl.enums.WebPage.read(mut tgproto.tl.Reader.new(raw.data.view_of())) catch { _ => return .None }
+    let .WebPage(x) = wp else { return .None }
+    let m = if x.photo is .Some(p) { photo_view(p) } else { empty_media("webpage") }
+    if m.r#type != "photo" { m.id = ""; m.access_hash = ""; m.file_reference = "" }
+    m.r#type = "webpage"
+    m.kind = if x.photo.is_some() && m.id != "" { if x.has_large_media { "large" } else { "small" } } else { "" }
+    m.url = x.url.clone()
+    m.site = (x.site_name ?? "").clone()
+    m.title = (x.title ?? "").clone()
+    m.description = (x.description ?? "").clone()
+    if m.title == "" && m.description == "" && m.site == "" { return .None }
+    .Some(m)
+}
+
 priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
     let .Some(media) = m else { return .None }
     match media {
         .MessageMediaEmpty(_) => .None
-        // The link is already in the text; the preview itself is a recursive type the decoder skips.
-        .MessageMediaWebPage(_) => .None
+        .MessageMediaWebPage(x) => webpage_view(x.webpage)
         .MessageMediaPhoto(x) => .Some(if x.photo is .Some(p) { photo_view(p) } else { other_media("photo") })
         .MessageMediaDocument(x) => .Some(if x.document is .Some(d) { doc_view(d, x.voice, x.round) } else { other_media("file") })
         .MessageMediaGeo(_) => .Some(other_media("location"))

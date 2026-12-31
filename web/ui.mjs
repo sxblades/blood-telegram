@@ -28,6 +28,7 @@ const STR = {
     whoCan: 'Кто может видеть', everybody: 'Все', myContacts: 'Мои контакты', nobody: 'Никто', alwaysShare: 'Всегда показывать', neverShare: 'Никогда не показывать', addUsers: 'Добавить пользователей',
     blockedUsers: 'Заблокированные', blockUser: 'Заблокировать пользователя', unblock: 'Разблокировать', twoStep: 'Облачный пароль', on: 'Вкл', off: 'Выкл', none: 'Нет',
     username: 'Имя пользователя', usernameHint: 'От 5 символов: a–z, 0–9 и _', usernameFree: (v) => `@${v} свободно`, usernameTaken: 'Это имя уже занято', usernameBad: 'Недопустимое имя',
+    editChat: 'Изменить', inviteLink: 'Ссылка-приглашение', addMembers: 'Добавить участников', removeMember: 'Удалить из группы', linkCopied: 'Ссылка скопирована',
     pin: 'Закрепить', unpin: 'Открепить', markRead: 'Отметить прочитанным', markUnread: 'Отметить непрочитанным', toArchive: 'В архив', fromArchive: 'Вернуть из архива',
     deleteChat: 'Удалить чат', leave: 'Покинуть', alsoFor: 'Также удалить для', select: 'Выбрать', selected: 'выбрано', gifs: 'GIF', recording: 'Запись…', micDenied: 'Нет доступа к микрофону',
     connecting: 'Соединение…', draft: 'Черновик', pinnedMsg: 'Закреплённое сообщение', play: 'Воспроизвести',
@@ -56,6 +57,7 @@ const STR = {
     whoCan: 'Who can see', everybody: 'Everybody', myContacts: 'My contacts', nobody: 'Nobody', alwaysShare: 'Always share with', neverShare: 'Never share with', addUsers: 'Add users',
     blockedUsers: 'Blocked users', blockUser: 'Block a user', unblock: 'Unblock', twoStep: 'Two-step verification', on: 'On', off: 'Off', none: 'None',
     username: 'Username', usernameHint: '5+ characters: a–z, 0–9 and _', usernameFree: (v) => `@${v} is available`, usernameTaken: 'This username is taken', usernameBad: 'Invalid username',
+    editChat: 'Edit', inviteLink: 'Invite link', addMembers: 'Add members', removeMember: 'Remove from group', linkCopied: 'Link copied',
     pin: 'Pin', unpin: 'Unpin', markRead: 'Mark as read', markUnread: 'Mark as unread', toArchive: 'Archive', fromArchive: 'Unarchive',
     deleteChat: 'Delete chat', leave: 'Leave', alsoFor: 'Also delete for', select: 'Select', selected: 'selected', gifs: 'GIFs', recording: 'Recording…', micDenied: 'No access to the microphone',
     connecting: 'Connecting…', draft: 'Draft', pinnedMsg: 'Pinned message', play: 'Play',
@@ -190,6 +192,7 @@ export function mediaLabel(m) {
   if (m.type === 'photo') return t('photo');
   if (m.type === 'other') return m.label;
   if (m.type === 'poll') return `📊 ${m.label}`;
+  if (m.type === 'webpage') return '';
   if (m.type === 'doc') {
     if (m.kind === 'sticker') return `${m.emoji || ''} ${t('sticker')}`.trim();
     if (m.kind === 'file') return m.name || t('file');

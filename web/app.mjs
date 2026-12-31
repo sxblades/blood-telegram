@@ -359,9 +359,11 @@ function msgHtml(m, first, last) {
   const meta = `<span class="meta">${m.views ? `<span class="views">👁 ${m.views}</span>` : ''}${m.edit_date ? t('edited') + ' ' : ''}${ui.clock(m.date)}${checks}</span>`;
   const reacts = m.reactions?.length ? `<span class="reactions">${m.reactions.map((r) => `<button data-e="${esc(r.emoji)}" class="${r.chosen ? 'mine' : ''}">${esc(r.emoji === 'custom' ? '★' : r.emoji)} ${r.count}</button>`).join('')}</span>` : '';
   const text = m.text ? `<span class="text">${ui.richText(m.text, m.entities)}</span>` : '';
+  const safeUrl = /^https?:\/\//i.test(md?.url || '') ? md.url : '';
+  const wp = md?.type === 'webpage' ? `<a class="wp ${md.kind}" ${safeUrl ? `href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer"` : ''}>${md.site ? `<b class="site">${esc(md.site)}</b>` : ''}${md.title ? `<b>${esc(md.title)}</b>` : ''}${md.description ? `<span class="desc">${esc(md.description)}</span>` : ''}${md.kind ? `<span class="photo" data-id="${m.id}"></span>` : ''}</a>` : '';
   const av = group && !m.out ? avatar(m.from) : '';
   const sticker = md?.type === 'doc' && md.kind === 'sticker' && !m.text ? 'sticker' : '';
-  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${meta}${reacts}</div></li>`;
+  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${wp}${meta}${reacts}</div></li>`;
 }
 
 function albumHtml(group, first, last) {
@@ -706,6 +708,22 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+function editChatInfo(k, about) {
+  const p = peer(k);
+  const sheet = modal(`<h3>${t('editChat')}</h3><input id="ec-title" value="${esc(p.name)}"><textarea id="ec-about" rows="3" placeholder="${t('description')}">${esc(about || '')}</textarea>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const title = sheet.querySelector('#ec-title').value.trim(), ab = sheet.querySelector('#ec-about').value.trim(); if (!title) return;
+    $('modal').hidden = true;
+    try {
+      if (title !== p.name) applyEvents(await tg.editTitle(core, s, p, title));
+      if (ab !== (about || '')) await tg.editAbout(core, s, p, ab);
+      p.name = title; renderChats(); if (st.open === k) renderHead(); showInfo();
+    } catch (err) { toast(err.message); }
+  };
+}
+
 async function showInfo() {
   const k = st.open, p = peer(k), panel = $('info'); panel.hidden = false;
   const d = st.dialogs.get(k);
@@ -727,11 +745,33 @@ async function showInfo() {
       const f = await tg.fullChat(core, s, p); addPeers(f.peers);
       if (st.open !== k) return;
       draw(f.about, 0);
+      const me = peer(k);
+      if (me?.admin) {
+        const adm = document.createElement('div'); adm.className = 'sect';
+        adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
+          <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
+          <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>`;
+        panel.querySelector('.panel').append(adm);
+        adm.querySelector('#adm-edit').onclick = () => editChatInfo(k, f.about);
+        adm.querySelector('#adm-link').onclick = async () => {
+          try { const inv = await tg.inviteLink(core, s, me); adm.querySelector('#adm-link-v').textContent = inv.link; try { await globalThis.navigator?.clipboard?.writeText(inv.link); toast(t('linkCopied')); } catch {} } catch (err) { toast(err.message); }
+        };
+        adm.querySelector('#adm-add').onclick = async () => {
+          const ks = (await pickContacts(true, t('addMembers'))).filter((x) => !f.keys.includes(x)); if (!ks.length) return;
+          try { await tg.addMembers(core, s, me, ks.map(peer)); toast(t('addMembers') + ' ✓'); showInfo(); } catch (err) { toast(err.message); }
+        };
+      }
       if (f.keys.length) {
         const sect = document.createElement('div'); sect.className = 'sect';
-        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span></span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span><span></span></div>`).join('');
+        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span></span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button>` : '<span></span>'}</div>`).join('');
         panel.querySelector('.panel').append(sect); fillAvatars(sect);
-        for (const r of sect.querySelectorAll('.row')) r.onclick = () => { if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
+        for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
+        for (const b of sect.querySelectorAll('[data-kick]')) b.onclick = () => {
+          const m = b.dataset.kick;
+          const sheet = modal(`<h3>${t('removeMember')}: ${esc(nameOf(m))}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('removeMember')}</button></div>`);
+          sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+          sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { await tg.removeMember(core, s, me, peer(m)); showInfo(); } catch (err) { toast(err.message); } };
+        };
       }
     } catch (err) { console.error(err); }
   }

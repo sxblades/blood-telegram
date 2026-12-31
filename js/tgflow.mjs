@@ -250,7 +250,7 @@ function createdOf(core, data) {
 /// A group's or channel's description and members: { about, count, keys (member keys, up to 200), peers }.
 export async function fullChat(core, s, peer) {
   const r = json(core, core.e.tg_full_chat_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_full_chat(...peerArgs(peer), a, b))));
-  if (peer.kind === 'channel' && !peer.broadcast) {
+  if (peer.kind === 'channel' && (!peer.broadcast || peer.admin)) {
     const m = json(core, core.e.tg_participants_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_participants(BigInt(peer.id), BigInt(peer.access_hash), 0, 200, a, b))));
     r.keys = m.keys; r.peers.push(...m.peers); r.count = m.count || r.count;
   }
@@ -352,6 +352,31 @@ export async function setUsername(core, s, name) {
 /// {has_password, hint, has_recovery}
 export async function passwordInfo(core, s) {
   return json(core, core.e.tg_password_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_password(a, b))));
+}
+
+
+// ---------- group and channel admin ----------
+
+export async function editTitle(core, s, peer, title) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_edit_title(...peerArgs(peer), ...putStr(core, title), a, b))));
+}
+export async function editAbout(core, s, peer, about) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_edit_about(...peerArgs(peer), ...putStr(core, about), a, b)));
+}
+/// {link, usage}
+export async function inviteLink(core, s, peer) {
+  return json(core, core.e.tg_invite_json, await s.invoke(build(core, (a, b) => core.e.tg_req_export_invite(...peerArgs(peer), a, b))));
+}
+/// Basic groups take one user per request.
+export async function addMembers(core, s, peer, users) {
+  const list = peer.kind === 'channel' ? [users] : users.map((u) => [u]);
+  for (const part of list) {
+    const pairs = userPairs(part);
+    await s.invoke(build(core, (a, b) => core.e.tg_req_add_members(...peerArgs(peer), ...core.put(pairs), a, b), pairs.length + 128));
+  }
+}
+export async function removeMember(core, s, peer, user) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_remove_member(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
 }
 
 // ---------- files ----------

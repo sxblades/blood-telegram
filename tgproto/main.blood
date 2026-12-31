@@ -608,6 +608,27 @@ pub fn tg_password_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_edit_title")
+pub fn tg_req_edit_title(kind: u32, id: i64, access_hash: i64, title: [u8], mut out: [u8]) -> i32 { put_out(req_edit_title(kind, id, access_hash, utf8(title)), mut out) }
+
+@export("tg_req_edit_about")
+pub fn tg_req_edit_about(kind: u32, id: i64, access_hash: i64, about: [u8], mut out: [u8]) -> i32 { put_out(req_edit_about(kind, id, access_hash, utf8(about)), mut out) }
+
+@export("tg_req_export_invite")
+pub fn tg_req_export_invite(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_export_invite(kind, id, access_hash), mut out) }
+
+@export("tg_invite_json")
+pub fn tg_invite_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = invite_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_add_members")
+pub fn tg_req_add_members(kind: u32, id: i64, access_hash: i64, pairs: [u8], mut out: [u8]) -> i32 { put_out(req_add_members(kind, id, access_hash, pairs), mut out) }
+
+@export("tg_req_remove_member")
+pub fn tg_req_remove_member(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, mut out: [u8]) -> i32 { put_out(req_remove_member(kind, id, access_hash, user_id, user_hash), mut out) }
+
 pub fn main() -> u8 {
     0
 }

@@ -849,3 +849,59 @@ pub fn password_json(data: [u8]) -> str fails { ApiError } {
     if v is .AccountPassword(x) { out.has_password = x.has_password; out.hint = (x.hint ?? "").clone(); out.has_recovery = x.has_recovery }
     std.json.encode(out)
 }
+
+// ---------- group and channel admin ----------
+
+pub fn req_edit_title(kind: u32, id: i64, access_hash: i64, title: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if kind == 3 { tgproto.tl.fns.ChannelsEditTitle { channel: input_channel(id, access_hash), title: title.clone() }.write(mut b) }
+    else { tgproto.tl.fns.MessagesEditChatTitle { chat_id: id, title: title.clone() }.write(mut b) }
+    vec_of(move b)
+}
+
+pub fn req_edit_about(kind: u32, id: i64, access_hash: i64, about: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesEditChatAbout { peer: input_peer(kind, id, access_hash), about: about.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_export_invite(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesExportChatInvite { peer: input_peer(kind, id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VInvite {
+    pub link: str
+    pub usage: i32
+}
+
+pub fn invite_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.ExportedChatInvite.read(mut r) catch { e => fail api("ExportedChatInvite decode at ${e.at}, id ${e.id}") }
+    let out = VInvite { link: "", usage: 0 }
+    if v is .ChatInviteExported(x) { out.link = x.link.clone(); out.usage = x.usage ?? 0 }
+    std.json.encode(out)
+}
+
+/// Adds users (little-endian id/access_hash pairs) to a group (kind 2: one per request, first pair) or channel (kind 3).
+pub fn req_add_members(kind: u32, id: i64, access_hash: i64, pairs: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let users = input_users(pairs)
+    if kind == 3 { tgproto.tl.fns.ChannelsInviteToChannel { channel: input_channel(id, access_hash), users }.write(mut b) }
+    else if users.len() > 0 { tgproto.tl.fns.MessagesAddChatUser { chat_id: id, user_id: users[0].clone(), fwd_limit: 100 }.write(mut b) }
+    vec_of(move b)
+}
+
+/// Removes a member: from a basic group, or bans from a supergroup or channel.
+pub fn req_remove_member(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if kind == 3 {
+        let rights = tgproto.tl.enums.ChatBannedRights.ChatBannedRights(tgproto.tl.types.ChatBannedRights { view_messages: true, until_date: 0 })
+        tgproto.tl.fns.ChannelsEditBanned { channel: input_channel(id, access_hash), participant: input_peer(1, user_id, user_hash), banned_rights: rights }.write(mut b)
+    } else {
+        tgproto.tl.fns.MessagesDeleteChatUser { chat_id: id, user_id: tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash: user_hash }) }.write(mut b)
+    }
+    vec_of(move b)
+}

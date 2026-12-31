@@ -50,6 +50,8 @@ await tg.react(core, s, news, 2, '');
 nh = await tg.history(core, s, news);
 check('reaction taken back', !nh.messages.find((m) => m.id === 2).reactions.some((x) => x.emoji === '❤'));
 check('channel posts carry views', nh.messages.find((m) => m.id === 1).views === 120);
+const wpm = nh.messages.find((m) => m.id === 2).media;
+check('link preview with site, title, description and picture', wpm?.type === 'webpage' && wpm.site === 'Blood Blog' && wpm.title === 'Telegram на Blood' && wpm.description.startsWith('Как') && wpm.kind === 'large' && wpm.id === '555' && wpm.url === 'https://blood.example/post');
 
 await tg.readHistory(core, s, grace, 9); await tg.readHistory(core, s, news, 2);
 const d2 = await tg.dialogs(core, s);
@@ -193,6 +195,27 @@ await tg.setUsername(core, s3, 'ada_blood');
 check('username changed', w.users.get(1000n).username === 'ada_blood');
 const pw = await tg.passwordInfo(core, s3);
 check('2FA status', pw.has_password === true);
+
+// group admin: title, about, invite link, add and remove members
+const dlA = await tg.dialogs(core, s3);
+const gTeam = dlA.peers.find((p) => p.key === 'c9'), newsP = dlA.peers.find((p) => p.key === 'h100');
+check('admin flag: my group yes, the news channel no', gTeam.admin === true && newsP.admin === false);
+const te = await tg.editTitle(core, s3, gTeam, 'Team Blood');
+check('rename a group', w.chats.get(9n).title === 'Team Blood' && te.peers.some((p) => p.key === 'c9' && p.name === 'Team Blood'));
+await tg.editAbout(core, s3, gTeam, 'Чат проекта');
+check('edit group description', (await tg.fullChat(core, s3, gTeam)).about === 'Чат проекта');
+check('invite link', (await tg.inviteLink(core, s3, gTeam)).link === 'https://t.me/+fakec9');
+const lin2 = (await tg.contacts(core, s3)).peers.find((p) => p.key === 'u43');
+await tg.removeMember(core, s3, gTeam, lin2);
+check('remove a member', !(await tg.fullChat(core, s3, gTeam)).keys.includes('u43'));
+await tg.addMembers(core, s3, gTeam, [lin2]);
+check('add a member', (await tg.fullChat(core, s3, gTeam)).keys.includes('u43'));
+const ch2 = await tg.createChannel(core, s3, 'Мой канал', '', true);
+const myCh = ch2.peers.find((p) => p.kind === 'channel');
+await tg.addMembers(core, s3, myCh, [lin2]);
+check('invite to my channel', (await tg.fullChat(core, s3, myCh)).keys.includes('u43') && myCh.admin === true);
+await tg.removeMember(core, s3, myCh, lin2);
+check('remove from my channel', !(await tg.fullChat(core, s3, myCh)).keys.includes('u43'));
 s3.close();
 console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
 process.exit(fails.length ? 1 : 0);
