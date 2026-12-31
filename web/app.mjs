@@ -172,7 +172,9 @@ const peer = (k) => st.peers.get(k);
 function addPeers(list = []) { for (const p of list) { const old = st.peers.get(p.key); st.peers.set(p.key, old && !p.access_hash ? { ...old, ...p, access_hash: old.access_hash } : p); if (p.is_self) st.me = p.key; } }
 const nameOf = (k) => k === st.me ? t('saved') : (peer(k)?.name || k);
 const isGroup = (k) => k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast);
-const canWrite = (k) => !(k[0] === 'h' && (peer(k)?.broadcast || peer(k)?.left));
+/// A closed forum topic: only admins write there.
+const topicClosed = (k) => !!(st.topic && st.open === k && !peer(k)?.admin && st.topics?.[k]?.topics.find((x) => x.id === st.topic)?.closed);
+const canWrite = (k) => !(k[0] === 'h' && (peer(k)?.broadcast || peer(k)?.left)) && !topicClosed(k);
 function cache(k) { if (!st.msgs.has(k)) st.msgs.set(k, { byId: new Map(), all: false }); return st.msgs.get(k); }
 
 /// The message that holds this media, read again from the server; its media has a fresh file reference.
@@ -1321,11 +1323,57 @@ async function showTopics(k) {
     const top = (tp) => res.messages.find((m) => m.id === tp.top_message);
     $('msgs').innerHTML = (peer(k)?.admin ? `<li class="topic-new"><button id="topic-new">＋ ${t('newTopic')}</button></li>` : '') + res.topics.map((tp) => {
       const m = top(tp), from = m && !m.service ? (m.out ? t('you') : (peer(m.from)?.name || '').split(' ')[0]) : '';
-      return `<li class="row topic" data-topic="${tp.id}"><div class="avatar topic-ic" style="background:${topicColor(tp.icon_color)}">${esc(tp.title[0] || '#')}</div><span class="name">${esc(tp.title)}${tp.closed ? ' 🔒' : ''}</span><span class="time">${m ? ui.listTime(m.date) : ''}</span><span class="sub">${from ? `<span class="from">${esc(from)}: </span>` : ''}${esc(m ? ui.previewText(m) : '')}</span>${tp.unread ? `<span class="badge">${tp.unread}</span>` : '<span></span>'}</li>`;
+      return `<li class="row topic${tp.pinned ? ' pinned' : ''}" data-topic="${tp.id}"><div class="avatar topic-ic" style="background:${topicColor(tp.icon_color)}">${esc(tp.title[0] || '#')}</div><span class="name">${esc(tp.title)}${tp.closed ? ' 🔒' : ''}${tp.pinned ? ' 📌' : ''}</span><span class="time">${m ? ui.listTime(m.date) : ''}</span><span class="sub">${from ? `<span class="from">${esc(from)}: </span>` : ''}${esc(m ? ui.previewText(m) : '')}</span>${tp.unread ? `<span class="badge">${tp.unread}</span>` : '<span></span>'}</li>`;
     }).join('');
-    for (const li of $('msgs').querySelectorAll('[data-topic]')) li.onclick = () => openChat(k, { topic: Number(li.dataset.topic) });
+    for (const li of $('msgs').querySelectorAll('[data-topic]')) {
+      li.onclick = () => openChat(k, { topic: Number(li.dataset.topic) });
+      li.oncontextmenu = (ev) => { ev.preventDefault(); topicMenu(k, res.topics.find((x) => x.id === Number(li.dataset.topic)), ev); };
+    }
     const nb = $('topic-new'); if (nb) nb.onclick = () => newTopicSheet(k);
   } catch (err) { $('msgs').innerHTML = `<li class="service">${esc(err.message)}</li>`; }
+}
+/// Right-click on a topic: rename, pin, close or reopen, delete (admins; the General topic can't be deleted).
+function topicMenu(k, tp, ev) {
+  if (!tp || !peer(k)?.admin) return;
+  const items = [['rename', t('topicRename')], ['pin', tp.pinned ? t('topicUnpin') : t('topicPin')], ['close', tp.closed ? t('topicReopen') : t('topicClose')]];
+  if (tp.id !== 1) items.push(['delete', t('topicDelete')]);
+  const ctx = $('ctx');
+  ctx.innerHTML = items.map(([a, label]) => `<button data-a="${a}" class="${a === 'delete' ? 'danger' : ''}">${esc(label)}</button>`).join('');
+  ctx.hidden = false;
+  ctx.style.left = Math.min(ev.clientX || 10, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(ev.clientY || 10, (globalThis.innerHeight || 800) - 220) + 'px';
+  for (const btn of ctx.querySelectorAll('[data-a]')) btn.onclick = async () => {
+    closePopups();
+    const act = btn.dataset.a;
+    try {
+      if (act === 'rename') return renameTopicSheet(k, tp);
+      if (act === 'delete') return deleteTopicSheet(k, tp);
+      if (act === 'pin') await tg.pinTopic(core, s, peer(k), tp.id, !tp.pinned);
+      if (act === 'close') applyEvents(await tg.editTopic(core, s, peer(k), tp.id, { closed: !tp.closed }));
+      showTopics(k);
+    } catch (err) { toast(err.message); }
+  };
+}
+function deleteTopicSheet(k, tp) {
+  const sheet = modal(`<h3>${esc(t('topicDeleteAsk', tp.title))}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('topicDelete')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    $('modal').hidden = true;
+    try {
+      await tg.deleteTopic(core, s, peer(k), tp.id);
+      const c = cache(k); for (const [id, m] of c.byId) if (m.topic === tp.id || id === tp.id) c.byId.delete(id);
+      showTopics(k);
+    } catch (err) { toast(err.message); }
+  };
+}
+function renameTopicSheet(k, tp) {
+  const sheet = modal(`<h3>${t('topicRename')}</h3><input id="topic-title" maxlength="128" value="${esc(tp.title)}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const title = sheet.querySelector('#topic-title').value.trim(); if (!title || title === tp.title) { $('modal').hidden = true; return; }
+    $('modal').hidden = true;
+    try { applyEvents(await tg.editTopic(core, s, peer(k), tp.id, { title })); showTopics(k); } catch (err) { toast(err.message); }
+  };
+  sheet.querySelector('#topic-title').focus();
 }
 function newTopicSheet(k) {
   const sheet = modal(`<h3>${t('newTopic')}</h3><input id="topic-title" maxlength="128" placeholder="${t('topicName')}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('create')}</button></div>`);
@@ -1466,7 +1514,7 @@ function scopeNote(i) {
   const n = [...st.dialogs.values()].filter((d) => d.mute_set && scopeOf(d.peer) === i && (d.mute_until > Date.now() / 1000) === on).length;
   return n ? t('exceptions', n) : (on ? t('on') : t('off'));
 }
-function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = peer(st.open)?.left ? t(peer(st.open).broadcast ? 'joinChannel' : 'joinGroup') : d?.muted ? t('unmute') : t('mute'); }
+function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').disabled = topicClosed(st.open); $('mute-btn').textContent = topicClosed(st.open) ? t('topicClosedNote') : peer(st.open)?.left ? t(peer(st.open).broadcast ? 'joinChannel' : 'joinGroup') : d?.muted ? t('unmute') : t('mute'); }
 
 // ---------- bot buttons ----------
 function openLinkAsk(url) {

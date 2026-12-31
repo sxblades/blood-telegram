@@ -633,6 +633,10 @@ priv fn action_text(a: tgproto.tl.enums.MessageAction) -> str {
         .MessageActionChatMigrateTo(_) => "group upgraded to a supergroup"
         .MessageActionChannelMigrateFrom(_) => "group upgraded to a supergroup"
         .MessageActionTopicCreate(x) => "created the topic \"${x.title}\""
+        .MessageActionTopicEdit(x) => match x.closed {
+            .Some(c) => if c { "closed the topic" } else { "reopened the topic" }
+            .None => match x.title { .Some(t) => "renamed the topic to \"${t}\"", .None => "edited the topic" }
+        }
         _ => "service message"
     }
 }

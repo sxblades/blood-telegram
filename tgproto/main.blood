@@ -829,6 +829,18 @@ pub fn tg_req_save_gif(doc_id: i64, doc_hash: i64, file_reference: [u8], unsave:
 @export("tg_req_get_messages")
 pub fn tg_req_get_messages(kind: u32, id: i64, access_hash: i64, ids: [u8], mut out: [u8]) -> i32 { put_out(req_get_messages(kind, id, access_hash, ids), mut out) }
 
+@export("tg_req_edit_topic")
+pub fn tg_req_edit_topic(id: i64, access_hash: i64, topic_id: i32, title: [u8], closed: i32, mut out: [u8]) -> i32 { put_out(req_edit_topic(id, access_hash, topic_id, utf8(title), closed), mut out) }
+
+@export("tg_req_pin_topic")
+pub fn tg_req_pin_topic(id: i64, access_hash: i64, topic_id: i32, pinned: u32, mut out: [u8]) -> i32 { put_out(req_pin_topic(id, access_hash, topic_id, pinned != 0), mut out) }
+
+@export("tg_req_delete_topic")
+pub fn tg_req_delete_topic(id: i64, access_hash: i64, topic_id: i32, mut out: [u8]) -> i32 { put_out(req_delete_topic(id, access_hash, topic_id), mut out) }
+
+@export("tg_affected_offset")
+pub fn tg_affected_offset(data: [u8]) -> i32 { affected_offset(data) }
+
 pub fn main() -> u8 {
     0
 }

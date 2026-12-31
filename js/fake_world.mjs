@@ -265,12 +265,36 @@ export class FakeWorld {
         const key = this.keyOf(q.peer), d = this.dialogs.get(key);
         if (!this.channels.get(BigInt(key.slice(1)))?.forum) return { error: [400, 'CHANNEL_FORUM_MISSING'] };
         const topicOf = (m) => m.service?._ === 'messageActionTopicCreate' ? m.id : m.topic || 1;
-        const roots = [{ id: 1, title: 'General', icon_color: 0x6FB9F0, date: BASE, from: 'u42' }, ...d.msgs.filter((m) => m.service?._ === 'messageActionTopicCreate').map((m) => ({ id: m.id, title: m.service.title, icon_color: m.service.icon_color, date: m.date, from: m.from }))];
-        const topics = roots.map((r) => { const top = d.msgs.filter((m) => topicOf(m) === r.id).at(-1); return { r, top }; }).sort((a, b) => (b.top?.date || 0) - (a.top?.date || 0));
+        const ts = (this.topicState ||= new Map()), stOf = (id) => ts.get(id) || {};
+        const roots = [{ id: 1, title: 'General', icon_color: 0x6FB9F0, date: BASE, from: 'u42' }, ...d.msgs.filter((m) => m.service?._ === 'messageActionTopicCreate').map((m) => ({ id: m.id, title: m.service.title, icon_color: m.service.icon_color, date: m.date, from: m.from }))].map((r) => ({ ...r, title: stOf(r.id).title || r.title, closed: !!stOf(r.id).closed, pinned: !!stOf(r.id).pinned }));
+        const topics = roots.map((r) => { const top = d.msgs.filter((m) => topicOf(m) === r.id).at(-1); return { r, top }; }).sort((a, b) => (b.r.pinned - a.r.pinned) || (b.top?.date || 0) - (a.top?.date || 0));
         const tops = topics.filter((x) => x.top).map((x) => [key, x.top]);
-        return { _: 'messages.forumTopics', count: topics.length, pts: 1, topics: topics.map(({ r, top }) => ({ _: 'forumTopic', id: r.id, date: r.date, peer: peerTL(key), title: r.title, icon_color: r.icon_color, top_message: top?.id || r.id,
+        return { _: 'messages.forumTopics', count: topics.length, pts: 1, topics: topics.map(({ r, top }) => ({ _: 'forumTopic', id: r.id, date: r.date, peer: peerTL(key), title: r.title, icon_color: r.icon_color, closed: r.closed || undefined, pinned: r.pinned || undefined, top_message: top?.id || r.id,
           read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0, unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, from_id: peerTL(r.from), notify_settings: { _: 'peerNotifySettings' } })),
           messages: tops.map(([k, m]) => this.msgTL(k, m)), ...this.related([key], tops) };
+      }
+      case 'messages.editForumTopic': case 'messages.updatePinnedForumTopic': {
+        const key = this.keyOf(q.peer), ts = (this.topicState ||= new Map()), cur = ts.get(q.topic_id) || {};
+        if (q._ === 'messages.updatePinnedForumTopic') cur.pinned = q.pinned;
+        else { if (q.title) cur.title = q.title; if (q.closed !== undefined) cur.closed = q.closed; }
+        ts.set(q.topic_id, cur);
+        if (q._ === 'messages.editForumTopic') {
+          const m = { id: this.newId(key), from: 'u' + SELF, out: true, topic: q.topic_id, service: { _: 'messageActionTopicEdit', title: q.title || undefined, closed: q.closed }, date: this.now() };
+          this.dialogs.get(key).msgs.push(m);
+          return this.newMessageUpdates(key, m);
+        }
+        return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
+      }
+      case 'messages.deleteTopicHistory': {
+        const key = this.keyOf(q.peer), d = this.dialogs.get(key), topicOf = (m) => m.service?._ === 'messageActionTopicCreate' ? m.id : m.topic || 1;
+        if (q.top_msg_id === 1) return { error: [400, 'TOPIC_ID_INVALID'] };
+        // two rounds, like a long topic: the first answer says there is more
+        const mine = d.msgs.filter((m) => topicOf(m) === q.top_msg_id);
+        const now = mine.length > 1 && !this.topicHalf ? mine.slice(0, Math.ceil(mine.length / 2)) : mine;
+        this.topicHalf = now !== mine;
+        d.msgs = d.msgs.filter((m) => !now.includes(m));
+        this.topicDeletes = (this.topicDeletes || 0) + 1;
+        return { _: 'messages.affectedHistory', pts: 1, pts_count: now.length, offset: this.topicHalf ? 1 : 0 };
       }
       case 'messages.createForumTopic': {
         const key = this.keyOf(q.peer), m = { id: this.newId(key), from: 'u' + SELF, out: true, service: { _: 'messageActionTopicCreate', title: q.title, icon_color: q.icon_color ?? 0x6FB9F0 }, date: this.now() };

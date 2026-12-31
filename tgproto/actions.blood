@@ -1576,3 +1576,36 @@ pub fn req_get_messages(kind: u32, id: i64, access_hash: i64, ids: [u8]) -> Vec<
     else { tgproto.tl.fns.MessagesGetMessages { id: list }.write(mut b) }
     vec_of(move b)
 }
+
+// ---------- managing forum topics ----------
+
+/// Renames (when `title` is not empty) and closes or reopens (`closed`: 0 open, 1 closed, other leave) a topic.
+pub fn req_edit_topic(id: i64, access_hash: i64, topic_id: i32, title: str, closed: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let q = tgproto.tl.fns.MessagesEditForumTopic { peer: input_peer(3, id, access_hash), topic_id }
+    if title.len() > 0 { q.title = .Some(title.clone()) }
+    if closed == 0 { q.closed = .Some(false) } else if closed == 1 { q.closed = .Some(true) }
+    q.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_pin_topic(id: i64, access_hash: i64, topic_id: i32, pinned: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesUpdatePinnedForumTopic { peer: input_peer(3, id, access_hash), topic_id, pinned }.write(mut b)
+    vec_of(move b)
+}
+
+/// Deletes a topic with all its messages; the answer's offset says whether to send it again.
+pub fn req_delete_topic(id: i64, access_hash: i64, topic_id: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesDeleteTopicHistory { peer: input_peer(3, id, access_hash), top_msg_id: topic_id }.write(mut b)
+    vec_of(move b)
+}
+
+/// The offset of a messages.affectedHistory: above 0 means the request has more to do; -1 if it can't be read.
+pub fn affected_offset(data: [u8]) -> i32 {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesAffectedHistory.read(mut r) catch { _ => return -1 }
+    let .MessagesAffectedHistory(x) = v
+    x.offset
+}

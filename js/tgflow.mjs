@@ -501,6 +501,21 @@ export const topicHistory = (core, s, peer, topicId, opts) => comments(core, s, 
 export async function createTopic(core, s, peer, title) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_create_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, title), randomId(), a, b))));
 }
+/// Renames a topic (title) and/or closes or reopens it (closed: true / false).
+export async function editTopic(core, s, peer, topicId, { title = '', closed = null } = {}) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_edit_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), topicId, ...putStr(core, title), closed === null ? -1 : closed ? 1 : 0, a, b))));
+}
+export async function pinTopic(core, s, peer, topicId, pinned) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_pin_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), topicId, pinned ? 1 : 0, a, b))));
+}
+/// Deletes a topic and its messages (sent again while the server says there is more).
+export async function deleteTopic(core, s, peer, topicId) {
+  for (let i = 0; i < 50; i++) {
+    const res = await s.invoke(build(core, (a, b) => core.e.tg_req_delete_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), topicId, a, b)));
+    const off = core.e.tg_affected_offset(...core.put(res)); core.release();
+    if (off <= 0) return;
+  }
+}
 /// The unread messages that mention me in a chat, oldest first.
 export async function unreadMentions(core, s, peer, limit = 20) {
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_unread_mentions(...peerArgs(peer), limit, a, b))));
