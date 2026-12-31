@@ -154,6 +154,11 @@ export async function react(core, s, peer, msgId, emoji) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_send_reaction(...peerArgs(peer), msgId, ...putStr(core, emoji), a, b)));
 }
 
+const ACTIONS = ['typing', 'cancel', 'voice', 'photo', 'file', 'sticker', 'video'];
+/// What I'm doing in a chat, as the other side sees it: 'typing', 'voice', 'photo', 'file', 'sticker', 'video' or 'cancel'.
+export async function chatAction(core, s, peer, what = 'typing') {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_set_action(...peerArgs(peer), Math.max(0, ACTIONS.indexOf(what)), a, b)));
+}
 export async function typing(core, s, peer, cancel = false) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_set_typing(...peerArgs(peer), cancel ? 1 : 0, a, b)));
 }

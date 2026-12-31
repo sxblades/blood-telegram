@@ -195,6 +195,30 @@ pub struct VEvent {
     pub peer: str
     pub ids: Vec<i32>
     pub max_id: i32
+    /// For "typing": what they are doing (typing, voice, round, video, photo, file, sticker,
+    /// location, contact, game, cancel).
+    @std.Json(omit_empty)
+    pub action: str = ""
+}
+
+/// What a chat action shows as ("typing" for plain typing and anything we don't name).
+priv fn action_name(a: tgproto.tl.enums.SendMessageAction) -> str {
+    match a {
+        .SendMessageCancelAction(_) => "cancel"
+        .SendMessageRecordAudioAction(_) => "voice"
+        .SendMessageUploadAudioAction(_) => "voice"
+        .SendMessageRecordRoundAction(_) => "round"
+        .SendMessageUploadRoundAction(_) => "round"
+        .SendMessageRecordVideoAction(_) => "video"
+        .SendMessageUploadVideoAction(_) => "video"
+        .SendMessageUploadPhotoAction(_) => "photo"
+        .SendMessageUploadDocumentAction(_) => "file"
+        .SendMessageChooseStickerAction(_) => "sticker"
+        .SendMessageGeoLocationAction(_) => "location"
+        .SendMessageChooseContactAction(_) => "contact"
+        .SendMessageGamePlayAction(_) => "game"
+        _ => "typing"
+    }
 }
 
 @derive(std.Json)
@@ -682,9 +706,9 @@ priv fn update_events(ups: [tgproto.tl.enums.Update], me: str, mut out: Vec<VEve
             .UpdateReadHistoryInbox(x) => out.push(VEvent { from: "", kind: "read_in", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
             .UpdateReadChannelOutbox(x) => out.push(VEvent { from: "", kind: "read_out", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
             .UpdateReadChannelInbox(x) => out.push(VEvent { from: "", kind: "read_in", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
-            .UpdateUserTyping(x) => out.push(VEvent { from: "u${x.user_id}", kind: "typing", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
-            .UpdateChatUserTyping(x) => out.push(VEvent { from: peer_key(x.from_id), kind: "typing", msg: .None, peer: "c${x.chat_id}", ids: [], max_id: 0 })
-            .UpdateChannelUserTyping(x) => out.push(VEvent { from: peer_key(x.from_id), kind: "typing", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: 0 })
+            .UpdateUserTyping(x) => out.push(VEvent { from: "u${x.user_id}", kind: "typing", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0, action: action_name(x.action) })
+            .UpdateChatUserTyping(x) => out.push(VEvent { from: peer_key(x.from_id), kind: "typing", msg: .None, peer: "c${x.chat_id}", ids: [], max_id: 0, action: action_name(x.action) })
+            .UpdateChannelUserTyping(x) => out.push(VEvent { from: peer_key(x.from_id), kind: "typing", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: 0, action: action_name(x.action) })
             .UpdateUserStatus(x) => {
                 let st = status_text(.Some(x.status))
                 out.push(VEvent { from: "", kind: "status:$st", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })

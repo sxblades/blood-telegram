@@ -127,8 +127,19 @@ pub fn req_send_reaction(kind: u32, id: i64, access_hash: i64, msg_id: i32, emoj
 }
 
 pub fn req_set_typing(kind: u32, id: i64, access_hash: i64, cancel: bool) -> Vec<u8> {
+    req_set_action(kind, id, access_hash, if cancel { 1 } else { 0 })
+}
+
+/// My chat action: 0 typing, 1 cancel, 2 recording a voice message, 3 uploading a photo,
+/// 4 uploading a file, 5 choosing a sticker, 6 uploading a video.
+pub fn req_set_action(kind: u32, id: i64, access_hash: i64, what: u32) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
-    let action = if cancel { tgproto.tl.enums.SendMessageAction.SendMessageCancelAction(tgproto.tl.types.SendMessageCancelAction {}) }
+    let action = if what == 1 { tgproto.tl.enums.SendMessageAction.SendMessageCancelAction(tgproto.tl.types.SendMessageCancelAction {}) }
+        else if what == 2 { tgproto.tl.enums.SendMessageAction.SendMessageRecordAudioAction(tgproto.tl.types.SendMessageRecordAudioAction {}) }
+        else if what == 3 { tgproto.tl.enums.SendMessageAction.SendMessageUploadPhotoAction(tgproto.tl.types.SendMessageUploadPhotoAction { progress: 0 }) }
+        else if what == 4 { tgproto.tl.enums.SendMessageAction.SendMessageUploadDocumentAction(tgproto.tl.types.SendMessageUploadDocumentAction { progress: 0 }) }
+        else if what == 5 { tgproto.tl.enums.SendMessageAction.SendMessageChooseStickerAction(tgproto.tl.types.SendMessageChooseStickerAction {}) }
+        else if what == 6 { tgproto.tl.enums.SendMessageAction.SendMessageUploadVideoAction(tgproto.tl.types.SendMessageUploadVideoAction { progress: 0 }) }
         else { tgproto.tl.enums.SendMessageAction.SendMessageTypingAction(tgproto.tl.types.SendMessageTypingAction {}) }
     tgproto.tl.fns.MessagesSetTyping { peer: input_peer(kind, id, access_hash), action }.write(mut b)
     vec_of(move b)

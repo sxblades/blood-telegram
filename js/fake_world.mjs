@@ -313,7 +313,7 @@ export class FakeWorld {
         const e = q.reaction?.[0]?.emoticon; if (e) { m.reactions[e] = (m.reactions[e] || 0) + 1; m.chosen = e; }
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
-      case 'messages.setTyping': return ok;
+      case 'messages.setTyping': (this.actions ||= []).push(q.action._); return ok;
       case 'messages.saveDraft': { const d = this.ensureDialog(this.keyOf(q.peer)); d.draft = q.message || ''; return ok; }
       case 'messages.updatePinnedMessage': {
         const k = this.keyOf(q.peer), m = this.findMsg(k, q.id); if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };

@@ -751,6 +751,9 @@ pub fn tg_req_send_poll(kind: u32, id: i64, access_hash: i64, question: [u8], an
 @export("tg_req_search_in")
 pub fn tg_req_search_in(kind: u32, id: i64, access_hash: i64, q: [u8], what: u32, offset_id: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_search_in(kind, id, access_hash, utf8(q), what, offset_id, limit), mut out) }
 
+@export("tg_req_set_action")
+pub fn tg_req_set_action(kind: u32, id: i64, access_hash: i64, what: u32, mut out: [u8]) -> i32 { put_out(req_set_action(kind, id, access_hash, what), mut out) }
+
 pub fn main() -> u8 {
     0
 }

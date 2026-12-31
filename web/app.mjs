@@ -270,7 +270,7 @@ function chatRow(d) {
   const k = d.peer, p = peer(k), top = d.top, typing = st.typing.has(k);
   const from = top && !top.service && (top.out ? (k === st.me ? '' : t('you')) : isGroup(k) ? (peer(top.from)?.name || '').split(' ')[0] : '');
   const draft = st.open !== k && drafts()[k];
-  const sub = typing ? `<span class="mention">${t('typing')}</span>` : draft ? `<span class="draft">${t('draft')}: </span>${esc(draft.replace(/\s+/g, ' '))}` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
+  const sub = typing ? `<span class="mention">${actionText(st.typing.get(k))}</span>` : draft ? `<span class="draft">${t('draft')}: </span>${esc(draft.replace(/\s+/g, ' '))}` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
   const checks = top?.out && k !== st.me ? (top.id <= d.read_outbox_max_id ? '✓✓ ' : '✓ ') : '';
   const badge = d.unread ? `<span class="badges">${d.mentions ? '<span class="badge at">@</span>' : ''}<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span></span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
   return `<li class="row ${st.open === k ? 'on' : ''}" data-k="${esc(k)}">${avatar(k)}
@@ -332,7 +332,7 @@ function renderHead() {
   fillAvatars($('chat-head'));
   $('title').textContent = nameOf(k);
   const typing = st.typing.get(k);
-  $('sub').textContent = typing ? (isGroup(k) ? `${(peer(typing.from)?.name || '').split(' ')[0]} ${t('typing')}` : t('typing')) : k === st.me ? '' : ui.statusText(p);
+  $('sub').textContent = typing ? (isGroup(k) ? `${(peer(typing.from)?.name || '').split(' ')[0]} ${actionText(typing)}` : actionText(typing)) : k === st.me ? '' : ui.statusText(p);
   $('sub').className = typing || p?.status === 'online' ? 'on' : '';
 }
 
@@ -925,6 +925,7 @@ async function attach(files) {
     $('modal').hidden = true;
     if (!go) continue;
     const bytes = new Uint8Array(await (f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer()));
+    tg.chatAction(core, s, peer(k) || { is_self: true }, asPhoto ? 'photo' : (f.type || '').startsWith('video/') ? 'video' : 'file').catch(() => {});
     try {
       const res = await tg.sendFile(core, s, peer(k) || { is_self: true }, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto, caption, replyTo: st.reply || 0,
         onProgress: (n, total) => toast(`${t('uploading')} ${f.name}: ${Math.round(100 * n / total)}%`) });
@@ -972,7 +973,8 @@ function applyEvents(ev, pushed = false) {
     else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; d.mentions = 0; list = true; } }
     else if (e.kind === 'typing') {
       clearTimeout(st.typing.get(e.peer)?.timer);
-      st.typing.set(e.peer, { from: e.from || e.peer, timer: setTimeout(() => { st.typing.delete(e.peer); renderChats(); if (st.open === e.peer) renderHead(); }, 6000) });
+      if (e.action === 'cancel') { st.typing.delete(e.peer); list = true; if (e.peer === st.open) renderHead(); continue; }
+      st.typing.set(e.peer, { from: e.from || e.peer, action: e.action || 'typing', timer: setTimeout(() => { st.typing.delete(e.peer); renderChats(); if (st.open === e.peer) renderHead(); }, 6000) });
       list = true; if (e.peer === st.open) renderHead();
     } else if (e.kind.startsWith('status:')) { const p = peer(e.peer); if (p) { p.status = e.kind.slice(7); if (e.peer === st.open) renderHead(); } }
   }
@@ -993,6 +995,8 @@ function notify(m) {
 }
 
 // ---------- search ----------
+/// "печатает…", "записывает голосовое…" and the other chat actions.
+const actionText = (ty) => t('act_' + (ty?.action || 'typing'));
 let searchSeq = 0;
 const SEARCH_TABS = [['chats', 'tabChats'], ['media', 'tabMedia'], ['links', 'tabLinks'], ['files', 'tabFiles'], ['music', 'tabMusic'], ['voice', 'tabVoice']];
 /// What a hit shows under the chat name: the file's name, the link, or the message preview.
@@ -1403,8 +1407,12 @@ async function toggleRecording() {
   const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
   const chunks = [], started = Date.now(), k = st.open, rec = { recorder, cancel: true };
   st.rec = rec;
+  // The other side sees "recording a voice message…" while the mic is on (Telegram repeats it every few seconds).
+  const say = () => { if (st.rec === rec && k !== st.me) tg.chatAction(core, s, peer(k) || { is_self: true }, 'voice').catch(() => {}); };
+  say(); rec.actionTimer = setInterval(say, 5000);
   recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
   recorder.onstop = async () => {
+    clearInterval(rec.actionTimer);
     for (const tr of stream.getTracks?.() || []) tr.stop();
     $('mic').classList.remove('rec'); $('text').placeholder = t('message');
     if (rec.cancel || !chunks.length) return;

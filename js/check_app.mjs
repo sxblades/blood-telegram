@@ -128,6 +128,12 @@ check('pushed message moves Team up with a badge', $$('#chats .row .name')[1].te
 dc.push(encode({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n, action: { _: 'sendMessageTypingAction' } }, date: 1 }));
 await until('typing', () => $('sub').textContent === 'печатает…');
 check('typing shows in the header', true);
+dc.push(encode({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n, action: { _: 'sendMessageRecordAudioAction' } }, date: 1 }));
+await until('recording voice', () => $('sub').textContent === 'записывает голосовое…' && row('Grace').querySelector('.sub').textContent === 'записывает голосовое…');
+check('recording a voice message shows in the header and the chat list', true);
+dc.push(encode({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n, action: { _: 'sendMessageCancelAction' } }, date: 1 }));
+await until('action cancelled', () => $('sub').textContent !== 'записывает голосовое…');
+check('a cancelled action goes away at once', true);
 
 // drafts survive switching chats
 $('text').value = 'недописанное';
