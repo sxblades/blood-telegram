@@ -388,6 +388,11 @@ export async function addMembers(core, s, peer, users) {
     await s.invoke(build(core, (a, b) => core.e.tg_req_add_members(...peerArgs(peer), ...core.put(pairs), a, b), pairs.length + 128));
   }
 }
+/// Shared media of a chat, newest first: what = 'media' | 'files' | 'links' | 'voice' | 'music' | 'gifs'.
+export async function sharedMedia(core, s, peer, what, { offsetId = 0, limit = 60 } = {}) {
+  const n = ['media', 'files', 'links', 'voice', 'music', 'gifs'].indexOf(what);
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_shared_media(...peerArgs(peer), Math.max(0, n), offsetId, limit, a, b))));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));

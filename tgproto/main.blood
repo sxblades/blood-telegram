@@ -681,6 +681,9 @@ pub fn tg_read_by_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_update_filter")
 pub fn tg_req_update_filter(id: i32, json: [u8], mut out: [u8]) -> i32 { put_out(req_update_filter(id, utf8(json)), mut out) }
 
+@export("tg_req_shared_media")
+pub fn tg_req_shared_media(kind: u32, id: i64, access_hash: i64, what: u32, offset_id: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_shared_media(kind, id, access_hash, what, offset_id, limit), mut out) }
+
 pub fn main() -> u8 {
     0
 }

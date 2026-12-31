@@ -150,6 +150,15 @@ const avatarBytes = new Uint8Array(3000); avatarBytes.set([0xff, 0xd8], 0);
 await tg.setProfilePhoto(core, s3, avatarBytes);
 check('profile picture upload', Buffer.from(w.profileUpload).equals(Buffer.from(avatarBytes)));
 
+// shared media by kind
+const smPeers = (await tg.dialogs(core, s3)).peers;
+const smLinus = smPeers.find((p) => p.key === 'u43'), smTeam = smPeers.find((p) => p.key === 'c9'), smNews = smPeers.find((p) => p.key === 'h100');
+const smMedia = await tg.sharedMedia(core, s3, smLinus, 'media');
+check('shared photos and videos', smMedia.messages.map((m) => m.id).sort().join() === '22,24,25');
+check('shared GIFs and voice', (await tg.sharedMedia(core, s3, smLinus, 'gifs')).messages.map((m) => m.id).join() === '21' && (await tg.sharedMedia(core, s3, smLinus, 'voice')).messages.map((m) => m.id).join() === '23');
+check('shared files', (await tg.sharedMedia(core, s3, smTeam, 'files')).messages.some((m) => m.media?.name === 'report.pdf'));
+check('shared links', (await tg.sharedMedia(core, s3, smNews, 'links')).messages.some((m) => m.id === 2));
+
 // chat list actions, saved GIFs, voice
 const dl = await tg.dialogs(core, s3);
 const linus = dl.peers.find((p) => p.key === 'u43');

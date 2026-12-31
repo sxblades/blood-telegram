@@ -475,6 +475,19 @@ click($$('#ct-list .row').find((r) => r.textContent.includes('Linus')));
 await until('chat from contacts', () => $('settings').hidden && $('title').textContent === 'Linus');
 check('a contact opens its chat', true);
 
+// shared media in the info panel
+T.app.showInfo();
+await until('shared media', () => $$('#info .sh-cell').length === 2);
+await until('media thumbs', () => $$('#info .sh-cell').filter((c) => c.style.backgroundImage.includes('blob:')).length >= 2);
+check('shared photos and videos with thumbnails', $$('#info .sh-cell .dur').length === 1);
+click($('info').querySelector('[data-sh="voice"]'));
+const voiceId = world.dialogs.get('u43').msgs.filter((m) => m.media?.voice).at(-1).id;
+await until('shared voice', () => $('info').querySelector(`.sh-body [data-jump="${voiceId}"]`));
+check('shared voice messages', $('info').querySelector('.sh-body').textContent.includes('🎤'));
+click($('info').querySelector(`.sh-body [data-jump="${voiceId}"]`));
+await until('jumped', () => $('info').hidden && $('msgs').querySelector(`[data-id="${voiceId}"]`));
+check('a shared item jumps to its message', true);
+
 // network drop: banner, reconnect and the messages that came meanwhile
 dc.dropAll();
 await until('banner', () => !$('conn').hidden);

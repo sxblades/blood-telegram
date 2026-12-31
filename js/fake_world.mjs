@@ -203,7 +203,19 @@ export class FakeWorld {
         const scope = q._ === 'messages.search' ? [[this.keyOf(q.peer), this.dialogs.get(this.keyOf(q.peer))]] : [...this.dialogs.entries()];
         const hits = [];
         const pinnedOnly = q.filter?._ === 'inputMessagesFilterPinned';
-        for (const [k, d] of scope) for (const m of d?.msgs || []) if (pinnedOnly ? m.pinned : m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
+        const want = { inputMessagesFilterPhotoVideo: 'photo', inputMessagesFilterDocument: 'file', inputMessagesFilterUrl: 'url', inputMessagesFilterRoundVoice: 'voice', inputMessagesFilterMusic: 'music', inputMessagesFilterGif: 'gif' }[q.filter?._];
+        const kindOf = (m) => {
+          const md = m.media; if (/https?:\/\//.test(m.text || '') || md?._ === 'messageMediaWebPage') return 'url';
+          if (md?._ === 'messageMediaPhoto') return 'photo';
+          if (md?._ !== 'messageMediaDocument') return '';
+          const at = md.document.attributes || [], has = (t) => at.find((x) => x._ === t);
+          if (has('documentAttributeSticker')) return 'sticker';
+          if (has('documentAttributeAnimated')) return 'gif';
+          if (has('documentAttributeAudio')) return has('documentAttributeAudio').voice || md.voice ? 'voice' : 'music';
+          if (has('documentAttributeVideo')) return has('documentAttributeVideo').round_message || md.round ? 'voice' : 'photo';
+          return 'file';
+        };
+        for (const [k, d] of scope) for (const m of d?.msgs || []) if (want ? kindOf(m) === want : pinnedOnly ? m.pinned : m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
         hits.sort((a, b) => b[1].date - a[1].date);
         return this.messagesTL(hits.slice(0, q.limit));
       }

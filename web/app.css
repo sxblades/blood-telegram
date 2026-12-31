@@ -248,3 +248,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .swatches.bgs button { width: 44px; height: 44px; border-radius: 10px; } .bg-color { display: inline-grid; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; border: 1px dashed var(--muted); place-items: center; cursor: pointer; } .bg-color input { width: 56px; height: 56px; border: 0; padding: 0; background: none; cursor: pointer; }
 .emoji .grid .set-title { grid-column: 1 / -1; }
 canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers canvas.tgs { width: 72px; height: 72px; }
+
+.shared .tabs { display: flex; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--line); } .shared .tabs button { flex: 1; padding: 8px 4px; border-radius: 8px; } .shared .tabs button.on { color: var(--accent); background: var(--hover); font-weight: 600; }
+.sh-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; } .sh-cell { aspect-ratio: 1; background: var(--hover) center / cover no-repeat; border: 0; position: relative; padding: 0; }
+.sh-cell .dur { position: absolute; left: 4px; top: 4px; font-size: 11px; background: rgba(0,0,0,.5); color: #fff; border-radius: 6px; padding: 1px 5px; }

@@ -828,6 +828,38 @@ async function showInfo() {
     } catch (err) { console.error(err); }
   }
   if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) draw(f.about, f.common_chats); } catch {} }
+  if (st.open === k && !panel.hidden) addShared(panel, k);
+}
+
+// ---------- shared media in the info panel ----------
+const SHARED = ['media', 'files', 'links', 'voice'];
+function addShared(panel, k, what = 'media') {
+  let sect = panel.querySelector('.shared');
+  if (!sect) { sect = document.createElement('div'); sect.className = 'sect shared'; panel.querySelector('.panel').append(sect); }
+  sect.innerHTML = `<nav class="tabs">${SHARED.map((x) => `<button data-sh="${x}" class="${x === what ? 'on' : ''}">${t('sh_' + x)}</button>`).join('')}</nav><div class="sh-body">${t('loading')}</div>`;
+  for (const b of sect.querySelectorAll('[data-sh]')) b.onclick = () => addShared(panel, k, b.dataset.sh);
+  tg.sharedMedia(core, s, peer(k) || { is_self: true }, what).then((r) => {
+    addPeers(r.peers);
+    const body = sect.querySelector('.sh-body'); if (!body || st.open !== k) return;
+    const list = r.messages.filter((m) => m.media || what === 'links');
+    if (!list.length) { body.innerHTML = `<div class="item muted">${t('nothing')}</div>`; return; }
+    if (what === 'media') {
+      body.innerHTML = `<div class="sh-grid">${list.map((m) => `<button class="sh-cell" data-jump="${m.id}">${m.media.type === 'doc' ? `<span class="dur">${ui.duration(m.media.duration || 0)}</span>` : ''}</button>`).join('')}</div>`;
+      list.forEach((m, i) => {
+        const cell = body.querySelectorAll('.sh-cell')[i], md = m.media;
+        const load = md.type === 'photo' ? media.photo(md) : md.size_type ? media.document(md, md.size_type) : null;
+        load?.then((bytes) => { if (cell.isConnected) cell.style.backgroundImage = `url(${URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }))})`; }).catch(() => {});
+      });
+    } else if (what === 'links') {
+      body.innerHTML = list.map((m) => {
+        const url = (m.media?.url || (/https?:\/\/\S+/.exec(m.text || '') || [''])[0]), safe = /^https?:\/\//i.test(url) ? url : '';
+        return `<div class="item"><span>🔗</span><span class="k">${esc(m.media?.title || m.text || url)}<small>${safe ? `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(safe)}</a>` : ''}</small></span><button class="icon" data-jump="${m.id}">›</button></div>`;
+      }).join('');
+    } else {
+      body.innerHTML = list.map((m) => `<button class="item" data-jump="${m.id}"><span>${what === 'voice' ? '🎤' : '📄'}</span><span class="k">${esc(what === 'voice' ? `${nameOf(m.from || k)} · ${ui.duration(m.media.duration || 0)}` : m.media.name || ui.mediaLabel(m.media))}<small>${esc(ui.size(m.media.bytes || 0))} · ${esc(ui.dayLabel(m.date))}</small></span></button>`).join('');
+    }
+    for (const b of body.querySelectorAll('[data-jump]')) b.onclick = () => { panel.hidden = true; jumpTo(Number(b.dataset.jump)); };
+  }).catch((err) => { const body = sect.querySelector('.sh-body'); if (body) body.textContent = err.message; });
 }
 async function setMuted(k, on) {
   const d = st.dialogs.get(k);

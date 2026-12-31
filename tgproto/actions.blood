@@ -1113,3 +1113,19 @@ pub fn req_update_filter(id: i32, json: str) -> Vec<u8> {
     tgproto.tl.fns.MessagesUpdateDialogFilter { id, filter: .Some(tgproto.tl.enums.DialogFilter.DialogFilter(df)) }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- shared media ----------
+
+/// Messages of one kind in a chat: 0 photos and videos, 1 files, 2 links, 3 voice and round videos, 4 music, 5 GIFs.
+/// Answer: messages.Messages, read with history_json.
+pub fn req_shared_media(kind: u32, id: i64, access_hash: i64, what: u32, offset_id: i32, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let filter = if what == 0 { tgproto.tl.enums.MessagesFilter.InputMessagesFilterPhotoVideo(tgproto.tl.types.InputMessagesFilterPhotoVideo {}) }
+        else if what == 1 { tgproto.tl.enums.MessagesFilter.InputMessagesFilterDocument(tgproto.tl.types.InputMessagesFilterDocument {}) }
+        else if what == 2 { tgproto.tl.enums.MessagesFilter.InputMessagesFilterUrl(tgproto.tl.types.InputMessagesFilterUrl {}) }
+        else if what == 3 { tgproto.tl.enums.MessagesFilter.InputMessagesFilterRoundVoice(tgproto.tl.types.InputMessagesFilterRoundVoice {}) }
+        else if what == 4 { tgproto.tl.enums.MessagesFilter.InputMessagesFilterMusic(tgproto.tl.types.InputMessagesFilterMusic {}) }
+        else { tgproto.tl.enums.MessagesFilter.InputMessagesFilterGif(tgproto.tl.types.InputMessagesFilterGif {}) }
+    tgproto.tl.fns.MessagesSearch { peer: input_peer(kind, id, access_hash), q: "", filter, min_date: 0, max_date: 0, offset_id, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
+    vec_of(move b)
+}
