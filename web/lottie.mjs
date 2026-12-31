@@ -1,7 +1,8 @@
 // A small Lottie player for Telegram's animated stickers (.tgs = gzipped Lottie JSON).
 // It draws on a 2D canvas context and covers what stickers use: shape, null and precomp layers,
 // parenting, animated transforms, paths, ellipses, rectangles, fills, strokes, gradients.
-// Also masks (add, subtract, intersect) and trim paths. Not covered: mattes, repeaters, text and image layers (skipped).
+// Also masks (add, subtract, intersect), trim paths and track mattes (luma mattes are treated as alpha).
+// Not covered: repeaters, text and image layers (skipped).
 
 /// Unpacks a .tgs file into the animation JSON.
 export async function loadTgs(bytes) {
@@ -261,23 +262,53 @@ function layerMatrix(layer, byInd, f, depth = 0) {
   return { m: mul(pt.m, t.m), o: t.o }; // a parent's opacity doesn't carry to children
 }
 
+function drawLayer(ctx, l, byInd, assets, f, m, alpha, depth) {
+  if (l.hd || f < (l.ip ?? -Infinity) || f >= (l.op ?? Infinity)) return;
+  const lt = layerMatrix(l, byInd, f), lm = mul(m, lt.m), la = alpha * lt.o;
+  if (la <= 0) return;
+  const masked = applyMasks(ctx, l.masksProperties, f, lm);
+  if (l.ty === 4) drawShapes(ctx, l.shapes || [], f, lm, la, []);
+  else if (l.ty === 0) {
+    const a = assets.get(l.refId);
+    if (a?.layers) drawLayers(ctx, a.layers, assets, l.tm ? num(l.tm, f, 0) * (a.fr || 60) : (f - (l.st || 0)) / (l.sr || 1), lm, la, depth + 1);
+  }
+  if (masked) ctx.restore();
+}
+
+/// A blank canvas the size of ctx's, for track mattes; null where none can be made.
+const POOLS = new WeakMap(); // ctx -> [canvas, canvas], reused from frame to frame
+function scratch(ctx, slot) {
+  const w = ctx.canvas?.width, h = ctx.canvas?.height;
+  if (!w || !h || typeof ctx !== 'object') return null;
+  const pool = POOLS.get(ctx) || []; POOLS.set(ctx, pool);
+  let c = pool[slot];
+  if (!c || c.width !== w || c.height !== h) {
+    c = globalThis.OffscreenCanvas ? new OffscreenCanvas(w, h) : globalThis.document?.createElement('canvas');
+    if (!c) return null;
+    c.width = w; c.height = h; pool[slot] = c;
+  }
+  const x = c.getContext('2d'); if (!x) return null;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h);
+  return c;
+}
+
 function drawLayers(ctx, layers, assets, f, m, alpha, depth = 0) {
   if (depth > 8) return;
   const byInd = new Map(layers.map((l) => [l.ind, l]));
   for (let n = layers.length - 1; n >= 0; n--) {
     const l = layers[n];
-    if (l.hd || f < (l.ip ?? -Infinity) || f >= (l.op ?? Infinity) || l.td) continue;
-    const lt = layerMatrix(l, byInd, f), lm = mul(m, lt.m), la = alpha * lt.o;
-    if (la <= 0) continue;
-    const masked = applyMasks(ctx, l.masksProperties, f, lm);
-    if (masked === 'empty') continue;
-    if (l.ty === 4) drawShapes(ctx, l.shapes || [], f, lm, la, []);
-    else if (l.ty === 0) {
-      const a = assets.get(l.refId); if (!a?.layers) continue;
-      const local = l.tm ? num(l.tm, f, 0) * (a.fr || 60) : (f - (l.st || 0)) / (l.sr || 1);
-      drawLayers(ctx, a.layers, assets, local, lm, la, depth + 1);
-    }
-    if (masked) ctx.restore();
+    if (l.td) continue; // a matte source is drawn only through the layer below it
+    const matte = l.tt && n > 0 && layers[n - 1].td ? layers[n - 1] : null;
+    const a = matte && scratch(ctx, 0), b = a && scratch(ctx, 1);
+    if (!b) { drawLayer(ctx, l, byInd, assets, f, m, alpha, depth); continue; }
+    // Track matte: the layer drawn alone, kept where the matte is (alpha) or isn't (inverted).
+    const actx = a.getContext('2d'), bctx = b.getContext('2d');
+    drawLayer(actx, l, byInd, assets, f, m, alpha, depth);
+    drawLayer(bctx, matte, byInd, assets, f, m, 1, depth);
+    actx.setTransform(1, 0, 0, 1, 0, 0); actx.globalAlpha = 1;
+    actx.globalCompositeOperation = l.tt === 2 || l.tt === 4 ? 'destination-out' : 'destination-in';
+    actx.drawImage(b, 0, 0);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(a, 0, 0); ctx.restore();
   }
 }
 

@@ -94,6 +94,19 @@ const mc = recorder(); drawFrame(mc, maskAnim, 0, 100);
 const names = mc.calls.map((c) => c[0]);
 check('masks clip the layer (add, then subtract with even-odd) and restore after', names.indexOf('save') < names.indexOf('clip') && names.filter((n) => n === 'clip').length === 2 && mc.calls.find((c) => c[0] === 'clip' && c[1][0] === 'evenodd') && names.indexOf('restore') > names.indexOf('fill'));
 
+
+// track matte: drawn on scratch canvases and combined
+const scratchCtxs = [];
+globalThis.OffscreenCanvas = class { constructor(w, h) { this.width = w; this.height = h; } getContext() { const c = recorder(); scratchCtxs.push(c); return c; } };
+const matteAnim = { w: 100, h: 100, fr: 30, ip: 0, op: 30, layers: [
+  { ty: 4, ind: 1, td: 1, ip: 0, op: 30, ks: {}, shapes: [{ ty: 'el', p: { k: [50, 50] }, s: { k: [50, 50] } }, { ty: 'fl', c: { k: [0, 0, 0, 1] }, o: { k: 100 } }] },
+  { ty: 4, ind: 2, tt: 2, ip: 0, op: 30, ks: {}, shapes: [{ ty: 'rc', p: { k: [50, 50] }, s: { k: [100, 100] }, r: { k: 0 } }, { ty: 'fl', c: { k: [1, 0, 0, 1] }, o: { k: 100 } }] }] };
+const mt = recorder(); mt.canvas = { width: 100, height: 100 };
+drawFrame(mt, matteAnim, 0, 100);
+const layerCtx = scratchCtxs.find((c) => c.calls.some((x) => x[0] === 'drawImage'));
+check('inverted track matte cuts the matte out of the layer', layerCtx?.globalCompositeOperation === 'destination-out' && mt.calls.some((c) => c[0] === 'drawImage') && !mt.calls.some((c) => c[0] === 'fill'));
+delete globalThis.OffscreenCanvas;
+
 // .tgs unpacking and the play loop
 const tgs = zlib.gzipSync(Buffer.from(JSON.stringify(anim)));
 const back = await loadTgs(tgs);
