@@ -8,7 +8,7 @@ const { t, esc } = ui;
 
 const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys', PREFS = 'blood-telegram:prefs';
 /// The other signed-in accounts (up to 2 more, as in Telegram): [{ session, media, name }]; the active one is KEY.
-const ACCTS = 'blood-telegram:accounts', MAX_ACCOUNTS = 3;
+const ACCTS = 'blood-telegram:accounts', MAX_ACCOUNTS = 3, PASSCODE = 'blood-telegram:passcode';
 const others = () => JSON.parse(localStorage.getItem(ACCTS) || '[]');
 const setOthers = (list) => list.length ? localStorage.setItem(ACCTS, JSON.stringify(list)) : localStorage.removeItem(ACCTS);
 const $ = (id) => document.getElementById(id);
@@ -58,8 +58,41 @@ function applyPrefs() {
 }
 
 // ---------- boot and sign-in ----------
+// ---------- passcode lock ----------
+/// A local passcode that hides the app until it is typed: { salt, hash (PBKDF2-SHA256, hex), auto (minutes idle, 0 = only on open) }.
+const passcode = () => JSON.parse(localStorage.getItem(PASSCODE) || 'null');
+async function passHash(code, salt) {
+  const c = globalThis.crypto.subtle, key = await c.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
+  return hex(new Uint8Array(await c.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(salt), iterations: 100000 }, key, 256)));
+}
+async function setPasscode(code, auto = 0) {
+  const salt = hex(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+  localStorage.setItem(PASSCODE, JSON.stringify({ salt, hash: await passHash(code, salt), auto }));
+}
+/// Shows the lock screen and resolves once the right passcode is typed.
+function lockApp() {
+  const pc = passcode(); if (!pc) return Promise.resolve();
+  st.locked = true; closePopups(); $('lock').hidden = false; $('lock-err').textContent = ''; const f = $('lock-form'); f.elements.code.value = ''; f.elements.code.focus();
+  return new Promise((ok) => {
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (await passHash(f.elements.code.value, pc.salt) !== pc.hash) { $('lock-err').textContent = t('passcodeWrong'); f.elements.code.value = ''; return; }
+      $('lock').hidden = true; st.locked = false; st.lastActive = Date.now(); ok();
+    };
+  });
+}
+function watchIdle() {
+  st.lastActive = Date.now();
+  for (const ev of ['keydown', 'mousedown', 'mousemove', 'touchstart']) document.addEventListener(ev, () => { st.lastActive = Date.now(); }, { passive: true });
+  clearInterval(st.idleTimer);
+  st.idleTimer = setInterval(idleTick, T.idleCheck ?? 15000);
+}
+function idleTick() { const pc = passcode(); if (pc?.auto && !st.locked && Date.now() - st.lastActive > pc.auto * 60000) lockApp(); }
+
 async function boot() {
   applyPrefs();
+  if (passcode()) await lockApp();
+  watchIdle();
   core = T.core ? await T.core() : await loadCore(await (await fetch('../tgproto.wasm')).arrayBuffer());
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) return start(saved).catch((err) => { console.error(err); showLogin('Saved session failed: ' + err.message); });
@@ -187,7 +220,10 @@ function logout() {
   media?.close(); s?.close(); location.reload();
 }
 /// The accounts at the top of the menu: this one, the others to switch to, and Add account.
+/// The menu's Lock button shows only with a passcode set.
+function renderLockButton() { const b = $('menu').querySelector('[data-act="lock"]'); if (b) b.hidden = !passcode(); }
 function renderAccounts() {
+  renderLockButton();
   const box = $('menu-accounts'); if (!box) return;
   const list = others();
   box.innerHTML = `<button class="acct on" data-acct="me">${avatar(st.me)}<span>${esc(peer(st.me)?.name || '')}</span><span class="tick">✓</span></button>`
@@ -2526,10 +2562,35 @@ async function showSettings(page = 'main') {
     };
     el.querySelector('#p-prev').onchange = (e) => { prefs.previews = e.target.checked; savePrefs(); };
     el.querySelector('#p-sound').onchange = (e) => { prefs.sound = e.target.checked; savePrefs(); };
+  } else if (page === 'passcode') {
+    const pc = passcode(), AUTO = [[t('autoLockOff'), 0], [t('min1'), 1], [t('min5'), 5], [t('hour1'), 60], [t('hours5'), 300]];
+    el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('passcodeLock')}</b></header>
+      <div class="sect"><p class="muted" style="padding:0 16px">${t('passcodeNote')}</p>
+      ${pc ? `<button class="item" id="pc-change"><span>✎</span><span class="k">${t('passcodeChange')}</span></button>
+        <label class="item"><span class="k">${t('autoLock')}</span><select id="pc-auto">${AUTO.map(([l, v]) => `<option value="${v}" ${pc.auto === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <button class="item danger" id="pc-off"><span>✕</span><span class="k">${t('passcodeOff')}</span></button>`
+      : `<button class="item" id="pc-on"><span>🔒</span><span class="k">${t('passcodeOn')}</span></button>`}</div>`;
+    const ask = () => new Promise((ok) => {
+      const sheet = modal(`<h3>${t('passcodeNew')}</h3><input id="pc-a" type="password" inputmode="numeric" placeholder="${t('passcodeEnter')}" autocomplete="new-password"><input id="pc-b" type="password" inputmode="numeric" placeholder="${t('passcodeRepeat')}" autocomplete="new-password"><p class="muted" id="pc-err"></p>
+        <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+      sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; ok(null); };
+      sheet.querySelector('[data-x="ok"]').onclick = () => {
+        const a = sheet.querySelector('#pc-a').value, b = sheet.querySelector('#pc-b').value;
+        if (a.length < 4) { sheet.querySelector('#pc-err').textContent = t('passcodeShort'); return; }
+        if (a !== b) { sheet.querySelector('#pc-err').textContent = t('passcodeMismatch'); return; }
+        $('modal').hidden = true; ok(a);
+      };
+      sheet.querySelector('#pc-a').focus();
+    });
+    const on = el.querySelector('#pc-on'); if (on) on.onclick = async () => { const c = await ask(); if (!c) return; await setPasscode(c, 0); renderLockButton(); showSettings('passcode'); };
+    const ch = el.querySelector('#pc-change'); if (ch) ch.onclick = async () => { const c = await ask(); if (!c) return; await setPasscode(c, passcode()?.auto || 0); toast(t('passcodeChange') + ' ✓'); };
+    const au = el.querySelector('#pc-auto'); if (au) au.onchange = () => { const p0 = passcode(); p0.auto = Number(au.value); localStorage.setItem(PASSCODE, JSON.stringify(p0)); };
+    const off = el.querySelector('#pc-off'); if (off) off.onclick = () => { localStorage.removeItem(PASSCODE); renderLockButton(); showSettings('passcode'); };
   } else if (page === 'privacy') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('privacy')}</h4>${[0, 1, 2, 3, 4, 5].map((k) => `<button class="item" data-go="pv${k}"><span class="k">${t('pvKey' + k)}<small data-pv="${k}">…</small></span></button>`).join('')}</div>
       <div class="sect"><button class="item" data-go="blocked"><span>⛔</span><span class="k">${t('blockedUsers')}<small id="bl-n">…</small></span></button>
       <div class="item"><span>🔑</span><span class="k">${t('twoStep')}<small id="pw-s">…</small></span></div>
+      <button class="item" data-go="passcode"><span>🔒</span><span class="k">${t('passcodeLock')}<small>${passcode() ? t('on') : t('off')}</small></span></button>
       <button class="item" data-go="username"><span>@</span><span class="k">${t('username')}<small>${me.username ? '@' + esc(me.username) : t('none')}</small></span></button></div>
       <div class="sect"><h4>${t('newChatsUnknown')}</h4><label class="item"><span class="k">${t('archiveMuteNew')}<small>${t('archiveMuteNewNote')}</small></span><input type="checkbox" class="switch" id="gp-archive" disabled></label></div>
       <div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
@@ -2710,7 +2771,7 @@ function wire() {
   $('menu-btn').onclick = (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
   for (const b of $('menu').querySelectorAll('[data-act]')) b.onclick = () => {
     closePopups();
-    ({ saved: () => openChat(st.me), contacts: () => showSettings('contacts'), archive: () => showArchive(true), settings: () => showSettings(), logout,
+    ({ saved: () => openChat(st.me), contacts: () => showSettings('contacts'), archive: () => showArchive(true), settings: () => showSettings(), logout, lock: () => lockApp(),
       night: () => { prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; savePrefs(); } })[b.dataset.act]();
   };
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
@@ -2796,5 +2857,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, renderAccounts, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, idleTick, renderAccounts, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

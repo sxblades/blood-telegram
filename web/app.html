@@ -9,6 +9,9 @@
 </head>
 <body>
 
+<section id="lock" class="screen lock" hidden>
+  <form id="lock-form" class="card"><div class="logo">🔒</div><h1 data-t="passcodeTitle"></h1><input name="code" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Passcode"><p id="lock-err" class="err"></p><button class="primary" data-t="unlock"></button></form>
+</section>
 <section id="login" class="screen" hidden>
   <div class="card">
     <button id="login-back" class="link" type="button" hidden data-t="backToAccounts"></button>
@@ -51,6 +54,7 @@
       <button data-act="archive">🗄 <span data-t="archive"></span></button>
       <button data-act="settings">⚙ <span data-t="settings"></span></button>
       <button data-act="night">🌙 <span data-t="night"></span></button>
+      <button data-act="lock" hidden>🔒 <span data-t="lockNow"></span></button>
       <button data-act="logout" class="danger">⎋ <span data-t="logout"></span></button>
     </div>
     <div id="archive-bar" class="sub-bar" hidden><button class="icon back" aria-label="Back">←</button><b data-t="archive"></b><button class="icon" id="archive-gear" aria-label="Archive settings" style="margin-left:auto">⚙</button></div>
