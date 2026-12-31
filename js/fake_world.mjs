@@ -175,7 +175,7 @@ export class FakeWorld {
       case 'messages.getDialogs': {
         const folder = q.folder_id || 0;
         const list = [...this.dialogs.entries()].filter(([, d]) => (d.folder || 0) === folder && d.msgs.length)
-          .sort((a, b) => b[1].msgs.at(-1).date - a[1].msgs.at(-1).date);
+          .sort((a, b) => (!!b[1].pinned - !!a[1].pinned) || b[1].msgs.at(-1).date - a[1].msgs.at(-1).date);
         const limited = list.slice(0, q.limit);
         const dialogs = limited.map(([k, d]) => ({ _: 'dialog', peer: peerTL(k), top_message: d.msgs.at(-1).id, read_inbox_max_id: d.msgs.at(-1).id - d.unread, read_outbox_max_id: d.readOut || 0,
           unread_count: d.unread, unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
@@ -217,7 +217,7 @@ export class FakeWorld {
         if (!up || up.parts.size !== q.media.file.parts) return { error: [400, 'FILE_PARTS_INVALID'] };
         const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i)));
         const f = this.addFile(bytes, this.homeDc);
-        const media = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
+        const media = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : q.media.attributes.some((a) => a._ === 'documentAttributeAudio') ? { ...this.docX(f.id, q.media.mime_type, q.media.attributes), voice: true } : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
         const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), media, ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
         d.msgs.push(m); this.logPts(peer, m); this.lastUpload = bytes;
         return this.newMessageUpdates(peer, m, q.random_id);
@@ -256,6 +256,16 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.toggleDialogPin': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); d.pinned = !!q.pinned; return ok; }
+      case 'folders.editPeerFolders': {
+        for (const fp of q.folder_peers) { const d = this.dialogs.get(this.keyOf(fp.peer)); d.folder = fp.folder_id; }
+        return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
+      }
+      case 'messages.markDialogUnread': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); d.unread = q.unread ? Math.max(1, d.unread) : 0; d.unreadMark = !!q.unread; return ok; }
+      case 'messages.deleteHistory': { const k = this.keyOf(q.peer); this.dialogs.delete(k); this.lastRevoke = q.revoke; return { _: 'messages.affectedHistory', pts: 1, pts_count: 1, offset: 0 }; }
+      case 'channels.leaveChannel': { this.dialogs.delete(this.keyOf(q.channel)); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
+      case 'messages.deleteChatUser': { this.dialogs.delete('c' + q.chat_id); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
+      case 'messages.getSavedGifs': return { _: 'messages.savedGifs', hash: 0n, gifs: [this.docX(4002n, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]).document] };
       case 'messages.sendVote': {
         const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.msg_id); const p = m.poll;
         if (p.chosen !== null) p.votes[p.chosen]--;

@@ -244,7 +244,10 @@ function renderChats() {
   }
   html += list.map(chatRow).join('');
   const el = $('chats'); el.innerHTML = html;
-  for (const li of el.children) li.onclick = () => li.dataset.k === 'archive' ? showArchive(true) : openChat(li.dataset.k);
+  for (const li of el.children) {
+    li.onclick = () => li.dataset.k === 'archive' ? showArchive(true) : openChat(li.dataset.k);
+    if (li.dataset.k !== 'archive') li.oncontextmenu = (e) => { e.preventDefault(); chatCtx(li.dataset.k, e.clientX, e.clientY); };
+  }
   fillAvatars(el);
   renderFolders();
   const total = [...st.dialogs.values()].filter((d) => !d.muted).reduce((n, d) => n + d.unread, 0);
@@ -264,7 +267,7 @@ async function openChat(k, { around = 0 } = {}) {
     $('pinned').hidden = false; $('pinned').querySelector('.body span').textContent = ui.previewText(m);
     $('pinned').onclick = () => jumpTo(m.id);
   }).catch(() => {});
-  st.open = k; st.reply = null; st.edit = null; showBar();
+  st.open = k; st.reply = null; st.edit = null; st.selected = null; showBar(); $('select-bar').hidden = true; $('msgs').classList.remove('selecting');
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
   $('chat-search').hidden = true;
@@ -371,6 +374,8 @@ function albumHtml(group, first, last) {
 
 function wireMsg(li) {
   const id = Number(li.dataset.id);
+  li.addEventListener('click', (e) => { if (!st.selected) return; e.preventDefault(); e.stopPropagation(); st.selected.has(id) ? st.selected.delete(id) : st.selected.add(id); updateSelect(); }, true);
+  if (st.selected?.has(id)) li.classList.add('selected');
   li.oncontextmenu = (e) => { e.preventDefault(); showCtx(id, e.clientX, e.clientY); };
   let timer; li.onpointerdown = (e) => { if (e.pointerType === 'touch') timer = setTimeout(() => showCtx(id, e.clientX, e.clientY), 500); };
   li.onpointerup = li.onpointercancel = () => clearTimeout(timer);
@@ -489,7 +494,7 @@ function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu']) 
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
   const own = m.out;
-  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>` +
@@ -497,7 +502,7 @@ function showCtx(id, x, y) {
   ctx.hidden = false;
   ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 320) + 'px';
   for (const b of ctx.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, del: deleteMsg })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;
@@ -551,7 +556,7 @@ function removeMessages(k, ids) {
   renderChats();
 }
 function forwardMsg(id) {
-  const from = st.open;
+  const from = st.open, ids = Array.isArray(id) ? id : [id];
   const list = [...st.dialogs.values()].filter((d) => canWrite(d.peer)).sort(byDate);
   const sheet = modal(`<h3>${t('forwardTo')}</h3><input id="fw-q" type="search" placeholder="${t('search')}"><ul id="fw-list" style="list-style:none;margin:0;padding:0">${list.map(chatRow).join('')}</ul>`);
   fillAvatars(sheet);
@@ -559,7 +564,7 @@ function forwardMsg(id) {
   for (const li of sheet.querySelectorAll('.row')) li.onclick = async () => {
     $('modal').hidden = true;
     const to = li.dataset.k;
-    try { const ev = await tg.forward(core, s, peer(from) || { is_self: true }, [id], peer(to) || { is_self: true }); applyEvents(ev); toast(`${t('forward')} → ${nameOf(to)}`); }
+    try { const ev = await tg.forward(core, s, peer(from) || { is_self: true }, ids, peer(to) || { is_self: true }); st.selected = null; updateSelect(); applyEvents(ev); toast(`${t('forward')} → ${nameOf(to)}`); }
     catch (err) { toast(err.message); }
   };
 }
@@ -575,7 +580,7 @@ async function toggleReaction(id, emoji) {
 }
 
 // ---------- composer ----------
-function grow() { const ta = $('text'); ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; }
+function grow() { const ta = $('text'); ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; updateSendButton(); }
 async function send() {
   const k = st.open, raw = $('text').value; if (!k || !raw.trim()) return;
   const { text, entities } = ui.parseMarkdown(raw.trim());
@@ -737,6 +742,108 @@ async function setMuted(k, on) {
   try { await tg.mute(core, s, peer(k), on ? 2147483647 : 0); if (d) d.muted = on; renderChats(); updateMuteButton(); toast(on ? t('mute') : t('unmute')); } catch (err) { toast(err.message); }
 }
 function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
+
+// ---------- chat list menu ----------
+function chatCtx(k, x, y) {
+  const d = st.dialogs.get(k); if (!d) return;
+  const p = peer(k) || { is_self: true };
+  const items = [
+    [d.pinned ? 'unpin' : 'pin', '📌', async () => { await tg.pinChat(core, s, p, !d.pinned); d.pinned = !d.pinned; }],
+    [d.unread ? 'markRead' : 'markUnread', '✓', async () => { if (d.unread) { await tg.readHistory(core, s, p, d.top_message); d.unread = 0; } else { await tg.markUnread(core, s, p, true); d.unread = Math.max(1, d.unread); } }],
+    ...(k !== st.me ? [[d.muted ? 'unmute' : 'mute', '🔔', () => setMuted(k, !d.muted)]] : []),
+    ...(k !== st.me ? [[d.folder === 1 ? 'fromArchive' : 'toArchive', '🗄', async () => { await tg.archiveChat(core, s, p, d.folder !== 1); d.folder = d.folder === 1 ? 0 : 1; st.folderCount[1] = [...st.dialogs.values()].filter((z) => z.folder === 1).length; }]] : []),
+    [k[0] === 'u' ? 'deleteChat' : 'leave', '🗑', () => confirmDeleteChat(k)],
+  ];
+  const ctx = $('ctx');
+  ctx.innerHTML = items.map(([a, i]) => `<button data-a="${a}" class="${a === 'deleteChat' || a === 'leave' ? 'danger' : ''}">${i} ${t(a)}</button>`).join('');
+  ctx.hidden = false;
+  ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 280) + 'px';
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = async () => {
+    closePopups();
+    const item = items.find(([a]) => a === b.dataset.a);
+    try { await item[2](); renderChats(); } catch (err) { toast(err.message); }
+  };
+}
+function confirmDeleteChat(k) {
+  const user = k[0] === 'u' && k !== st.me;
+  const sheet = modal(`<h3>${t(k[0] === 'u' ? 'deleteChat' : 'leave')}: ${esc(nameOf(k))}</h3>${user ? `<label class="item"><input type="checkbox" id="revoke-chat" class="switch"> ${t('alsoFor')} ${esc(nameOf(k))}</label>` : ''}
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t(k[0] === 'u' ? 'deleteChat' : 'leave')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const revoke = !!sheet.querySelector('#revoke-chat')?.checked; $('modal').hidden = true;
+    try {
+      await tg.deleteChat(core, s, peer(k) || { is_self: true }, revoke);
+      st.dialogs.delete(k); st.msgs.delete(k);
+      if (st.open === k) { st.open = null; $('chat-head').hidden = true; $('msgs-wrap').hidden = true; $('composer').hidden = true; $('readonly').hidden = true; $('pinned').hidden = true; $('empty').hidden = false; }
+      renderChats();
+    } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- selecting several messages ----------
+function startSelect(id) {
+  st.selected = new Set([id]); $('msgs').classList.add('selecting'); updateSelect();
+}
+function updateSelect() {
+  const on = !!st.selected?.size;
+  $('select-bar').hidden = !on;
+  for (const li of $('msgs').querySelectorAll('.msg')) li.classList.toggle('selected', !!st.selected?.has(Number(li.dataset.id)));
+  if (on) $('select-n').textContent = `${st.selected.size} ${t('selected')}`;
+  else { st.selected = null; $('msgs').classList.remove('selecting'); }
+}
+async function deleteSelected() {
+  const ids = [...st.selected], k = st.open;
+  const own = ids.every((id) => cache(k).byId.get(id)?.out);
+  const both = own && (k[0] === 'u' && k !== st.me || k[0] === 'c');
+  const sheet = modal(`<h3>${t('del')}: ${ids.length}</h3>${both ? `<label class="item"><input type="checkbox" id="revoke" class="switch" checked> ${t('delAll')}</label>` : ''}
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('del')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const revoke = sheet.querySelector('#revoke')?.checked ?? false; $('modal').hidden = true;
+    try { await tg.deleteMessages(core, s, peer(k) || { is_self: true }, ids, revoke); st.selected = null; updateSelect(); removeMessages(k, ids); } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- GIFs ----------
+async function showGifs() {
+  const grid = $('gif-grid');
+  if (grid.dataset.loaded) return;
+  grid.dataset.loaded = '1'; grid.textContent = t('loading');
+  try {
+    const gifs = await tg.savedGifs(core, s);
+    grid.innerHTML = gifs.length ? '' : t('nothing');
+    for (const g of gifs) {
+      const b = document.createElement('button'); b.textContent = 'GIF';
+      b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, g, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+      grid.append(b);
+      media.document(g).then((bytes) => { b.innerHTML = `<video src="${URL.createObjectURL(new Blob([bytes], { type: g.mime || 'video/mp4' }))}" autoplay loop muted playsinline></video>`; }).catch(() => {});
+    }
+  } catch (err) { grid.textContent = err.message; delete grid.dataset.loaded; }
+}
+
+// ---------- voice messages ----------
+function updateSendButton() { const has = !!$('text').value.trim() || !!st.edit; $('send').hidden = !has; $('mic').hidden = has; }
+async function toggleRecording() {
+  if (st.rec) { const r = st.rec; st.rec = null; r.cancel = false; r.recorder.stop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast(t('micDenied')); return; }
+  const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm'].find((x) => globalThis.MediaRecorder?.isTypeSupported?.(x)) || '';
+  const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  const chunks = [], started = Date.now(), k = st.open, rec = { recorder, cancel: true };
+  st.rec = rec;
+  recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
+  recorder.onstop = async () => {
+    for (const tr of stream.getTracks?.() || []) tr.stop();
+    $('mic').classList.remove('rec'); $('text').placeholder = t('message');
+    if (rec.cancel || !chunks.length) return;
+    const mime = (recorder.mimeType || type || 'audio/ogg').split(';')[0];
+    const blob = new Blob(chunks, { type: mime });
+    const bytes = new Uint8Array(await (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer()));
+    try { applyEvents(await tg.sendVoice(core, s, peer(k) || { is_self: true }, bytes, { mime, duration: (Date.now() - started) / 1000, replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
+  };
+  recorder.start();
+  $('mic').classList.add('rec'); $('text').placeholder = t('recording');
+}
 
 // ---------- new chats ----------
 async function pickContacts(multi) {
@@ -908,10 +1015,10 @@ function wire() {
   $('composer').onsubmit = (e) => { e.preventDefault(); send(); };
   $('text').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && prefs.enter) { e.preventDefault(); send(); }
-    if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); }
+    if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
-  $('text').oninput = () => { grow(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('text').oninput = () => { grow(); updateSendButton(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
   $('attach-btn').onclick = () => $('file').click();
   $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; attach(f); };
   $('chat').ondragover = (e) => { e.preventDefault(); };
@@ -919,8 +1026,12 @@ function wire() {
   $('emoji-grid').innerHTML = ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
   for (const tab of $('emoji').querySelectorAll('[data-tab]')) tab.onclick = (e) => { e.stopPropagation();
     for (const x of $('emoji').querySelectorAll('[data-tab]')) x.classList.toggle('on', x === tab);
-    $('emoji-grid').hidden = tab.dataset.tab !== 'emoji'; $('sticker-grid').hidden = tab.dataset.tab !== 'stickers';
-    if (tab.dataset.tab === 'stickers') showStickers(); };
+    $('emoji-grid').hidden = tab.dataset.tab !== 'emoji'; $('sticker-grid').hidden = tab.dataset.tab !== 'stickers'; $('gif-grid').hidden = tab.dataset.tab !== 'gifs';
+    if (tab.dataset.tab === 'stickers') showStickers(); if (tab.dataset.tab === 'gifs') showGifs(); };
+  $('select-bar').querySelector('.close').onclick = () => { st.selected = null; updateSelect(); };
+  $('sel-fwd').onclick = () => forwardMsg([...st.selected]);
+  $('sel-del').onclick = () => deleteSelected();
+  $('mic').onclick = () => toggleRecording();
   $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };
   for (const b of $('new-menu').querySelectorAll('[data-new]')) b.onclick = () => newChat(b.dataset.new);
   for (const b of $('emoji-grid').children) b.onclick = () => { const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); };
@@ -934,5 +1045,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, openChat, showCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers };
+T.app = { st, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

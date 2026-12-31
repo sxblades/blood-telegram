@@ -543,6 +543,35 @@ pub fn tg_req_send_document(kind: u32, id: i64, access_hash: i64, doc_id: i64, d
 @export("tg_req_upload_profile_photo")
 pub fn tg_req_upload_profile_photo(file_id: i64, parts: i32, name: [u8], mut out: [u8]) -> i32 { put_out(req_upload_profile_photo(file_id, parts, utf8(name)), mut out) }
 
+@export("tg_req_toggle_pin")
+pub fn tg_req_toggle_pin(kind: u32, id: i64, access_hash: i64, pinned: u32, mut out: [u8]) -> i32 { put_out(req_toggle_pin(kind, id, access_hash, pinned != 0), mut out) }
+
+@export("tg_req_set_folder")
+pub fn tg_req_set_folder(kind: u32, id: i64, access_hash: i64, folder: i32, mut out: [u8]) -> i32 { put_out(req_set_folder(kind, id, access_hash, folder), mut out) }
+
+@export("tg_req_mark_unread")
+pub fn tg_req_mark_unread(kind: u32, id: i64, access_hash: i64, unread: u32, mut out: [u8]) -> i32 { put_out(req_mark_unread(kind, id, access_hash, unread != 0), mut out) }
+
+@export("tg_req_delete_history")
+pub fn tg_req_delete_history(kind: u32, id: i64, access_hash: i64, revoke: u32, mut out: [u8]) -> i32 { put_out(req_delete_history(kind, id, access_hash, revoke != 0), mut out) }
+
+@export("tg_req_leave")
+pub fn tg_req_leave(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_leave(kind, id, access_hash), mut out) }
+
+@export("tg_req_get_saved_gifs")
+pub fn tg_req_get_saved_gifs(mut out: [u8]) -> i32 { put_out(req_get_saved_gifs(), mut out) }
+
+@export("tg_gifs_json")
+pub fn tg_gifs_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = gifs_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_send_voice")
+pub fn tg_req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, mime: [u8], duration: i32, random_id: i64, reply_to: i32, mut out: [u8]) -> i32 {
+    put_out(req_send_voice(kind, id, access_hash, file_id, parts, utf8(mime), duration, random_id, reply_to), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

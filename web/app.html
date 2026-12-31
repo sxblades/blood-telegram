@@ -72,6 +72,7 @@
       <button id="chat-search-btn" class="icon" aria-label="Search">⌕</button>
       <button id="info-btn" class="icon" aria-label="Info">ⓘ</button>
     </header>
+    <div id="select-bar" class="sub-bar" hidden><button class="icon close" aria-label="Cancel">✕</button><b id="select-n" style="flex:1"></b><button id="sel-fwd" class="icon" aria-label="Forward">↪</button><button id="sel-del" class="icon danger" aria-label="Delete">🗑</button></div>
     <div id="pinned" class="sub-bar pinned" hidden><div class="line"></div><div class="body"><b data-t="pinnedMsg"></b><span></span></div></div>
     <div id="chat-search" class="sub-bar" hidden><input id="chat-search-q" type="search"><span id="chat-search-n"></span><button class="icon close" aria-label="Close">✕</button></div>
     <div id="msgs-wrap" hidden><ol id="msgs"></ol></div>
@@ -82,10 +83,11 @@
       <textarea id="text" rows="1"></textarea>
       <button type="button" id="attach-btn" class="icon" aria-label="Attach">📎</button>
       <input id="file" type="file" multiple hidden>
-      <button id="send" class="send" aria-label="Send">➤</button>
+      <button type="button" id="mic" class="send" aria-label="Record">🎤</button>
+      <button id="send" class="send" aria-label="Send" hidden>➤</button>
     </form>
     <div id="readonly" class="readonly" hidden><button id="mute-btn"></button></div>
-    <div id="emoji" class="popup emoji" hidden><nav class="tabs"><button data-tab="emoji" class="on">☺</button><button data-tab="stickers" data-t="stickers"></button></nav><div id="emoji-grid" class="grid"></div><div id="sticker-grid" class="grid stickers" hidden></div></div>
+    <div id="emoji" class="popup emoji" hidden><nav class="tabs"><button data-tab="emoji" class="on">☺</button><button data-tab="stickers" data-t="stickers"></button><button data-tab="gifs" data-t="gifs"></button></nav><div id="emoji-grid" class="grid"></div><div id="sticker-grid" class="grid stickers" hidden></div><div id="gif-grid" class="grid gifs" hidden></div></div>
   </main>
 
   <aside id="info" hidden></aside>

@@ -282,6 +282,39 @@ export async function setProfilePhoto(core, s, bytes, onProgress = () => {}) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_upload_profile_photo(fileId, parts, ...putStr(core, 'avatar.jpg'), a, b)));
 }
 
+
+// ---------- chat list actions, saved GIFs, voice messages ----------
+
+export async function pinChat(core, s, peer, pinned) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_pin(...peerArgs(peer), pinned ? 1 : 0, a, b)));
+}
+/// archived: true moves the chat to the archive, false brings it back.
+export async function archiveChat(core, s, peer, archived) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_set_folder(...peerArgs(peer), archived ? 1 : 0, a, b)));
+}
+export async function markUnread(core, s, peer, unread) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_mark_unread(...peerArgs(peer), unread ? 1 : 0, a, b)));
+}
+/// Private chats: clears the history (for both sides when revoke). Groups and channels: leaves them.
+export async function deleteChat(core, s, peer, revoke = false) {
+  if (peer.kind === 'user') await s.invoke(build(core, (a, b) => core.e.tg_req_delete_history(...peerArgs(peer), revoke ? 1 : 0, a, b)));
+  else await s.invoke(build(core, (a, b) => core.e.tg_req_leave(...peerArgs(peer), a, b)));
+}
+/// Saved GIFs: [media].
+export async function savedGifs(core, s) {
+  return json(core, core.e.tg_gifs_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_saved_gifs(a, b))));
+}
+/// Uploads a recording and sends it as a voice message.
+export async function sendVoice(core, s, peer, bytes, { mime = 'audio/ogg', duration = 0, replyTo = 0 } = {}) {
+  const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART));
+  for (let i = 0; i < parts; i++) {
+    const chunk = bytes.subarray(i * PART, (i + 1) * PART);
+    await s.invoke(build(core, (a, b) => core.e.tg_req_save_file_part(fileId, i, 0, ...core.put(chunk), a, b), chunk.length + 64));
+  }
+  const rid = randomId();
+  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_voice(...peerArgs(peer), fileId, parts, ...putStr(core, mime), Math.round(duration), rid, replyTo, a, b)))) };
+}
+
 // ---------- files ----------
 
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));

@@ -221,3 +221,10 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .poll .total { color: var(--muted); font-size: 13px; } .poll .retract { color: var(--accent); font-size: 13px; justify-self: start; padding: 0; }
 .pick-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .pick-list .row { grid-template-columns: 54px 1fr auto; } .pick-list .row input { width: auto; }
+
+.emoji .gifs { grid-template-columns: repeat(auto-fill, 110px); } .emoji .gifs button { width: 110px; height: 80px; padding: 0; overflow: hidden; }
+.emoji .gifs video { width: 100%; height: 100%; object-fit: cover; }
+.msg.selected .bubble { outline: 3px solid var(--accent); }
+#msgs.selecting .msg { cursor: pointer; }
+.send.rec { background: var(--danger); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .6; } }

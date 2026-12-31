@@ -79,7 +79,7 @@ check('pinned message bar', $('pinned').textContent.includes('Привет из 
 // reply with formatting via the context menu
 const graceMsg = bubbles().find((b) => b.textContent.includes('Привет из Blood'));
 graceMsg.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
-check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react button').length === 8 && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,del');
+check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react button').length === 8 && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,select,del');
 click($('ctx').querySelector('[data-a="reply"]'));
 check('reply bar names Grace', !$('bar').hidden && $('bar').textContent.includes('Grace'));
 await typeAndSend('**жирно** и [ссылка](https://example.org)');
@@ -210,6 +210,66 @@ click($$('#modal .row').find((r) => r.textContent.includes('Linus')));
 await msgTo;
 await until('linus opened', () => $('title').textContent === 'Linus');
 check('new message opens the chat with the contact', true);
+
+// select two messages and delete them together
+const lin = world.dialogs.get('u43').msgs.length;
+const [m1, m2] = bubbles().slice(-2).map((li) => Number(li.dataset.id));
+T.app.showCtx(m1, 10, 10); click($('ctx').querySelector('[data-a="select"]'));
+click(bubbles().find((li) => Number(li.dataset.id) === m2).querySelector('.bubble') || bubbles().find((li) => Number(li.dataset.id) === m2));
+check('selecting messages shows the count', !$('select-bar').hidden && $('select-n').textContent.startsWith('2'));
+click($('sel-del'));
+await until('delete sheet', () => !$('modal').hidden);
+click($('modal').querySelector('[data-x="ok"]'));
+await until('two gone', () => world.dialogs.get('u43').msgs.length === lin - 2 && !bubbles().some((li) => [m1, m2].includes(Number(li.dataset.id))));
+check('two selected messages deleted at once', $('select-bar').hidden);
+
+// GIF panel
+click($('emoji-btn'));
+click($('emoji').querySelector('[data-tab="gifs"]'));
+await until('gifs', () => $$('#gif-grid button').length === 1);
+click($$('#gif-grid button')[0]);
+await until('gif sent', () => world.dialogs.get('u43').msgs.at(-1).media?.document?.id === 4002n);
+check('GIF sent from the GIF panel', true);
+
+// voice message: mic button records and sends
+let recStopped = 0;
+globalThis.MediaRecorder = class { static isTypeSupported(x) { return x === 'audio/ogg;codecs=opus'; }
+  constructor(_s, o) { this.mimeType = o.mimeType; } start() {}
+  stop() { recStopped++; this.ondataavailable({ data: new Blob([new Uint8Array([79, 103, 103, 83, 1, 2])]) }); this.onstop(); } };
+Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+check('empty composer shows the mic instead of send', !$('mic').hidden && $('send').hidden);
+click($('mic'));
+await until('recording', () => $('mic').classList.contains('rec'));
+click($('mic'));
+await until('voice sent', () => bubbles().at(-1)?.querySelector('.voice, audio, .doc'));
+const vmsg = world.dialogs.get('u43').msgs.at(-1);
+check('voice message recorded and sent', recStopped === 1 && vmsg.media?.document?.mime_type === 'audio/ogg' && Buffer.from(world.lastUpload).equals(Buffer.from([79, 103, 103, 83, 1, 2])));
+$('text').value = 'x'; $('text').dispatchEvent(new w.Event('input'));
+check('typing swaps the mic for send', $('mic').hidden && !$('send').hidden);
+$('text').value = ''; $('text').dispatchEvent(new w.Event('input'));
+
+// chat list menu: pin, archive, unarchive, leave
+const rowCtx = (name) => row(name).dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+rowCtx('Linus'); click($('ctx').querySelector('[data-a="pin"]'));
+await until('pinned', () => T.app.st.dialogs.get('u43').pinned && row('Linus').querySelector('.pin'));
+check('pin from the chat menu moves the chat up', world.dialogs.get('u43').pinned === true);
+rowCtx('Linus'); click($('ctx').querySelector('[data-a="unpin"]'));
+await until('unpinned', () => world.dialogs.get('u43').pinned === false && !T.app.st.dialogs.get('u43').pinned);
+rowCtx('Linus'); click($('ctx').querySelector('[data-a="toArchive"]'));
+await until('archived', () => !row('Linus') && world.dialogs.get('u43').folder === 1);
+check('archive from the chat menu hides the chat', true);
+click($$('#chats .row').find((r) => r.dataset.k === 'archive'));
+await until('archive list', () => row('Linus'));
+rowCtx('Linus'); click($('ctx').querySelector('[data-a="fromArchive"]'));
+await until('back', () => T.app.st.dialogs.get('u43').folder === 0 && !row('Linus'));
+click($('archive-bar').querySelector('button'));
+await until('main list', () => row('Linus'));
+check('unarchive brings it back', true);
+rowCtx('Проект Blood'); click($('ctx').querySelector('[data-a="leave"]'));
+await until('leave sheet', () => !$('modal').hidden);
+click($('modal').querySelector('[data-x="ok"]'));
+await until('left', () => !row('Проект Blood'));
+check('leave a group from the chat menu', ![...world.dialogs.keys()].some((k) => world.dialogs.get(k)?.title === 'Проект Blood'));
 
 // profile photo
 await T.app.showSettings('main');
