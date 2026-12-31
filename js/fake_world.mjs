@@ -556,6 +556,12 @@ export class FakeWorld {
         return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: { _: 'chatAdminRights', delete_messages: true } } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
       }
       case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: this.stickerPacks.filter((p) => p.installed).map((p) => this.packTL(p)) };
+      case 'messages.getStickers': {
+        this.stickerAsks = (this.stickerAsks || 0) + 1;
+        const docs = [];
+        for (const p of this.stickerPacks) p.emoji.forEach((e, i) => { if (e === q.emoticon) docs.push(this.docX(this.stickerDocs[i].id, 'image/webp', [{ _: 'documentAttributeSticker', alt: e, stickerset: { _: 'inputStickerSetID', id: p.id, access_hash: p.hash } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]).document); });
+        return { _: 'messages.stickers', hash: 0n, stickers: docs };
+      }
       case 'messages.getStickerSet': {
         const want = q.stickerset, p = this.stickerPacks.find((x) => want._ === 'inputStickerSetShortName' ? x.short === want.short_name : x.id === want.id);
         if (!p) return { error: [400, 'STICKERSET_INVALID'] };

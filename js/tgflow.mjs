@@ -382,6 +382,10 @@ export async function deleteChat(core, s, peer, revoke = false) {
   else await s.invoke(build(core, (a, b) => core.e.tg_req_leave(...peerArgs(peer), a, b)));
 }
 /// Saved GIFs: [media].
+/// Stickers for one emoji, from my sets and popular ones: [media].
+export async function stickersFor(core, s, emoji) {
+  return json(core, core.e.tg_stickers_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_stickers(...putStr(core, emoji), a, b))));
+}
 export async function savedGifs(core, s) {
   return json(core, core.e.tg_gifs_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_saved_gifs(a, b))));
 }

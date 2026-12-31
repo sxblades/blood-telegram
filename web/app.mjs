@@ -18,7 +18,7 @@ const WS = T.WebSocket || globalThis.WebSocket;
 const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 
 let core, s, media, session;
-const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true,
+const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, suggestStickers: true, loopStickers: true,
   // Automatic download per kind of chat (u private, g groups, c channels): photos, and GIFs with video previews.
   auto: { u: { photo: true, video: true }, g: { photo: true, video: true }, c: { photo: true, video: true } }, autoplayGif: true,
   ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
@@ -581,10 +581,10 @@ function loadInline(box, asked = false) {
   if (md.kind === 'sticker') {
     if (md.mime === 'application/x-tgsticker') { // animated (Lottie): the still thumbnail first, then the animation
       if (md.size_type) media.document(md, md.size_type).then((b) => { if (box.isConnected && !box.querySelector('canvas')) box.innerHTML = `<img src="${URL.createObjectURL(new Blob([b], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
-      playTgs(box, md, 360);
+      playTgs(box, md, 360, prefs.loopStickers ? Infinity : 1);
       return;
     }
-    const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url) : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
+    const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url).replace(' loop', prefs.loopStickers ? ' loop' : '') : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
     if (md._url) return show(md._url);
     media.document(md).then((b) => { md._url = URL.createObjectURL(new Blob([b], { type: md.mime })); if (box.isConnected) show(md._url); }).catch(() => {});
   } else if (md.kind === 'gif' && md.bytes < 8 << 20 && (prefs.autoplayGif || asked)) {
@@ -1614,6 +1614,19 @@ async function members(k) {
   (st.members ||= {})[k] = f.keys.filter((x) => x !== st.me);
   return st.members[k];
 }
+/// One emoji alone in the field: stickers for it above the field, as in Telegram (Settings > Stickers can turn this off).
+const ONE_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\u200D(?:\p{Extended_Pictographic})\uFE0F?|\p{Emoji_Modifier})*$/u;
+async function suggestStickers() {
+  const box = $('sticker-suggest'), v = $('text').value.trim();
+  if (!prefs.suggestStickers || !ONE_EMOJI.test(v) || st.edit || !st.open || !canWrite(st.open)) { box.hidden = true; return; }
+  const ask = (st.stickerAsk = v);
+  let list = (st.stickerCache ||= new Map()).get(v);
+  if (!list) { try { list = await tg.stickersFor(core, s, v); st.stickerCache.set(v, list); } catch { list = []; } }
+  if (st.stickerAsk !== ask || $('text').value.trim() !== v) return;
+  box.innerHTML = '';
+  for (const st0 of list.slice(0, 20)) box.append(stickerButton(st0, () => { box.hidden = true; $('text').value = ''; grow(); updateSendButton(); sendSticker(st0); }));
+  box.hidden = !list.length;
+}
 async function mentionPicker() {
   const ta = $('text'), pop = $('mention-pop'), k = st.open;
   const before = ta.value.slice(0, ta.selectionStart ?? ta.value.length);
@@ -1935,7 +1948,11 @@ async function showSettings(page = 'main') {
     el.querySelector('#p-lang').onchange = (e) => { prefs.lang = e.target.value; savePrefs(); showSettings('general'); renderChats(); if (st.open) { renderHead(); renderMessages(); } };
   } else if (page === 'stickers') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('mySets')}</h4><div id="sets">${t('loading')}</div></div>
-      <div class="sect"><h4>${t('findSets')}</h4><input id="set-q" type="search" placeholder="${t('search')}"><div id="set-found"></div></div>`;
+      <div class="sect"><h4>${t('findSets')}</h4><input id="set-q" type="search" placeholder="${t('search')}"><div id="set-found"></div></div>
+      <div class="sect"><label class="item"><span class="k">${t('suggestByEmoji')}<small>${t('suggestByEmojiNote')}</small></span><input type="checkbox" class="switch" id="p-suggest" ${prefs.suggestStickers ? 'checked' : ''}></label>
+      <label class="item"><span class="k">${t('loopStickers')}</span><input type="checkbox" class="switch" id="p-loop" ${prefs.loopStickers ? 'checked' : ''}></label></div>`;
+    el.querySelector('#p-suggest').onchange = (ev) => { prefs.suggestStickers = ev.target.checked; savePrefs(); };
+    el.querySelector('#p-loop').onchange = (ev) => { prefs.loopStickers = ev.target.checked; savePrefs(); };
     const row = (x, add) => `<div class="item"><span>🐱</span><span class="k">${esc(x.title)}<small>${x.count} ${ui.plural(x.count, 'stickersP')}</small></span><button data-open-set="${esc(x.id)}">${t('view')}</button>${add ? (x.installed ? '' : `<button data-add-set="${esc(x.id)}">${t('add')}</button>`) : `<button class="icon danger" data-rm-set="${esc(x.id)}" aria-label="${t('removeStickers')}">✕</button>`}</div>`;
     const wireRows = (box, list) => {
       for (const b of box.querySelectorAll('[data-open-set]')) b.onclick = () => showStickerSet(list.find((x) => x.id === b.dataset.openSet));
@@ -2210,7 +2227,7 @@ function wire() {
     if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
-  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); suggestStickers(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
   $('attach-btn').onclick = (e) => { e.stopPropagation(); const m = $('attach-menu'), open = m.hidden; closePopups(); m.hidden = !open; };
   for (const b of $('attach-menu').querySelectorAll('[data-att]')) b.onclick = (e) => {
     e.stopPropagation(); $('attach-menu').hidden = true;

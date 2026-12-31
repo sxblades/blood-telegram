@@ -522,6 +522,25 @@ $('set-q').value = 'соб'; $('set-q').dispatchEvent(new w.Event('input'));
 await until('found sets', () => $('set-found').querySelector('[data-add-set="9101"]'));
 check('find a set by name with an Add button', true);
 $('settings').hidden = true;
+// one emoji alone in the field: stickers for it above the field
+await T.app.openChat('u43');
+const sentBefore = world.dialogs.get('u43').msgs.length;
+$('text').value = '😺'; $('text').dispatchEvent(new w.Event('input'));
+await until('sticker suggestions', () => !$('sticker-suggest').hidden && $$('#sticker-suggest button').length === 1);
+check('one emoji typed alone shows stickers for it', world.stickerAsks === 1);
+click($$('#sticker-suggest button')[0]);
+await until('suggested sticker sent', () => world.dialogs.get('u43').msgs.length === sentBefore + 1 && world.dialogs.get('u43').msgs.at(-1).media);
+check('a tap sends the sticker and clears the field', $('text').value === '' && $('sticker-suggest').hidden);
+$('text').value = 'привет 😺'; $('text').dispatchEvent(new w.Event('input'));
+await new Promise((ok) => setTimeout(ok, 100));
+check('text with an emoji shows no stickers', $('sticker-suggest').hidden && world.stickerAsks === 1);
+await T.app.showSettings('stickers');
+$('p-suggest').checked = false; $('p-suggest').dispatchEvent(new w.Event('change'));
+$('settings').hidden = true;
+$('text').value = '😺'; $('text').dispatchEvent(new w.Event('input'));
+await new Promise((ok) => setTimeout(ok, 100));
+check('the suggestions can be turned off in Settings > Stickers', $('sticker-suggest').hidden && T.app.prefs.suggestStickers === false);
+T.app.prefs.suggestStickers = true; $('text').value = ''; $('text').dispatchEvent(new w.Event('input'));
 
 // a forum supergroup: topics first, then a topic's own messages
 click(row('Blood Dev'));

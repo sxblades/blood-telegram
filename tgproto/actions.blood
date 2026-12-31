@@ -1672,3 +1672,20 @@ pub fn req_update_birthday(day: i32, month: i32, year: i32) -> Vec<u8> {
     q.write(mut b)
     vec_of(move b)
 }
+
+// ---------- stickers for an emoji ----------
+
+pub fn req_get_stickers(emoticon: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetStickers { emoticon: emoticon.clone(), hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+/// messages.Stickers -> [media] (sticker documents).
+pub fn stickers_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesStickers.read(mut r) catch { e => fail api("messages.Stickers decode at ${e.at}, id ${e.id}") }
+    let out: Vec<VMedia> = []
+    if v is .MessagesStickers(x) { for d in x.stickers { out.push(doc_view(d, false, false)) } }
+    std.json.encode(out)
+}

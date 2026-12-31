@@ -859,6 +859,15 @@ pub fn tg_req_set_global_privacy(current: [u8], mask: u32, values: u32, mut out:
 @export("tg_req_update_birthday")
 pub fn tg_req_update_birthday(day: i32, month: i32, year: i32, mut out: [u8]) -> i32 { put_out(req_update_birthday(day, month, year), mut out) }
 
+@export("tg_req_get_stickers")
+pub fn tg_req_get_stickers(emoticon: [u8], mut out: [u8]) -> i32 { put_out(req_get_stickers(utf8(emoticon)), mut out) }
+
+@export("tg_stickers_json")
+pub fn tg_stickers_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = stickers_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }
