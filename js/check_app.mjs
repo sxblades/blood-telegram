@@ -1317,5 +1317,21 @@ $('clear-all').checked = true; click($('modal').querySelector('[data-x="ok"]'));
 await until('supergroup cleared', () => world.cleared === 2);
 check('clear a supergroup for everyone, as its admin', world.lastRevoke === true && row('Blood Dev'));
 
+// Add to folder from the chat list menu
+const workHas = (id) => world.filters.find((f) => f.title.text === 'Work')?.include_peers.some((p) => p.user_id === id);
+row('Linus').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+click($('ctx').querySelector('[data-a="addToFolder"]'));
+await until('folder picker', () => !$('modal').hidden && $('modal').querySelector('[data-folder="2"]'));
+check('the folder picker lists folders, Linus in none yet', !$('modal').querySelector('[data-folder="2"]').checked);
+$('modal').querySelector('[data-folder="2"]').checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('added to folder', () => workHas(43n) && T.app.st.filters.find((f) => f.id === 2).include.includes('u43'));
+check('add a chat to a folder from its menu', true);
+row('Linus').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+click($('ctx').querySelector('[data-a="addToFolder"]'));
+await until('folder picker 2', () => $('modal').querySelector('[data-folder="2"]')?.checked);
+$('modal').querySelector('[data-folder="2"]').checked = false; click($('modal').querySelector('[data-x="ok"]'));
+await until('out of folder', () => !workHas(43n) && !T.app.st.filters.find((f) => f.id === 2).include.includes('u43'));
+check('take it out again', world.filters.find((f) => f.id === 2).include_peers.length >= 1);
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

@@ -1979,6 +1979,7 @@ function chatCtx(k, x, y) {
     [d.unread ? 'markRead' : 'markUnread', '✓', async () => { if (d.unread) { await tg.readHistory(core, s, p, d.top_message); d.unread = 0; d.mentions = 0; } else { await tg.markUnread(core, s, p, true); d.unread = Math.max(1, d.unread); } }],
     ...(k !== st.me ? [[d.muted ? 'unmute' : 'mute', '🔔', () => d.muted ? setMuted(k, false) : muteMenu(k, Number(ctx.style.left.replace('px', '')) || 10, Number(ctx.style.top.replace('px', '')) || 10)]] : []),
     ...(k !== st.me ? [[d.folder === 1 ? 'fromArchive' : 'toArchive', '🗄', async () => { await tg.archiveChat(core, s, p, d.folder !== 1); d.folder = d.folder === 1 ? 0 : 1; st.folderCount[1] = [...st.dialogs.values()].filter((z) => z.folder === 1).length; }]] : []),
+    ...(st.filters.length ? [['addToFolder', '🗂', () => folderPicker(k)]] : []),
     ...(peer(k)?.broadcast ? [] : [['clearHistory', '🧹', () => confirmClearHistory(k)]]),
     [k[0] === 'u' ? 'deleteChat' : 'leave', '🗑', () => confirmDeleteChat(k)],
   ];
@@ -1990,6 +1991,28 @@ function chatCtx(k, x, y) {
     closePopups();
     const item = items.find(([a]) => a === b.dataset.a);
     try { await item[2](); renderChats(); } catch (err) { toast(err.message); }
+  };
+}
+/// Puts a chat into chat folders (or takes it out) by ticking them, as Telegram's "Add to folder".
+function folderPicker(k) {
+  const inF = (f) => f.include.includes(k === st.me ? 'self' : k) || f.pinned.includes(k === st.me ? 'self' : k);
+  const sheet = modal(`<h3>${t('addToFolder')}: ${esc(nameOf(k))}</h3><div class="sect">${st.filters.map((f) => `<label class="item"><span>${esc(f.emoticon || '🗂')}</span><span class="k">${esc(f.title)}</span><input type="checkbox" class="switch" data-folder="${f.id}" ${inF(f) ? 'checked' : ''}></label>`).join('')}</div>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    $('modal').hidden = true;
+    const self = k === st.me ? 'self' : k, ref = (x) => x === 'self' || x === st.me ? { is_self: true } : peer(x);
+    try {
+      for (const b of sheet.querySelectorAll('[data-folder]')) {
+        const f = st.filters.find((x) => x.id === Number(b.dataset.folder)); if (!f || b.checked === inF(f)) continue;
+        const include = b.checked ? [...f.include, self] : f.include.filter((x) => x !== self);
+        const pinned = b.checked ? f.pinned : f.pinned.filter((x) => x !== self);
+        const exclude = f.exclude.filter((x) => x !== self);
+        if (!b.checked && !include.length && !pinned.length && !['contacts', 'non_contacts', 'groups', 'broadcasts', 'bots'].some((x) => f[x])) { toast(t('folderEmpty')); continue; }
+        await tg.saveFilter(core, s, f.id, { ...f, include: include.map(ref).filter(Boolean), exclude: exclude.map(ref).filter(Boolean), pinned: pinned.map(ref).filter(Boolean) });
+      }
+      st.filters = await tg.dialogFilters(core, s); renderFolders(); renderChats();
+    } catch (err) { toast(err.message); }
   };
 }
 /// Clears a chat but keeps it in the list; in a private chat optionally for the other side too, in a supergroup I run for everyone.
