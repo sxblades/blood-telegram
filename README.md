@@ -24,7 +24,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/tgclient.mjs` — the thin host: WebSocket, randomness, clock; everything else calls into the WASM
 - `js/fake_dc.mjs` + `js/check_client.mjs` — offline end-to-end test of tgclient.mjs against a fake DC
 - `js/tgflow.mjs` — sign-in sequence (DC migration, code, 2FA), dialogs, send text
-- `js/tg.mjs` — CLI for your own machine: `TG_API_ID=… TG_API_HASH=… node js/tg.mjs login`, then `dialogs`, `send-saved "text"`
+- `js/tg.mjs` — CLI for your own machine: `TG_API_ID=… TG_API_HASH=… node js/tg.mjs login`, then `dialogs`, `send-saved "text"`, `code` (newest login code from Telegram's service chat, shown only in your terminal)
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
@@ -50,6 +50,8 @@ python3 -m http.server 8080      # in the repo root
 # open http://localhost:8080/web/app.html
 ```
 The page asks for your own api_id and api_hash (my.telegram.org → API development tools), then phone, code and 2FA password. All of it stays in the browser.
+
+Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/session.json` under "Import session.json" on the sign-in screen: no code needed. The browser then uses the same auth key as the CLI. "log out" on the page only forgets it in that browser; the session stays active on Telegram's side.
 
 ## Next
 1. Older history on scroll, media placeholders → thumbnails, read marks, reconnect after network loss

@@ -31,12 +31,24 @@ function showLogin(msg = '') {
   if (msg) log(msg);
   const api = JSON.parse(localStorage.getItem(API) || 'null');
   const fApi = $('f-api'), fAsk = $('f-ask');
+  fApi.hidden = false; $('import').hidden = false; fAsk.hidden = true;
   if (api) { fApi.elements.apiId.value = api.apiId; fApi.elements.apiHash.value = api.apiHash; }
+  $('import-file').value = '';
+  $('import-file').onchange = async () => {
+    const f = $('import-file').files[0]; if (!f) return;
+    try {
+      const st = parseSession(await readText(f));
+      fApi.hidden = true; $('import').hidden = true;
+      log(`importing session for DC${st.dc}`);
+      localStorage.setItem(KEY, JSON.stringify(st));
+      await start(st);
+    } catch (err) { localStorage.removeItem(KEY); log('import failed: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
+  };
   fApi.onsubmit = async (ev) => {
     ev.preventDefault();
     const apiId = Number(fApi.elements.apiId.value.trim()), apiHash = fApi.elements.apiHash.value.trim();
     localStorage.setItem(API, JSON.stringify({ apiId, apiHash }));
-    fApi.hidden = true;
+    fApi.hidden = true; $('import').hidden = true;
     const labels = { phone: 'Phone number (international format)', code: 'Code from Telegram', password: '2FA password' };
     const ask = (kind, how) => new Promise((ok) => {
       fAsk.hidden = false; $('ask-label').firstElementChild.textContent = labels[kind] + (how ? ` (sent via ${how})` : '');
@@ -51,9 +63,19 @@ function showLogin(msg = '') {
       log(`signed in as ${first} ${last}`);
       r.s.close();
       await start(st);
-    } catch (err) { log('error: ' + err.message); fApi.hidden = false; }
+    } catch (err) { log('error: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
   };
 }
+
+// session.json written by js/tg.mjs login: { dc, apiId, authKey: 512 hex digits }.
+function parseSession(text) {
+  let st; try { st = JSON.parse(text); } catch { throw new Error('not a JSON file'); }
+  if (!st || !Number.isInteger(st.dc) || st.dc < 1 || st.dc > 5) throw new Error('no valid "dc" (1 to 5)');
+  if (!Number.isInteger(st.apiId) || st.apiId <= 0) throw new Error('no valid "apiId"');
+  if (typeof st.authKey !== 'string' || !/^[0-9a-f]{512}$/i.test(st.authKey)) throw new Error('no valid "authKey" (256 bytes in hex)');
+  return { dc: st.dc, apiId: st.apiId, authKey: st.authKey.toLowerCase() };
+}
+const readText = (f) => f.text ? f.text() : new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsText(f); });
 
 // ---------- main view ----------
 async function start(st) {

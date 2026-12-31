@@ -68,8 +68,12 @@ export class FakeDC {
         const dialog = Buffer.concat([u32(0xfc89f7f3), u32(0), u32(0x59511722), i64(42n), u32(7), u32(0), u32(0), u32(2), u32(0), u32(0), u32(0), u32(0x99622c0c), u32(0)]);
         const message = Buffer.concat([u32(0xf901a47e), u32(0), u32(0), u32(7), u32(0x59511722), i64(42n), u32(1767150000), tlBytes(Buffer.from('Привет из Blood'))]);
         return { result: Buffer.concat([u32(0x2dfdd993), u32(0), u32(0x1cb5c415), u32(1), dialog, u32(0x1cb5c415), u32(1), message, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }
-      case 0x4423e6c5: { // messages.getHistory -> two messages from Grace
+      case 0x4423e6c5: { // messages.getHistory -> two messages from Grace, or a login code from 777000
         this.log.push('getHistory');
+        if (r.u32() === 0xdde8a54c && r.i64() === 777000n) {
+          const svc = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(777000n), i64(5n), tlBytes(Buffer.from('Telegram'))]);
+          const m = Buffer.concat([u32(0xf901a47e), u32(1 << 8), u32(0), u32(30), u32(0x59511722), i64(777000n), u32(0x59511722), i64(777000n), u32(1767150030), tlBytes(Buffer.from('Login code: 54321. Do not give this code to anyone.'))]);
+          return { result: Buffer.concat([u32(0x1d73e7ea), u32(0x1cb5c415), u32(1), m, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), svc]) }; }
         const user = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(42n), i64(99n), tlBytes(Buffer.from('Grace'))]);
         const msg = (id, out, t) => Buffer.concat([u32(0xf901a47e), u32((out ? 2 : 0) | (out ? 0 : 1 << 8)), u32(0), u32(id), ...(out ? [] : [u32(0x59511722), i64(42n)]), u32(0x59511722), i64(42n), u32(1767150000 + id), tlBytes(Buffer.from(t))]);
         return { result: Buffer.concat([u32(0x1d73e7ea), u32(0x1cb5c415), u32(2), msg(8, true, 'и тебе привет'), msg(7, false, 'Привет из Blood'), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }

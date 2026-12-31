@@ -2,6 +2,7 @@
 //   TG_API_ID=... TG_API_HASH=... node js/tg.mjs login          sign in (phone, code, 2FA typed here)
 //   node js/tg.mjs dialogs                                       list 20 chats
 //   node js/tg.mjs send-saved "text"                             send text to your Saved Messages
+//   node js/tg.mjs code                                          show the newest login code Telegram sent to this account
 // The session (auth key + DC) is stored in ~/.config/blood-telegram/session.json with mode 0600.
 // api_id and api_hash are your own, from https://my.telegram.org (API development tools).
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { loadCore } from './tgclient.mjs';
-import { login, openDc, dialogs, sendText } from './tgflow.mjs';
+import { login, openDc, dialogs, sendText, serviceMessages, loginCode } from './tgflow.mjs';
 
 const dir = path.join(os.homedir(), '.config', 'blood-telegram');
 const file = path.join(dir, 'session.json');
@@ -60,7 +61,16 @@ try {
     await sendText(core, s, { kind: 'self' }, arg);
     console.log('sent to Saved Messages');
     s.close();
+  } else if (cmd === 'code') {
+    // Reads Telegram's service chat with the saved session, for signing in somewhere else (e.g. web/app.html).
+    const { core, s } = await session();
+    const [m] = await serviceMessages(core, s, await dialogs(core, s, 100), 5);
+    s.close();
+    if (!m) { console.log('no messages from Telegram in the service chat'); process.exit(1); }
+    const age = Math.round(Date.now() / 1000 - m.date);
+    console.log(`${loginCode(m.text) ? 'login code: ' + loginCode(m.text) : 'newest message has no code'} (${age < 120 ? age + ' s' : Math.round(age / 60) + ' min'} ago)`);
+    console.log('  ' + m.text.split('\n')[0].slice(0, 120));
   } else {
-    console.log('usage: node js/tg.mjs login | dialogs | send-saved "text"');
+    console.log('usage: node js/tg.mjs login | dialogs | send-saved "text" | code');
   }
 } catch (err) { console.error('error:', err.message); process.exit(1); }

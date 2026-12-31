@@ -19,6 +19,12 @@
       <p class="hint">Your own, from my.telegram.org → API development tools. Kept in this browser only.</p>
       <button>Continue</button>
     </form>
+    <div id="import" class="step">
+      <label class="file">Already signed in with js/tg.mjs? Import session.json
+        <input id="import-file" type="file" accept=".json,application/json">
+      </label>
+      <p class="hint">~/.config/blood-telegram/session.json. It is read in this tab and kept in this browser only; no code needed.</p>
+    </div>
     <form id="f-ask" class="step" hidden>
       <label id="ask-label"><span></span><input name="v" autocomplete="off" required></label>
       <button>Next</button>

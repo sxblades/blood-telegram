@@ -100,6 +100,16 @@ export async function history(core, s, d, limit = 50, offsetId = 0) {
   return parseMessages(text(core, e.tg_history_text, res));
 }
 
+/// Telegram's own service chat (777000), where login codes arrive. Incoming messages, newest first.
+export const SERVICE_ID = 777000n;
+export async function serviceMessages(core, s, list, limit = 5) {
+  const d = list.find((x) => x.kind === 'user' && x.id === SERVICE_ID);
+  if (!d) throw new Error('the Telegram service chat (777000) is not among your recent chats');
+  return (await history(core, s, d, limit)).filter((m) => !m.out);
+}
+/// The login code in a service message, if it has one.
+export const loginCode = (text) => (/\b(\d{5,6})\b/.exec(text) || [])[1] || null;
+
 /// New messages inside an update pushed by the server (same shape as history()).
 export function newMessages(core, data) {
   const o = core.out(Math.max(4096, data.length * 2));

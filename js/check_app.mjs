@@ -14,7 +14,7 @@ const html = fs.readFileSync(new URL('../web/app.html', import.meta.url), 'utf8'
   .replace(/<link rel="stylesheet" href="app.css">/, () => `<style>${fs.readFileSync(new URL('../web/app.css', import.meta.url), 'utf8')}</style>`);
 const dom = new JSDOM(html, { url: 'http://localhost/web/app.html' });
 const w = dom.window;
-Object.assign(globalThis, { document: w.document, localStorage: w.localStorage });
+Object.assign(globalThis, { document: w.document, localStorage: w.localStorage, FileReader: w.FileReader });
 let reloaded = 0; globalThis.location = { reload: () => reloaded++ };
 
 const dc = new FakeDC();
@@ -37,7 +37,7 @@ check('fresh browser shows only the api_id/api_hash step', shown($('f-api')) && 
 $('f-api').elements.apiId.value = '12345'; $('f-api').elements.apiHash.value = 'fakehash'; submit($('f-api'));
 for (const [label, value] of [['Phone', '+1 555 0100'], ['Code', dc.code], ['2FA', dc.password]]) {
   await until(label + ' prompt', () => !$('f-ask').hidden && $('ask-label').textContent.includes(label));
-  check(label + ' step is the only one on screen', shown($('f-ask')) && !shown($('f-api')));
+  check(label + ' step is the only one on screen', shown($('f-ask')) && !shown($('f-api')) && !shown($('import')));
   $('f-ask').elements.v.value = value; submit($('f-ask'));
 }
 await until('chat list', () => !$('main').hidden && $('chats').children.length > 0);
@@ -69,8 +69,24 @@ await import('../web/app.mjs?reload');
 await until('chat list after reload', () => !$('main').hidden && $('chats').children.length > 0);
 check('reload reuses the saved key (no new handshake, no new code)', dc.log.filter((x) => x === 'req_pq_multi').length === before && dc.log.filter((x) => x === 'sendCode').length === codes);
 
+const saved = w.localStorage.getItem('blood-telegram:session');
 $('logout').dispatchEvent(new w.Event('click'));
 check('log out forgets the session', w.localStorage.getItem('blood-telegram:session') === null && reloaded === 1);
+
+// Import the session.json that js/tg.mjs login writes (same shape) on a fresh page: no code, no new handshake.
+for (const id of ['chats', 'msgs', 'login-log']) $(id).textContent = '';
+$('main').hidden = true;
+await import('../web/app.mjs?import');
+await until('login screen again', () => !$('login').hidden && shown($('import')));
+const pick = (text) => { Object.defineProperty($('import-file'), 'files', { configurable: true, value: [new w.File([text], 'session.json', { type: 'application/json' })] }); $('import-file').dispatchEvent(new w.Event('change')); };
+pick('{"dc": 4, "apiId": 12345, "authKey": "abcd"}');
+await until('import error', () => $('login-log').textContent.includes('import failed'));
+check('a broken session.json is refused and nothing is stored', w.localStorage.getItem('blood-telegram:session') === null && shown($('f-api')));
+const hs = dc.log.filter((x) => x === 'req_pq_multi').length, sc = dc.log.filter((x) => x === 'sendCode').length;
+pick(saved);
+await until('chat list after import', () => shown($('main')) && $('chats').children.length > 0);
+check('imported session opens the chats with no code and no new handshake', dc.log.filter((x) => x === 'req_pq_multi').length === hs && dc.log.filter((x) => x === 'sendCode').length === sc);
+check('imported session is kept for the next visit', JSON.parse(w.localStorage.getItem('blood-telegram:session')).authKey === JSON.parse(saved).authKey);
 
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);
