@@ -156,6 +156,16 @@ const avatarBytes = new Uint8Array(3000); avatarBytes.set([0xff, 0xd8], 0);
 await tg.setProfilePhoto(core, s3, avatarBytes);
 check('profile picture upload', Buffer.from(w.profileUpload).equals(Buffer.from(avatarBytes)));
 
+// bot buttons: inline keyboard (url, callback, copy) and reply keyboard
+const botD = await tg.dialogs(core, s3);
+const bot = botD.peers.find((p) => p.key === 'u50');
+const bh = await tg.history(core, s3, bot);
+const kb = bh.messages.find((m) => m.id === 30).buttons;
+check('inline keyboard rows and kinds', bot.bot && kb.length === 2 && kb[0][0].kind === 'url' && kb[0][0].url === 'https://blood.example/' && kb[0][1].kind === 'callback' && kb[1][0].kind === 'copy' && kb[1][0].url === 'BLOOD-42');
+check('reply keyboard', bh.messages.find((m) => m.id === 31).buttons[0].map((b) => b.kind + ':' + b.text).join() === 'reply:Да,reply:Нет');
+const ans = await tg.botCallback(core, s3, bot, 30, kb[0][1].data);
+check('callback button answer', ans.message === 'Нажато: press:1' && !ans.alert);
+
 // shared media by kind
 const smPeers = (await tg.dialogs(core, s3)).peers;
 const smLinus = smPeers.find((p) => p.key === 'u43'), smTeam = smPeers.find((p) => p.key === 'c9'), smNews = smPeers.find((p) => p.key === 'h100');

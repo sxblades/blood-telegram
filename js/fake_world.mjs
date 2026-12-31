@@ -19,6 +19,7 @@ export class FakeWorld {
     this.homeDc = homeDc;
     this.users = new Map([
       [SELF, { first: 'Ada', last: 'Lovelace', hash: 31337n, username: 'ada', phone: '15550100', self: true, about: 'Analytical engine' }],
+      [50n, { first: 'Blood Bot', hash: 5050n, username: 'blood_bot', bot: true }],
       [44n, { first: 'Alan', last: 'Turing', hash: 4444n, phone: '15550144', status: 'offline' }],
       [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers', username: 'grace_h' }],
       [43n, { first: 'Linus', hash: 98n, status: 'offline' }],
@@ -62,6 +63,13 @@ export class FakeWorld {
         { id: 1, text: 'Новости дня', date: BASE + 100, views: 120 },
         { id: 2, text: 'Вторая новость https://blood.example/post', date: BASE + 7000, views: 80, reactions: { '👍': 3 }, media: { _: 'messageMediaWebPage', webpage: { _: 'webPage', has_large_media: true, id: 8001n, url: 'https://blood.example/post', display_url: 'blood.example/post', hash: 0, type: 'article', site_name: 'Blood Blog', title: 'Telegram на Blood', description: 'Как переписать клиент' } } },
       ], unread: 2, muted: true }],
+      ['u50', { msgs: [
+        { id: 30, from: 'u50', text: 'Выберите действие', date: BASE + 50, markup: { _: 'replyInlineMarkup', rows: [
+          { _: 'keyboardInlineButtonRow', buttons: [{ _: 'keyboardInlineButton', text: 'Сайт', type: { _: 'inlineButtonTypeUrl', url: 'https://blood.example/' } }, { _: 'keyboardInlineButton', text: 'Нажми', type: { _: 'inlineButtonTypeCallback', data: Buffer.from('press:1') } }] },
+          { _: 'keyboardInlineButtonRow', buttons: [{ _: 'keyboardInlineButton', text: 'Код', type: { _: 'inlineButtonTypeCopy', copy_text: 'BLOOD-42' } }] }] } },
+        { id: 31, from: 'u50', text: 'Или ответьте кнопкой', date: BASE + 51, markup: { _: 'replyKeyboardMarkup', resize: true, rows: [
+          { _: 'keyboardButtonRow', buttons: [{ _: 'keyboardButton', text: 'Да', type: { _: 'buttonTypeDefault' } }, { _: 'keyboardButton', text: 'Нет', type: { _: 'buttonTypeDefault' } }] }] } },
+      ], unread: 0 }],
       ['u1000', { msgs: [{ id: 5, date: BASE + 500, media: this.docX(4010n, 'application/x-tgsticker', [{ _: 'documentAttributeSticker', alt: '🎉', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) }, { id: 10, text: 'заметка себе', date: BASE + 600 }], unread: 0 }],
       ['u43', { msgs: [
         { id: 20, from: 'u43', date: BASE + 20, media: this.docX(4001n, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😀', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) },
@@ -114,7 +122,7 @@ export class FakeWorld {
   userTL(id) {
     const u = this.users.get(id);
     return { _: 'user', id, access_hash: u.hash, first_name: u.first, ...(u.last ? { last_name: u.last } : {}), ...(u.username ? { username: u.username } : {}),
-      ...(u.phone ? { phone: u.phone } : {}), self: !!u.self, verified: !!u.verified,
+      ...(u.phone ? { phone: u.phone } : {}), self: !!u.self, verified: !!u.verified, ...(u.bot ? { bot: true, bot_info_version: 1 } : {}),
       ...(u.photo ? { photo: { _: 'userProfilePhoto', photo_id: u.photo, dc_id: this.homeDc, stripped_thumb: Buffer.from([1, 8, 8]) } } : {}),
       ...(u.status === 'online' ? { status: { _: 'userStatusOnline', expires: BASE + 99999 } } : u.status === 'offline' ? { status: { _: 'userStatusOffline', was_online: BASE - 3600 } } : {}) };
   }
@@ -131,7 +139,7 @@ export class FakeWorld {
     const reactions = m.reactions && Object.keys(m.reactions).length ? { reactions: { _: 'messageReactions', results: Object.entries(m.reactions).map(([e, n]) =>
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
-    return { _: 'message', ...base, message: m.text || '', ...media, ...(m.entities ? { entities: m.entities } : {}),
+    return { _: 'message', ...base, message: m.text || '', ...media, ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
       ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
       ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
@@ -284,6 +292,7 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.getBotCallbackAnswer': { this.lastCallback = Buffer.from(q.data).toString(); return { _: 'messages.botCallbackAnswer', message: 'Нажато: ' + this.lastCallback, cache_time: 0 }; }
       case 'messages.getAvailableReactions': {
         const de = (id) => ({ _: 'documentEmpty', id: BigInt(id) });
         const list = [['👍', 'Thumbs Up'], ['❤', 'Red Heart'], ['🔥', 'Fire'], ['🥰', 'Smiling Face with Hearts'], ['👏', 'Clapping Hands'], ['😁', 'Beaming Face'], ['🤔', 'Thinking Face'], ['🤯', 'Exploding Head'], ['😱', 'Screaming Face'], ['🎉', 'Party Popper'], ['🤩', 'Star-Struck'], ['🙏', 'Folded Hands'], ['🐳', 'Spouting Whale', 'premium'], ['💩', 'Pile of Poo', 'inactive']];

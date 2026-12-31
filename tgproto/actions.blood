@@ -1164,3 +1164,26 @@ pub fn req_send_quoted(kind: u32, id: i64, access_hash: i64, text: str, random_i
     tgproto.tl.fns.MessagesSendMessage { peer: input_peer(kind, id, access_hash), reply_to: .Some(rt), message: text.clone(), random_id, entities: entities_in(entities) }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- bot buttons ----------
+
+pub fn req_bot_callback(kind: u32, id: i64, access_hash: i64, msg_id: i32, data: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetBotCallbackAnswer { peer: input_peer(kind, id, access_hash), msg_id, data: .Some(data.to_vec()) }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VCallbackAnswer {
+    pub message: str
+    pub alert: bool
+    pub url: str
+}
+
+pub fn callback_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesBotCallbackAnswer.read(mut r) catch { e => fail api("messages.BotCallbackAnswer decode at ${e.at}, id ${e.id}") }
+    let out = VCallbackAnswer { message: "", alert: false, url: "" }
+    if v is .MessagesBotCallbackAnswer(x) { out.message = (x.message ?? "").clone(); out.alert = x.alert; out.url = (x.url ?? "").clone() }
+    std.json.encode(out)
+}

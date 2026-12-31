@@ -514,6 +514,27 @@ click($('info').querySelector(`.sh-body [data-jump="${voiceId}"]`));
 await until('jumped', () => $('info').hidden && $('msgs').querySelector(`[data-id="${voiceId}"]`));
 check('a shared item jumps to its message', true);
 
+// bot buttons: inline keyboard and reply keyboard
+click(row('Blood Bot'));
+await until('bot chat', () => $('title').textContent === 'Blood Bot' && $$('#msgs .kb button').length === 3);
+check('inline keyboard under the bot message', $$('#msgs .kb-row').length === 2 && $('msgs').querySelector('[data-kb="url"]').textContent.includes('Сайт'));
+click($('msgs').querySelector('[data-kb="callback"]'));
+await until('callback answer', () => $('toast').textContent === 'Нажато: press:1');
+check('a callback button shows the bot answer', world.lastCallback === 'press:1');
+click($('msgs').querySelector('[data-kb="url"]'));
+await until('open link sheet', () => !$('modal').hidden && $('modal').textContent.includes('https://blood.example/'));
+click($('modal').querySelector('[data-x="ok"]'));
+check('a link button asks before opening', T.app.st.lastOpened === 'https://blood.example/');
+click($('msgs').querySelector('[data-kb="copy"]'));
+await until('copied', () => T.app.st.lastCopied === 'BLOOD-42');
+check('a copy button copies its text', true);
+check('reply keyboard above the composer', !$('reply-kb').hidden && $$('#reply-kb button').map((b) => b.textContent).join() === 'Да,Нет');
+click($$('#reply-kb button')[0]);
+await until('keyboard reply sent', () => world.dialogs.get('u50').msgs.at(-1).text === 'Да');
+check('a reply-keyboard button sends its text', true);
+click($('kb-toggle'));
+check('the keyboard can be hidden', $('reply-kb').hidden && !$('kb-toggle').hidden);
+
 // network drop: banner, reconnect and the messages that came meanwhile
 dc.dropAll();
 await until('banner', () => !$('conn').hidden);

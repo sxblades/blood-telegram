@@ -334,6 +334,7 @@ function renderMessages(toBottom = false) {
   });
   $('msgs').innerHTML = html;
   for (const li of $('msgs').querySelectorAll('.msg')) wireMsg(li);
+  renderReplyKeyboard(k, list);
   fillAvatars($('msgs'));
   for (const box of $('msgs').querySelectorAll('.photo[data-id]')) loadPhoto(box);
   for (const box of $('msgs').querySelectorAll('.sticker-box[data-id], .video[data-id]')) loadInline(box);
@@ -377,7 +378,8 @@ function msgHtml(m, first, last) {
   const wp = md?.type === 'webpage' ? `<a class="wp ${md.kind}" ${safeUrl ? `href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer"` : ''}>${md.site ? `<b class="site">${esc(md.site)}</b>` : ''}${md.title ? `<b>${esc(md.title)}</b>` : ''}${md.description ? `<span class="desc">${esc(md.description)}</span>` : ''}${md.kind ? `<span class="photo" data-id="${m.id}"></span>` : ''}</a>` : '';
   const av = group && !m.out ? avatar(m.from) : '';
   const sticker = md?.type === 'doc' && md.kind === 'sticker' && !m.text ? 'sticker' : '';
-  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${wp}${meta}${reacts}</div></li>`;
+  const inline = m.buttons?.length && m.buttons[0][0]?.kind !== 'reply' ? `<div class="kb">${m.buttons.map((row) => `<div class="kb-row">${row.map((b, j) => `<button data-kb="${esc(b.kind)}" data-kbu="${esc(b.url || '')}" data-kbd="${esc(b.data || '')}">${esc(b.text)}${b.kind === 'url' ? ' ↗' : b.kind === 'copy' ? ' ⧉' : ''}</button>`).join('')}</div>`).join('')}</div>` : '';
+  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${wp}${meta}${reacts}</div>${inline}</li>`;
 }
 
 function albumHtml(group, first, last) {
@@ -398,6 +400,7 @@ function wireMsg(li) {
   li.ondblclick = () => startReply(id);
   for (const sp of li.querySelectorAll('.spoiler')) sp.onclick = () => sp.classList.add('show');
   const q = li.querySelector('.quote'); if (q) q.onclick = () => jumpTo(Number(q.dataset.to));
+  for (const b of li.querySelectorAll('[data-kb]')) b.onclick = (e) => { e.stopPropagation(); pressButton(id, b); };
   for (const mm of li.querySelectorAll('.mention[data-peer], .mention[data-user], .mention[data-tag]')) mm.onclick = (e) => { if (st.selected) return; e.stopPropagation(); onMentionClick(mm); };
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
@@ -925,6 +928,38 @@ async function setMuted(k, on) {
 }
 function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
 
+// ---------- bot buttons ----------
+function openLinkAsk(url) {
+  const safe = /^https?:\/\//i.test(url) ? url : '';
+  if (!safe) { toast(t('badLink')); return; }
+  const sheet = modal(`<h3>${t('openLink')}</h3><p class="wrap">${esc(safe)}</p><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('open')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; st.lastOpened = safe; globalThis.open?.(safe, '_blank', 'noopener,noreferrer'); };
+}
+async function pressButton(id, b) {
+  const k = st.open, kind = b.dataset.kb;
+  if (kind === 'url') openLinkAsk(b.dataset.kbu);
+  else if (kind === 'copy') { try { await globalThis.navigator?.clipboard?.writeText(b.dataset.kbu); } catch {} st.lastCopied = b.dataset.kbu; toast(t('copied')); }
+  else if (kind === 'callback') {
+    b.classList.add('busy');
+    try {
+      const a = await tg.botCallback(core, s, peer(k), id, b.dataset.kbd);
+      if (a.url) openLinkAsk(a.url);
+      else if (a.message && a.alert) { const sheet = modal(`<p class="wrap">${esc(a.message)}</p><div class="actions"><button data-x="ok">OK</button></div>`); sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; }; }
+      else if (a.message) toast(a.message);
+    } catch (err) { toast(err.message); } finally { b.classList.remove('busy'); }
+  } else toast(t('unsupportedButton'));
+}
+/// A bot's reply keyboard: the newest message with one, shown above the composer; a button sends its text.
+function renderReplyKeyboard(k, list) {
+  const box = $('reply-kb'); if (!box) return;
+  const m = [...list].reverse().find((x) => !x.out && x.buttons?.length && x.buttons[0][0]?.kind === 'reply');
+  if (!m || st.kbHidden?.[k] === m.id) { box.hidden = true; box.innerHTML = ''; $('kb-toggle').hidden = !m; return; }
+  box.hidden = false; $('kb-toggle').hidden = false;
+  box.innerHTML = m.buttons.map((row) => `<div class="kb-row">${row.map((b) => `<button type="button">${esc(b.text)}</button>`).join('')}</div>`).join('');
+  for (const b of box.querySelectorAll('button')) b.onclick = () => { $('text').value = b.textContent; send(); };
+}
+
 // ---------- scheduled messages ----------
 async function loadScheduled(k) {
   try { const r = await tg.scheduled(core, s, peer(k) || { is_self: true }); addPeers(r.peers); st.sched[k] = r.messages; if (st.open === k) { $('sched-btn').hidden = !r.messages.length; $('sched-btn').title = `${t('scheduled')}: ${r.messages.length}`; } return r.messages; }
@@ -1432,6 +1467,10 @@ function wire() {
   $('sel-fwd').onclick = () => forwardMsg([...st.selected]);
   $('sel-del').onclick = () => deleteSelected();
   $('mic').onclick = () => toggleRecording();
+  $('kb-toggle').onclick = () => {
+    const k = st.open, m = [...sorted(k)].reverse().find((x) => !x.out && x.buttons?.[0]?.[0]?.kind === 'reply'); if (!m) return;
+    st.kbHidden ||= {}; st.kbHidden[k] = st.kbHidden[k] === m.id ? 0 : m.id; renderReplyKeyboard(k, sorted(k));
+  };
   $('send').oncontextmenu = (e) => { e.preventDefault(); const ctx = $('ctx'); ctx.innerHTML = `<button data-a="later">📅 ${t('sendLater')}</button>`; ctx.hidden = false; ctx.style.left = Math.max(0, e.clientX - 200) + 'px'; ctx.style.top = Math.max(0, e.clientY - 60) + 'px'; ctx.querySelector('[data-a]').onclick = () => { closePopups(); scheduleSend(); }; };
   $('sched-btn').onclick = () => showScheduled();
   $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };

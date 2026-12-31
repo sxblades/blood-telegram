@@ -261,3 +261,10 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 .viewer.gallery.zoom img { transform: scale(1.8); cursor: zoom-out; } .viewer.gallery figcaption { margin-top: 8px; max-width: 70ch; text-align: center; }
 .viewer.gallery .nav { align-self: center; font-size: 42px; color: #fff; background: none; border: 0; cursor: pointer; opacity: .7; } .viewer.gallery .nav:hover { opacity: 1; }
 .ctx .react.all { display: grid; grid-template-columns: repeat(7, 1fr); max-height: 220px; overflow: auto; } .ctx .react .more { opacity: .6; }
+
+.msg .kb { display: grid; gap: 4px; margin-top: 4px; max-width: min(420px, 85%); } .msg.out .kb { margin-left: auto; }
+.kb-row { display: flex; gap: 4px; } .kb-row button { flex: 1; padding: 8px 10px; border-radius: 10px; border: 0; background: rgba(0,0,0,.25); color: #fff; backdrop-filter: blur(6px); cursor: pointer; font: inherit; }
+[data-theme="light"] .msg .kb-row button { background: rgba(80,110,60,.45); } .kb-row button.busy { opacity: .5; }
+.reply-kb { display: grid; gap: 6px; padding: 8px; background: var(--side); border-top: 1px solid var(--line); max-height: 40vh; overflow: auto; }
+.reply-kb .kb-row button { background: var(--hover); color: var(--text); }
+.wrap { word-break: break-all; }

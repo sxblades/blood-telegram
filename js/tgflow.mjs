@@ -127,6 +127,11 @@ export async function messageLink(core, s, peer, msgId) {
   return json(core, core.e.tg_link_json, await s.invoke(build(core, (a, b) => core.e.tg_req_message_link(BigInt(peer.id), BigInt(peer.access_hash), msgId, a, b))));
 }
 
+/// Presses a bot's callback button: {message, alert, url}.
+export async function botCallback(core, s, peer, msgId, dataHex) {
+  const data = Uint8Array.from((dataHex || '').match(/../g) || [], (h) => parseInt(h, 16));
+  return json(core, core.e.tg_callback_json, await s.invoke(build(core, (a, b) => core.e.tg_req_bot_callback(...peerArgs(peer), msgId, ...core.put(data), a, b), data.length + 256)));
+}
 /// Reactions the server offers: [{emoji, title, premium}].
 export async function availableReactions(core, s) {
   return json(core, core.e.tg_reactions_json, await s.invoke(build(core, (a, b) => core.e.tg_req_available_reactions(a, b))));

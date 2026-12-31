@@ -698,6 +698,15 @@ pub fn tg_req_send_quoted(kind: u32, id: i64, access_hash: i64, text: [u8], rand
     put_out(req_send_quoted(kind, id, access_hash, utf8(text), random_id, reply_to, utf8(entities), utf8(quote), quote_offset), mut out)
 }
 
+@export("tg_req_bot_callback")
+pub fn tg_req_bot_callback(kind: u32, id: i64, access_hash: i64, msg_id: i32, data: [u8], mut out: [u8]) -> i32 { put_out(req_bot_callback(kind, id, access_hash, msg_id, data), mut out) }
+
+@export("tg_callback_json")
+pub fn tg_callback_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = callback_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }
