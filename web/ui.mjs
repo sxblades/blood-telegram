@@ -1,0 +1,182 @@
+// Pure helpers for the page: text formatting (Telegram entities both ways), dates, sizes, avatars, strings.
+// No DOM access here, so js/check_ui.mjs can test it in plain Node.
+
+export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- strings (Russian and English) ----------
+const STR = {
+  ru: {
+    chats: 'Чаты', all: 'Все чаты', archive: 'Архив', saved: 'Избранное', settings: 'Настройки', night: 'Ночной режим', logout: 'Выйти',
+    search: 'Поиск', searchChats: 'Чаты и люди', searchMessages: 'Сообщения', nothing: 'Ничего не найдено', message: 'Сообщение',
+    online: 'в сети', recently: 'был(а) недавно', lastWeek: 'был(а) на этой неделе', lastMonth: 'был(а) в этом месяце', lastSeen: 'был(а) в сети',
+    members: 'участников', subscribers: 'подписчиков', typing: 'печатает…', you: 'Вы', today: 'Сегодня', yesterday: 'Вчера',
+    reply: 'Ответить', edit: 'Изменить', copy: 'Копировать текст', forward: 'Переслать', del: 'Удалить', delAll: 'Удалить у всех', delMe: 'Удалить у меня',
+    editing: 'Редактирование', replyTo: 'Ответ', forwardTo: 'Переслать в…', forwarded: 'Переслано от', edited: 'изм.', cancel: 'Отмена', save: 'Сохранить',
+    mute: 'Выключить уведомления', unmute: 'Включить уведомления', muted: 'без звука', info: 'Информация', bio: 'О себе', username: 'Имя пользователя', phone: 'Телефон',
+    profile: 'Мой профиль', editProfile: 'Изменить профиль', first: 'Имя', last: 'Фамилия', general: 'Основные', notifications: 'Уведомления',
+    privacy: 'Конфиденциальность', sessions: 'Активные сеансы', terminate: 'Завершить', thisDevice: 'Это устройство', folders: 'Папки с чатами',
+    language: 'Язык', theme: 'Тема', themeLight: 'Светлая', themeDark: 'Тёмная', themeSystem: 'Как в системе', accent: 'Цвет акцента',
+    textSize: 'Размер текста', enterSends: 'Отправка по Enter', desktopNotes: 'Уведомления на рабочем столе', sound: 'Звук', previews: 'Показывать текст',
+    about: 'О клиенте', core: 'Ядро MTProto на Blood (WebAssembly)', data: 'Данные', clearCache: 'Очистить кэш файлов', download: 'Скачать',
+    attach: 'Прикрепить', sendPhoto: 'Отправить как фото', sendFile: 'Отправить файлом', caption: 'Подпись', uploading: 'Загрузка', loading: 'Загрузка…',
+    pickChat: 'Выберите чат, чтобы начать переписку', readOnly: 'Только чтение', photo: 'Фото', video: 'Видео', voice: 'Голосовое сообщение',
+    round: 'Видеосообщение', gif: 'GIF', sticker: 'Стикер', file: 'Файл', audio: 'Аудио', service: 'Сервисное сообщение', emoji: 'Эмодзи',
+    commonChats: 'общих чатов', back: 'Назад', close: 'Закрыть', jump: 'К последним', unread: 'Непрочитанные', spoiler: 'спойлер', pinned: 'Закреплён',
+  },
+  en: {
+    chats: 'Chats', all: 'All chats', archive: 'Archive', saved: 'Saved Messages', settings: 'Settings', night: 'Night mode', logout: 'Log out',
+    search: 'Search', searchChats: 'Chats and people', searchMessages: 'Messages', nothing: 'Nothing found', message: 'Message',
+    online: 'online', recently: 'last seen recently', lastWeek: 'last seen within a week', lastMonth: 'last seen within a month', lastSeen: 'last seen',
+    members: 'members', subscribers: 'subscribers', typing: 'typing…', you: 'You', today: 'Today', yesterday: 'Yesterday',
+    reply: 'Reply', edit: 'Edit', copy: 'Copy text', forward: 'Forward', del: 'Delete', delAll: 'Delete for everyone', delMe: 'Delete for me',
+    editing: 'Editing', replyTo: 'Reply to', forwardTo: 'Forward to…', forwarded: 'Forwarded from', edited: 'edited', cancel: 'Cancel', save: 'Save',
+    mute: 'Mute', unmute: 'Unmute', muted: 'muted', info: 'Info', bio: 'Bio', username: 'Username', phone: 'Phone',
+    profile: 'My profile', editProfile: 'Edit profile', first: 'First name', last: 'Last name', general: 'General', notifications: 'Notifications',
+    privacy: 'Privacy and security', sessions: 'Active sessions', terminate: 'Terminate', thisDevice: 'This device', folders: 'Chat folders',
+    language: 'Language', theme: 'Theme', themeLight: 'Light', themeDark: 'Dark', themeSystem: 'System', accent: 'Accent color',
+    textSize: 'Text size', enterSends: 'Send with Enter', desktopNotes: 'Desktop notifications', sound: 'Sound', previews: 'Show message text',
+    about: 'About', core: 'MTProto core in Blood (WebAssembly)', data: 'Data', clearCache: 'Clear file cache', download: 'Download',
+    attach: 'Attach', sendPhoto: 'Send as photo', sendFile: 'Send as file', caption: 'Caption', uploading: 'Uploading', loading: 'Loading…',
+    pickChat: 'Select a chat to start messaging', readOnly: 'Read only', photo: 'Photo', video: 'Video', voice: 'Voice message',
+    round: 'Video message', gif: 'GIF', sticker: 'Sticker', file: 'File', audio: 'Audio', service: 'Service message', emoji: 'Emoji',
+    commonChats: 'chats in common', back: 'Back', close: 'Close', jump: 'Jump to latest', unread: 'Unread', spoiler: 'spoiler', pinned: 'Pinned',
+  },
+};
+let lang = 'ru';
+export const setLang = (l) => { lang = STR[l] ? l : 'ru'; };
+export const getLang = () => lang;
+export const t = (k) => STR[lang][k] ?? STR.en[k] ?? k;
+
+// ---------- dates and sizes ----------
+const pad = (n) => String(n).padStart(2, '0');
+export const clock = (unix) => { const d = new Date(unix * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+export function listTime(unix, now = new Date()) {
+  const d = new Date(unix * 1000);
+  if (sameDay(d, now)) return clock(unix);
+  if (now - d < 6 * 86400e3 && d < now) return d.toLocaleDateString(lang, { weekday: 'short' });
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)}`;
+}
+export function dayLabel(unix, now = new Date()) {
+  const d = new Date(unix * 1000), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (sameDay(d, now)) return t('today');
+  if (sameDay(d, y)) return t('yesterday');
+  return d.toLocaleDateString(lang, { day: 'numeric', month: 'long', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+}
+export const dayKey = (unix) => { const d = new Date(unix * 1000); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+export const size = (n) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
+export const duration = (s) => `${Math.floor(s / 60)}:${pad(s % 60)}`;
+
+export function statusText(p, now = Date.now() / 1000) {
+  if (!p) return '';
+  if (p.kind === 'channel') return p.members ? `${p.members.toLocaleString(lang)} ${p.broadcast ? t('subscribers') : t('members')}` : '';
+  if (p.kind === 'chat') return p.members ? `${p.members} ${t('members')}` : '';
+  if (p.bot) return 'bot';
+  const s = p.status || '';
+  if (s === 'online') return t('online');
+  if (s === 'recently') return t('recently');
+  if (s === 'last week') return t('lastWeek');
+  if (s === 'last month') return t('lastMonth');
+  if (s.startsWith('offline:')) { const ts = Number(s.slice(8)); return `${t('lastSeen')} ${now - ts < 86400 ? clock(ts) : listTime(ts)}`; }
+  return '';
+}
+
+// ---------- avatars ----------
+const COLORS = ['#e17076', '#7bc862', '#e5ca77', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774'];
+export const avatarColor = (id) => COLORS[Number(BigInt(id || 0) % 7n)];
+export function initials(name) {
+  const w = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  const pick = (s) => [...s][0] || '';
+  return ((w[0] ? pick(w[0]) : '?') + (w[1] ? pick(w[1]) : '')).toUpperCase();
+}
+
+// ---------- entities -> HTML ----------
+const SAFE_URL = /^(https?:\/\/|tg:\/\/|mailto:)/i;
+export function linkHref(url) {
+  if (SAFE_URL.test(url)) return url;
+  if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(url)) return 'https://' + url;
+  return null;
+}
+const ORDER = ['pre', 'blockquote', 'text_url', 'url', 'email', 'mention', 'mention_name', 'hashtag', 'bold', 'italic', 'underline', 'strike', 'spoiler', 'code'];
+function wrap(type, inner, e, raw) {
+  switch (type) {
+    case 'bold': return `<b>${inner}</b>`;
+    case 'italic': return `<i>${inner}</i>`;
+    case 'underline': return `<u>${inner}</u>`;
+    case 'strike': return `<s>${inner}</s>`;
+    case 'code': return `<code>${inner}</code>`;
+    case 'pre': return `<pre>${inner}</pre>`;
+    case 'blockquote': return `<blockquote>${inner}</blockquote>`;
+    case 'spoiler': return `<span class="spoiler" title="${t('spoiler')}">${inner}</span>`;
+    case 'text_url': case 'url': { const h = linkHref(type === 'url' ? raw : e.url); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner; }
+    case 'email': return `<a href="mailto:${esc(raw)}">${inner}</a>`;
+    case 'mention': case 'mention_name': case 'hashtag': return `<span class="mention">${inner}</span>`;
+  }
+  return inner;
+}
+/// Message text with its entities as safe HTML. Offsets are UTF-16 units, like JS strings.
+export function richText(text, entities = []) {
+  const ents = entities.filter((e) => ORDER.includes(e.type) && e.length > 0 && e.offset >= 0 && e.offset < text.length);
+  const cuts = new Set([0, text.length]);
+  for (const e of ents) { cuts.add(e.offset); cuts.add(Math.min(text.length, e.offset + e.length)); }
+  const pts = [...cuts].sort((a, b) => a - b);
+  let html = '';
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], raw = text.slice(a, b);
+    let inner = esc(raw).replace(/\n/g, '<br>');
+    const on = ents.filter((e) => e.offset <= a && e.offset + e.length >= b).sort((x, y) => ORDER.indexOf(y.type) - ORDER.indexOf(x.type));
+    for (const e of on) inner = wrap(e.type, inner, e, text.slice(e.offset, e.offset + e.length));
+    html += inner;
+  }
+  return html;
+}
+
+// ---------- composer markdown -> entities ----------
+// **bold**  __italic__  ~~strike~~  ||spoiler||  `code`  ```pre```  [text](https://link)
+const MD = [
+  [/```(?:([\w+-]+)\n)?([\s\S]+?)```/y, (m) => ({ type: 'pre', text: m[2], url: m[1] || '' })],
+  [/`([^`\n]+)`/y, (m) => ({ type: 'code', text: m[1] })],
+  [/\*\*([\s\S]+?)\*\*/y, (m) => ({ type: 'bold', text: m[1] })],
+  [/__([\s\S]+?)__/y, (m) => ({ type: 'italic', text: m[1] })],
+  [/~~([\s\S]+?)~~/y, (m) => ({ type: 'strike', text: m[1] })],
+  [/\|\|([\s\S]+?)\|\|/y, (m) => ({ type: 'spoiler', text: m[1] })],
+  [/\[([^\]\n]+)\]\(((?:https?:\/\/|tg:\/\/)[^)\s]+)\)/y, (m) => ({ type: 'text_url', text: m[1], url: m[2] })],
+];
+export function parseMarkdown(src) {
+  let out = '', i = 0; const entities = [];
+  while (i < src.length) {
+    let hit = null;
+    for (const [re, mk] of MD) { re.lastIndex = i; const m = re.exec(src); if (m) { hit = [m, mk(m)]; break; } }
+    if (!hit) { out += src[i]; i++; continue; }
+    const [m, e] = hit;
+    if (e.type !== 'pre' && e.type !== 'code' && e.type !== 'text_url') {
+      // Formatting can nest: parse the inside and shift its entities.
+      const inner = parseMarkdown(e.text);
+      entities.push({ type: e.type, offset: out.length, length: inner.text.length });
+      for (const x of inner.entities) entities.push({ ...x, offset: x.offset + out.length });
+      out += inner.text;
+    } else {
+      entities.push({ type: e.type, offset: out.length, length: e.text.length, ...(e.url ? { url: e.url } : {}) });
+      out += e.text;
+    }
+    i += m[0].length;
+  }
+  return { text: out, entities };
+}
+
+// ---------- previews ----------
+export function mediaLabel(m) {
+  if (!m) return '';
+  if (m.type === 'photo') return t('photo');
+  if (m.type === 'other') return m.label;
+  if (m.type === 'doc') {
+    if (m.kind === 'sticker') return `${m.emoji || ''} ${t('sticker')}`.trim();
+    if (m.kind === 'file') return m.name || t('file');
+    if (m.kind === 'audio') return m.label || m.name || t('audio');
+    return t(m.kind);
+  }
+  return '';
+}
+export const previewText = (m) => m ? (m.service ? m.service : [mediaLabel(m.media), m.text].filter(Boolean).join(m.text && m.media ? ', ' : '')) : '';
+export const QUICK_REACTIONS = ['👍', '❤', '🔥', '😂', '😮', '😢', '🙏', '👎'];
+export const EMOJI = '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮 😯 😲 😳 🥺 😢 😭 😤 😠 😡 🤯 😱 😨 😰 😥 😓 🤤 😴 🥱 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤠 🥳 😎 🤓 🧐 👍 👎 👌 ✌ 🤞 🤟 🤘 👋 👏 🙌 🙏 💪 ❤ 🧡 💛 💚 💙 💜 🖤 💔 💯 🔥 ⭐ ✨ 🎉 🎁 ✅ ❌ ⚡ 💡 📌 🚀'.split(' ');

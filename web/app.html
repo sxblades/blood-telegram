@@ -2,32 +2,33 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>blood-telegram</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Telegram on Blood</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div class="scan"></div>
 
 <section id="login" class="screen" hidden>
-  <div class="card frame">
-    <h1>blood<span>/</span>telegram</h1>
-    <p class="muted">MTProto core in Blood, running as WebAssembly in this tab.</p>
+  <div class="card">
+    <div class="logo">✈</div>
+    <h1>Telegram <span>on Blood</span></h1>
+    <p class="muted" data-t="core"></p>
     <form id="f-api" class="step">
       <label>api_id <input name="apiId" inputmode="numeric" autocomplete="off" required></label>
       <label>api_hash <input name="apiHash" autocomplete="off" required></label>
-      <p class="hint">Your own, from my.telegram.org → API development tools. Kept in this browser only.</p>
-      <button>Continue</button>
+      <p class="hint">my.telegram.org → API development tools. Kept in this browser only.</p>
+      <button class="primary">Continue</button>
     </form>
     <div id="import" class="step">
       <label class="file">Already signed in with js/tg.mjs? Import session.json
         <input id="import-file" type="file" accept=".json,application/json">
       </label>
-      <p class="hint">~/.config/blood-telegram/session.json. It is read in this tab and kept in this browser only; no code needed.</p>
+      <p class="hint">~/.config/blood-telegram/session.json is read in this tab and kept in this browser only; no code needed.</p>
     </div>
     <form id="f-ask" class="step" hidden>
       <label id="ask-label"><span></span><input name="v" autocomplete="off" required></label>
-      <button>Next</button>
+      <button class="primary">Next</button>
     </form>
     <pre id="login-log" class="log"></pre>
   </div>
@@ -35,19 +36,56 @@
 
 <section id="main" class="screen" hidden>
   <aside id="side">
-    <header class="bar"><b>Chats</b><button id="logout" class="ghost" title="Forget the session in this browser">log out</button></header>
+    <header class="side-top">
+      <button id="menu-btn" class="icon" title="Menu" aria-label="Menu"><span class="burger"></span></button>
+      <button id="search-back" class="icon" hidden aria-label="Back">←</button>
+      <input id="search" type="search" autocomplete="off">
+    </header>
+    <nav id="folders"></nav>
+    <div id="menu" class="popup" hidden>
+      <button data-act="saved">🔖 <span data-t="saved"></span></button>
+      <button data-act="archive">🗄 <span data-t="archive"></span></button>
+      <button data-act="settings">⚙ <span data-t="settings"></span></button>
+      <button data-act="night">🌙 <span data-t="night"></span></button>
+      <button data-act="logout" class="danger">⎋ <span data-t="logout"></span></button>
+    </div>
+    <div id="archive-bar" class="sub-bar" hidden><button class="icon back" aria-label="Back">←</button><b data-t="archive"></b></div>
     <ul id="chats"></ul>
-    <footer id="stat" class="muted"></footer>
+    <div id="results" hidden></div>
+    <section id="settings" class="panel" hidden></section>
+    <footer id="stat"></footer>
   </aside>
+
   <main id="chat">
-    <header class="bar"><b id="title">Pick a chat</b><span id="sub" class="muted"></span></header>
-    <ol id="msgs"></ol>
+    <div id="empty" class="empty"><span data-t="pickChat"></span></div>
+    <header id="chat-head" hidden>
+      <button id="chat-back" class="icon" aria-label="Back">←</button>
+      <div class="avatar" id="head-avatar"></div>
+      <div class="who"><b id="title"></b><span id="sub"></span></div>
+      <button id="chat-search-btn" class="icon" aria-label="Search">⌕</button>
+      <button id="info-btn" class="icon" aria-label="Info">ⓘ</button>
+    </header>
+    <div id="chat-search" class="sub-bar" hidden><input id="chat-search-q" type="search"><span id="chat-search-n"></span><button class="icon close" aria-label="Close">✕</button></div>
+    <div id="msgs-wrap" hidden><ol id="msgs"></ol></div>
+    <button id="jump" class="fab" hidden aria-label="Jump to latest">⌄<span id="jump-n"></span></button>
+    <div id="bar" class="compose-bar" hidden><div class="line"></div><div class="body"><b></b><span></span></div><button class="icon close" aria-label="Cancel">✕</button></div>
     <form id="composer" hidden>
-      <textarea id="text" rows="1" placeholder="Message"></textarea>
-      <button>Send</button>
+      <button type="button" id="emoji-btn" class="icon" aria-label="Emoji">☺</button>
+      <textarea id="text" rows="1"></textarea>
+      <button type="button" id="attach-btn" class="icon" aria-label="Attach">📎</button>
+      <input id="file" type="file" multiple hidden>
+      <button id="send" class="send" aria-label="Send">➤</button>
     </form>
+    <div id="readonly" class="readonly" hidden><button id="mute-btn"></button></div>
+    <div id="emoji" class="popup emoji" hidden></div>
   </main>
+
+  <aside id="info" hidden></aside>
 </section>
+
+<div id="ctx" class="popup ctx" hidden></div>
+<div id="modal" class="modal" hidden><div class="sheet"></div></div>
+<div id="toast" hidden></div>
 
 <script type="module" src="app.mjs"></script>
 </body>

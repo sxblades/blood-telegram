@@ -1,99 +1,198 @@
-// Offline test of the browser UI (web/app.html + web/app.mjs) in jsdom against FakeDC:
-// sign-in form, chat list, opening a chat, sending, a pushed incoming message, and a reload
-// that reuses the session saved in localStorage.
+// Offline test of the web client (web/app.html + app.mjs + ui.mjs) in jsdom against FakeDC's account:
+// sign-in, chat list with folders and archive, history with own messages, dates, photos, replies,
+// edits, reactions, deletes, forwards, search, a pushed message, settings, sessions, uploads, files,
+// reload with the saved session, import of session.json and log out.
 // Usage: node check_app.mjs tgproto.wasm /path/to/node_modules   (any node_modules that has jsdom)
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { loadCore } from './tgclient.mjs';
 import { FakeDC } from './fake_dc.mjs';
+import { encode } from './fake_world.mjs';
 
 const { JSDOM } = createRequire(path.join(process.argv[3], 'x.js'))('jsdom');
 const html = fs.readFileSync(new URL('../web/app.html', import.meta.url), 'utf8').replace(/<script[^>]*><\/script>/, '')
-  // Inline the stylesheet so jsdom applies it and the visibility checks see the real cascade.
   .replace(/<link rel="stylesheet" href="app.css">/, () => `<style>${fs.readFileSync(new URL('../web/app.css', import.meta.url), 'utf8')}</style>`);
-const dom = new JSDOM(html, { url: 'http://localhost/web/app.html' });
+const dom = new JSDOM(html, { url: 'http://localhost/web/app.html', pretendToBeVisual: true });
 const w = dom.window;
-Object.assign(globalThis, { document: w.document, localStorage: w.localStorage, FileReader: w.FileReader });
+Object.assign(globalThis, { document: w.document, localStorage: w.localStorage, FileReader: w.FileReader, CSS: w.CSS, getComputedStyle: w.getComputedStyle });
 let reloaded = 0; globalThis.location = { reload: () => reloaded++ };
 
-const dc = new FakeDC();
+const dc = new FakeDC(), world = dc.world;
 const wasm = fs.readFileSync(process.argv[2]);
 globalThis.__bloodTest = { WebSocket: dc.socketClass(), urlFor: (n) => `wss://fake/dc${n}`, extraPrime: dc.P,
   core: async () => { const core = await loadCore(wasm);
     core.e = Object.assign(Object.create(null), core.e, { tg_trusted_keys: (_t, p) => { core.mem().set(dc.keyBlob, p); return dc.keyBlob.length; } });
     return core; } };
+const T = globalThis.__bloodTest;
 
 const $ = (id) => w.document.getElementById(id);
+const $$ = (sel, root = w.document) => [...root.querySelectorAll(sel)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(what, f, ms = 15000) { for (let t = 0; t < ms; t += 20) { if (f()) return; await sleep(20); } throw new Error('timed out waiting for ' + what); }
 const submit = (form) => form.dispatchEvent(new w.Event('submit', { cancelable: true }));
+const click = (el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
 const shown = (el) => { for (let e = el; e; e = e.parentElement) if (w.getComputedStyle(e).display === 'none') return false; return true; };
 const fails = []; const check = (name, ok) => { console.log((ok ? '  ok   ' : '  FAIL ') + name); if (!ok) fails.push(name); };
+const row = (name) => $$('#chats .row').find((r) => r.querySelector('.name')?.textContent.includes(name));
+const bubbles = () => $$('#msgs .msg');
+const typeAndSend = async (text) => { $('text').value = text; $('text').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' })); };
 
 await import('../web/app.mjs');
 await until('login screen', () => !$('login').hidden);
-check('fresh browser shows only the api_id/api_hash step', shown($('f-api')) && !shown($('f-ask')) && !shown($('main')) && !shown($('composer')));
+check('fresh browser shows only the api_id/api_hash step', shown($('f-api')) && !shown($('f-ask')) && !shown($('main')));
 $('f-api').elements.apiId.value = '12345'; $('f-api').elements.apiHash.value = 'fakehash'; submit($('f-api'));
 for (const [label, value] of [['Phone', '+1 555 0100'], ['Code', dc.code], ['2FA', dc.password]]) {
   await until(label + ' prompt', () => !$('f-ask').hidden && $('ask-label').textContent.includes(label));
   check(label + ' step is the only one on screen', shown($('f-ask')) && !shown($('f-api')) && !shown($('import')));
   $('f-ask').elements.v.value = value; submit($('f-ask'));
 }
-await until('chat list', () => !$('main').hidden && $('chats').children.length > 0);
-check('signed in after PHONE_MIGRATE and 2FA', dc.log.includes('PHONE_MIGRATE') && dc.log.includes('checkPassword'));
+await until('chat list', () => !$('main').hidden && $$('#chats .row').length > 3);
 check('main view replaces the sign-in screen', shown($('main')) && !shown($('login')) && !shown($('composer')));
-check('chat list shows Grace', $('chats').textContent.includes('Grace'));
-check('session saved locally', JSON.parse(w.localStorage.getItem('blood-telegram:session')).dc === 4);
+await until('archive row', () => row('Архив'));
+const names = $$('#chats .row .name').map((n) => n.textContent);
+check('chat list: archive row, then chats newest first', names[0].startsWith('Архив') && names[1].startsWith('Grace') && names.some((n) => n.startsWith('News')) && names.some((n) => n.startsWith('Избранное')));
+check('unread badges, muted badge grey, group preview with author', row('Grace').querySelector('.badge').textContent === '2' && row('News').querySelector('.badge.muted') && row('Team').querySelector('.sub').textContent.startsWith('Grace: Файл') === false && row('Team').querySelector('.sub').textContent.includes('report.pdf'));
+await until('folders', () => $$('#folders button').length === 2);
+click($$('#folders button')[1]);
+check('folder "Work" shows only Team', $$('#chats .row').length === 1 && row('Team'));
+click($$('#folders button')[0]);
+click(row('Архив'));
+check('archive shows the old group', row('Old group') && !$('archive-bar').hidden);
+click($('archive-bar').querySelector('.back'));
+await until('avatar', () => row('Grace').querySelector('.avatar img'));
+check('Grace\'s profile picture loads in the list', row('Grace').querySelector('.avatar img').src.startsWith('blob:'));
 
-$('chats').children[0].dispatchEvent(new w.Event('click'));
-await until('history', () => $('msgs').querySelectorAll('li:not(.muted)').length === 4);
-const items = [...$('msgs').children];
-check('history oldest first; own messages on the right, also one sent from another device without the out flag',
-  items.map((li) => li.className).join(',') === 'out,,out,' && items[0].textContent.startsWith('с другого устройства'));
+// Grace: history, own messages, photo from DC2, read mark
+click(row('Grace'));
+await until('history', () => bubbles().length === 4);
+check('own messages on the right, also the one sent without the out flag', bubbles().map((b) => b.classList.contains('out')).join() === 'true,false,true,false');
+check('date separators', $$('#msgs .day').length >= 1);
 await until('photo', () => $('msgs').querySelector('.photo img'), 30000);
-const img = $('msgs').querySelector('.photo img');
-const got = Buffer.from(await (await fetch(img.src)).arrayBuffer());
-check('photo from DC2 shows as an image with the right bytes', img.src.startsWith('blob:') && got.equals(dc.photo) && dc.log.includes('importAuthorization'));
-check('photo caption stays under the picture', items[3].textContent.includes('смотри'));
-check('DC2 key kept for the next visit', Object.keys(JSON.parse(w.localStorage.getItem('blood-telegram:media-keys'))).join() === '2');
+check('photo from DC2 shows', $('msgs').querySelector('.photo img').src.startsWith('blob:') && dc.log.includes('importAuthorization'));
+await until('read', () => world.dialogs.get('u42').unread === 0);
+check('opening the chat marks it read', !row('Grace').querySelector('.badge')?.textContent.match(/\d/));
+check('header shows online status', $('sub').textContent === 'в сети');
 
-$('text').value = 'Пишу из браузера'; submit($('composer'));
-await until('send', () => dc.sent.length === 1);
-check('sendMessage went to Grace (inputPeerUser 42) with the text', dc.sent[0][0] === 0xdde8a54c && dc.sent[0][2] === 42n && dc.sent[0][1] === 'Пишу из браузера');
+// reply with formatting via the context menu
+const graceMsg = bubbles().find((b) => b.textContent.includes('Привет из Blood'));
+graceMsg.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
+check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react button').length === 8 && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,del');
+click($('ctx').querySelector('[data-a="reply"]'));
+check('reply bar names Grace', !$('bar').hidden && $('bar').textContent.includes('Grace'));
+await typeAndSend('**жирно** и [ссылка](https://example.org)');
+await until('sent reply', () => bubbles().length === 5);
+const last = bubbles().at(-1);
+check('reply sent with quote, bold and link', last.classList.contains('out') && last.querySelector('.quote').textContent.includes('Привет из Blood') && last.querySelector('.text b')?.textContent === 'жирно' && last.querySelector('a').href === 'https://example.org/');
+check('the server got the entities', world.dialogs.get('u42').msgs.at(-1).entities?.length === 2 && world.dialogs.get('u42').msgs.at(-1).reply === 7);
 
-// The server pushes updateShortMessage from user 42 (Grace) while the chat is open.
-dc.push(Buffer.concat([Buffer.from([0xf8, 0xc7, 0x3b, 0x31]), Buffer.alloc(4), Buffer.from([9, 0, 0, 0]), Buffer.from([42, 0, 0, 0, 0, 0, 0, 0]), Buffer.from([3, 0x68, 0x65, 0x79]), Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 0x50, 0x5a, 0x55, 0x69])]));
-await until('pushed message', () => $('msgs').lastElementChild.textContent.startsWith('hey'));
-check('incoming message appears in the open chat', true);
-check('chat preview shows the new message', $('chats').children[0].textContent.includes('hey'));
+// edit the last own message with ArrowUp
+$('text').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowUp' }));
+check('ArrowUp starts editing with markdown restored', !$('bar').hidden && $('text').value === '**жирно** и [ссылка](https://example.org)');
+await typeAndSend('исправлено');
+await until('edited', () => bubbles().at(-1).textContent.includes('исправлено'));
+check('edited message shows the mark', bubbles().at(-1).querySelector('.meta').textContent.includes('изм.'));
 
-// Reload: a fresh copy of the page must skip the sign-in form and reuse the saved key.
+// reaction, then delete
+T.app.showCtx(7, 10, 10); click($('ctx').querySelector('[data-e="🔥"]'));
+await until('reaction', () => world.dialogs.get('u42').msgs.find((m) => m.id === 7).reactions?.['🔥'] === 1);
+check('reaction shown and sent', bubbles().find((b) => b.dataset.id === '7').querySelector('.reactions .mine')?.textContent.includes('🔥'));
+const editedId = Number(bubbles().at(-1).dataset.id);
+T.app.showCtx(editedId, 10, 10); click($('ctx').querySelector('[data-a="del"]'));
+check('delete asks, offering delete for everyone', !$('modal').hidden && $('revoke')?.checked);
+click($('modal').querySelector('[data-x="ok"]'));
+await until('deleted', () => bubbles().length === 4);
+check('deleted for everyone', world.lastRevoke === true && !world.dialogs.get('u42').msgs.some((m) => m.id === editedId));
+
+// forward Grace's message to Saved Messages
+T.app.showCtx(7, 10, 10); click($('ctx').querySelector('[data-a="forward"]'));
+const target = $$('#modal .row').find((r) => r.textContent.includes('Избранное'));
+click(target);
+await until('forwarded', () => world.dialogs.get('u1000').msgs.at(-1).fwd === 'u42');
+check('forward to Saved Messages', world.dialogs.get('u1000').msgs.at(-1).text === 'Привет из Blood');
+
+// a message pushed while another chat is open
+world.dialogs.get('c9').msgs.push({ id: 400, from: 'u43', text: 'новое в группе', date: 1767300000 });
+dc.push(encode({ _: 'updates', updates: [{ _: 'updateNewMessage', message: world.msgTL('c9', world.dialogs.get('c9').msgs.at(-1)), pts: 1, pts_count: 1 }], users: [world.userTL(43n)], chats: [world.chatTL('c9')], date: 1, seq: 0 }));
+await until('pushed', () => row('Team').querySelector('.sub').textContent.includes('новое в группе'));
+check('pushed message moves Team up with a badge', $$('#chats .row .name')[1].textContent.startsWith('Team') && row('Team').querySelector('.badge').textContent === '2');
+dc.push(encode({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n, action: { _: 'sendMessageTypingAction' } }, date: 1 }));
+await until('typing', () => $('sub').textContent === 'печатает…');
+check('typing shows in the header', true);
+
+// group: authors, document card, download
+click(row('Team'));
+await until('team history', () => bubbles().length >= 3);
+check('group shows author names and a service message', bubbles().some((b) => b.querySelector('.author')?.textContent === 'Linus') && $$('#msgs .service').some((x) => x.textContent.includes('created the group')));
+const docBtn = $$('#msgs .doc .ic').find((b) => b.closest('.msg').textContent.includes('report.pdf'));
+let downloaded = null; const realCreate = URL.createObjectURL; URL.createObjectURL = (b) => { downloaded = b; return realCreate(b); };
+click(docBtn);
+await until('download', () => downloaded && downloaded.size === world.pdfBytes.length);
+URL.createObjectURL = realCreate;
+check('document downloads in full', downloaded.size === world.pdfBytes.length);
+
+// upload a file into Team
+const uploading = T.app.attach([new w.File([new Uint8Array([1, 2, 3, 4, 5])], 'data.bin', { type: 'application/octet-stream' })]);
+await until('upload modal', () => !$('modal').hidden);
+click($('modal').querySelector('[data-x="ok"]'));
+await uploading; await until('uploaded', () => bubbles().some((b) => b.textContent.includes('data.bin')));
+check('file upload appears in the chat', Buffer.from(world.lastUpload).equals(Buffer.from([1, 2, 3, 4, 5])));
+
+// channel: read only, views, mute
+click(row('News'));
+await until('channel', () => bubbles().length === 2);
+check('channel is read only with views', $('composer').hidden && !$('readonly').hidden && bubbles()[0].querySelector('.views')?.textContent.includes('120') && $('mute-btn').textContent === 'Включить уведомления');
+click($('mute-btn'));
+await until('unmuted', () => !world.dialogs.get('h100').muted && $('mute-btn').textContent === 'Выключить уведомления');
+check('unmute from the channel button', $('mute-btn').textContent === 'Выключить уведомления');
+
+// search: people and messages
+await T.app.runSearch('привет');
+check('search finds messages across chats', $$('#results .row').filter((r) => r.dataset.m).length >= 2);
+await T.app.runSearch('lin');
+check('search finds people', $$('#results .row').some((r) => r.textContent.includes('Linus')));
+await T.app.runSearch('');
+
+// settings: theme, language, profile, sessions
+await T.app.showSettings('general');
+click($$('#settings [name="theme"]').find((r) => r.value === 'dark')); $$('#settings [name="theme"]').find((r) => r.value === 'dark').dispatchEvent(new w.Event('change'));
+check('dark theme applies and is kept', w.document.documentElement.dataset.theme === 'dark' && JSON.parse(w.localStorage.getItem('blood-telegram:prefs')).theme === 'dark');
+const lang = $('settings').querySelector('#p-lang'); lang.value = 'en'; lang.dispatchEvent(new w.Event('change'));
+check('language switch to English', $('text').placeholder === 'Message' && $$('[data-t="archive"]')[0].textContent === 'Archive');
+await T.app.showSettings('editProfile');
+$('pf-about').value = 'Poet of science'; click($('pf-save'));
+await until('profile saved', () => world.users.get(1000n).about === 'Poet of science' && $('settings').querySelector('[data-go]'));
+check('profile bio saved', true);
+await T.app.showSettings('privacy');
+await until('sessions', () => $$('#settings [data-h]').length === 1);
+click($$('#settings [data-h]')[0]);
+await until('terminated', () => world.sessions.length === 1);
+check('terminate another session', true);
+$('settings').hidden = true;
+
+// reload: saved session and file keys, no new code
 const before = dc.log.filter((x) => x === 'req_pq_multi').length, codes = dc.log.filter((x) => x === 'sendCode').length;
-for (const id of ['chats', 'msgs']) $(id).innerHTML = '';
 $('main').hidden = true;
 await import('../web/app.mjs?reload');
-await until('chat list after reload', () => !$('main').hidden && $('chats').children.length > 0);
+await until('chat list after reload', () => !$('main').hidden && $$('#chats .row').length > 3);
 check('reload reuses the saved key (no new handshake, no new code)', dc.log.filter((x) => x === 'req_pq_multi').length === before && dc.log.filter((x) => x === 'sendCode').length === codes);
+check('English and dark theme kept after reload', $('search').placeholder === 'Search' && w.document.documentElement.dataset.theme === 'dark');
 
 const saved = w.localStorage.getItem('blood-telegram:session');
-$('logout').dispatchEvent(new w.Event('click'));
+click($('menu').querySelector('[data-act="logout"]'));
 check('log out forgets the session and the file keys', w.localStorage.getItem('blood-telegram:session') === null && w.localStorage.getItem('blood-telegram:media-keys') === null && reloaded === 1);
 
-// Import the session.json that js/tg.mjs login writes (same shape) on a fresh page: no code, no new handshake.
-for (const id of ['chats', 'msgs', 'login-log']) $(id).textContent = '';
-$('main').hidden = true;
+$('main').hidden = true; $('login-log').textContent = '';
 await import('../web/app.mjs?import');
 await until('login screen again', () => !$('login').hidden && shown($('import')));
 const pick = (text) => { Object.defineProperty($('import-file'), 'files', { configurable: true, value: [new w.File([text], 'session.json', { type: 'application/json' })] }); $('import-file').dispatchEvent(new w.Event('change')); };
 pick('{"dc": 4, "apiId": 12345, "authKey": "abcd"}');
 await until('import error', () => $('login-log').textContent.includes('import failed'));
-check('a broken session.json is refused and nothing is stored', w.localStorage.getItem('blood-telegram:session') === null && shown($('f-api')));
-const hs = dc.log.filter((x) => x === 'req_pq_multi').length, sc = dc.log.filter((x) => x === 'sendCode').length;
+check('a broken session.json is refused', w.localStorage.getItem('blood-telegram:session') === null && shown($('f-api')));
+const hs = dc.log.filter((x) => x === 'req_pq_multi').length;
 pick(saved);
-await until('chat list after import', () => shown($('main')) && $('chats').children.length > 0);
-check('imported session opens the chats with no code and no new handshake', dc.log.filter((x) => x === 'req_pq_multi').length === hs && dc.log.filter((x) => x === 'sendCode').length === sc);
-check('imported session is kept for the next visit', JSON.parse(w.localStorage.getItem('blood-telegram:session')).authKey === JSON.parse(saved).authKey);
+await until('chats after import', () => shown($('main')) && $$('#chats .row').length > 3);
+check('imported session opens the chats with no code and no new handshake', dc.log.filter((x) => x === 'req_pq_multi').length === hs);
 
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

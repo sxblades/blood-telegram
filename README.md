@@ -28,8 +28,10 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
-- `web/app.html` + `app.mjs` + `app.css` — the web client: sign-in (your own api_id/api_hash, phone, code, 2FA) or session import, chat list, history (own messages on the right, photos from any DC, other media as a type/size label), sending, incoming messages live; the session stays in this browser's localStorage
-- `js/check_app.mjs` — offline test of the web client in jsdom against the fake DC (sign-in, chats, history, send, pushed message, reload, log out)
+- `web/app.html` + `app.mjs` + `app.css` + `ui.mjs` — the web client, laid out like Telegram: chat list with folders, archive and unread badges, avatars, history with dates, own messages on the right, replies, forwards, formatting (bold, italic, code, links, spoilers), photos from any DC, documents with download, reactions, read checks, typing, live updates; message menu (reply, edit, copy, forward, delete, react); search for chats, people and messages, search inside a chat; file and photo upload; chat info with mute; settings (profile, theme light/dark/system, accent color, text size, language ru/en, Enter to send, notifications, active sessions, folders, cache). Sign-in with your own api_id/api_hash or session.json import; everything stays in this browser's localStorage
+- `js/check_app.mjs` — offline test of the whole page in jsdom against the fake account (43 checks); `js/check_ui.mjs` — formatting and markdown unit checks
+- `js/check_features.mjs` — every chat feature of the core end to end against the fake account
+- `js/tl_codec.mjs` + `js/fake_world.mjs` — an independent schema-driven TL codec and the in-memory account behind the fake DC
 - `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.19 MB (371 KB gzip) (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
@@ -39,6 +41,7 @@ cd tgproto && blood test
 blood build --target wasm32-unknown-unknown --emit cdylib -o "$PWD/../tgproto.wasm"   # -o must be absolute
 cd .. && node js/check_crypto.mjs tgproto.wasm && node js/mock_dc.mjs tgproto.wasm && node js/check_client.mjs tgproto.wasm \
   && node js/check_srp.mjs tgproto.wasm && node js/check_login.mjs tgproto.wasm
+node js/check_features.mjs tgproto.wasm && node js/check_ui.mjs
 node js/check_app.mjs tgproto.wasm /path/to/node_modules   # any node_modules with jsdom
 node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
 # behind an HTTPS proxy (HTTPS_PROXY set): NODE_USE_ENV_PROXY=1 node js/live_ping.mjs 2
@@ -54,9 +57,9 @@ The page asks for your own api_id and api_hash (my.telegram.org → API developm
 Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/session.json` under "Import session.json" on the sign-in screen: no code needed. The browser then uses the same auth key as the CLI. "log out" on the page only forgets it in that browser; the session stays active on Telegram's side.
 
 ## Next
-1. Older history on scroll, document downloads, read marks, reconnect after network loss
-2. Bring the core size back down (photo/document decoding added about 90 KB gzip)
-3. Move the remaining JS glue (session loop, tgflow) into Blood where it pays off
+1. Bring the core size back down (now 1.55 MB, 456 KB gzip)
+2. Stickers and GIFs inline, voice playback, albums, pinned messages, drafts, chat creation
+3. Reconnect after network loss and catch up with updates.getDifference
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 

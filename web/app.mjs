@@ -1,30 +1,51 @@
-// Browser UI for blood-telegram. Every MTProto step runs in tgproto.wasm (Blood);
-// this file only draws, keeps the session in localStorage and owns the WebSocket.
+// Telegram-style web client. Every MTProto step and every TL object goes through tgproto.wasm (Blood);
+// this file draws, keeps the session in localStorage and owns the WebSocket.
 import { loadCore } from '../js/tgclient.mjs';
-import { login, openDc, dialogs, history, sendText, newMessages, peerKey, mediaLoader } from '../js/tgflow.mjs';
+import * as tg from '../js/tgflow.mjs';
+import * as ui from './ui.mjs';
+const { t, esc } = ui;
 
-const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys';
+const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys', PREFS = 'blood-telegram:prefs';
 const $ = (id) => document.getElementById(id);
-const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const time = (d) => new Date(d * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+const ACCENTS = ['#3390ec', '#dc143c', '#4fae4e', '#e17076', '#a695e7', '#f5a623', '#14a3a3'];
 
 // Test seam: js/check_app.mjs sets this to run the page against FakeDC. Unset in a real browser.
 const T = globalThis.__bloodTest || {};
 const WS = T.WebSocket || globalThis.WebSocket;
 const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 
-let core, s, media, chats = [], open = null;
+let core, s, media, session;
+const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
+const st = {
+  me: '', peers: new Map(), dialogs: new Map(), folderCount: { 1: 0 }, more: { 0: true, 1: true },
+  folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
+  typing: new Map(), avatars: new Map(), lastTyping: 0,
+};
 
+// ---------- preferences ----------
+function savePrefs() { localStorage.setItem(PREFS, JSON.stringify(prefs)); applyPrefs(); }
+function applyPrefs() {
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.style.setProperty('--accent', prefs.accent);
+  document.documentElement.style.setProperty('--fs', prefs.fs + 'px');
+  document.documentElement.lang = prefs.lang;
+  ui.setLang(prefs.lang);
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  $('search').placeholder = t('search'); $('text').placeholder = t('message'); $('chat-search-q').placeholder = t('search');
+}
+
+// ---------- boot and sign-in ----------
 async function boot() {
+  applyPrefs();
   core = T.core ? await T.core() : await loadCore(await (await fetch('../tgproto.wasm')).arrayBuffer());
   const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (saved) return start(saved).catch((err) => { console.error(err); showLogin('Saved session failed: ' + err.message); });
   showLogin();
 }
 
-// ---------- sign-in ----------
 function showLogin(msg = '') {
   $('main').hidden = true; $('login').hidden = false;
   const log = (m) => { $('login-log').textContent += m + '\n'; };
@@ -37,11 +58,11 @@ function showLogin(msg = '') {
   $('import-file').onchange = async () => {
     const f = $('import-file').files[0]; if (!f) return;
     try {
-      const st = parseSession(await readText(f));
+      const saved = parseSession(await readText(f));
       fApi.hidden = true; $('import').hidden = true;
-      log(`importing session for DC${st.dc}`);
-      localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(MEDIA);
-      await start(st);
+      log(`importing session for DC${saved.dc}`);
+      localStorage.setItem(KEY, JSON.stringify(saved)); localStorage.removeItem(MEDIA);
+      await start(saved);
     } catch (err) { localStorage.removeItem(KEY); log('import failed: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
   };
   fApi.onsubmit = async (ev) => {
@@ -56,131 +77,640 @@ function showLogin(msg = '') {
       fAsk.onsubmit = (e2) => { e2.preventDefault(); fAsk.hidden = true; ok(fAsk.elements.v.value); };
     });
     try {
-      const r = await login({ core, WebSocket: WS, ...net, apiId, apiHash, ask, log });
-      const st = { dc: r.dc, apiId, authKey: hex(r.s.authKey) };
-      localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(MEDIA);
-      const [, , first, last] = r.user.split('\t');
-      log(`signed in as ${first} ${last}`);
+      const r = await tg.login({ core, WebSocket: WS, ...net, apiId, apiHash, ask, log });
+      const saved = { dc: r.dc, apiId, authKey: hex(r.s.authKey) };
+      localStorage.setItem(KEY, JSON.stringify(saved)); localStorage.removeItem(MEDIA);
+      log('signed in as ' + r.user.split('\t').slice(2, 4).join(' '));
       r.s.close();
-      await start(st);
+      await start(saved);
     } catch (err) { log('error: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
   };
 }
 
 // session.json written by js/tg.mjs login: { dc, apiId, authKey: 512 hex digits }.
 function parseSession(text) {
-  let st; try { st = JSON.parse(text); } catch { throw new Error('not a JSON file'); }
-  if (!st || !Number.isInteger(st.dc) || st.dc < 1 || st.dc > 5) throw new Error('no valid "dc" (1 to 5)');
-  if (!Number.isInteger(st.apiId) || st.apiId <= 0) throw new Error('no valid "apiId"');
-  if (typeof st.authKey !== 'string' || !/^[0-9a-f]{512}$/i.test(st.authKey)) throw new Error('no valid "authKey" (256 bytes in hex)');
-  return { dc: st.dc, apiId: st.apiId, authKey: st.authKey.toLowerCase() };
+  let v; try { v = JSON.parse(text); } catch { throw new Error('not a JSON file'); }
+  if (!v || !Number.isInteger(v.dc) || v.dc < 1 || v.dc > 5) throw new Error('no valid "dc" (1 to 5)');
+  if (!Number.isInteger(v.apiId) || v.apiId <= 0) throw new Error('no valid "apiId"');
+  if (typeof v.authKey !== 'string' || !/^[0-9a-f]{512}$/i.test(v.authKey)) throw new Error('no valid "authKey" (256 bytes in hex)');
+  return { dc: v.dc, apiId: v.apiId, authKey: v.authKey.toLowerCase() };
 }
 const readText = (f) => f.text ? f.text() : new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsText(f); });
 
-// ---------- main view ----------
-async function start(st) {
-  const { s: sess } = await openDc({ core, WebSocket: WS, ...net, dc: st.dc, apiId: st.apiId, authKey: unhex(st.authKey), onUpdate, log: (m) => console.log(m) });
+async function start(saved) {
+  session = saved;
+  const { s: sess } = await tg.openDc({ core, WebSocket: WS, ...net, dc: saved.dc, apiId: saved.apiId, authKey: unhex(saved.authKey), onUpdate, log: (m) => console.log(m) });
   s = sess;
-  // Auth keys for the DCs that hold files, signed in from this session; kept so the next visit skips that step.
   const stored = () => JSON.parse(localStorage.getItem(MEDIA) || '{}');
   const keys = { get: (dc) => stored()[dc] && unhex(stored()[dc]), set: (dc, k) => localStorage.setItem(MEDIA, JSON.stringify({ ...stored(), [dc]: hex(k) })) };
-  media = mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: st.dc, apiId: st.apiId, keys, log: (m) => console.log(m) });
+  media = tg.mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: saved.dc, apiId: saved.apiId, keys, log: (m) => console.log(m) });
   $('login').hidden = true; $('main').hidden = false;
-  $('logout').onclick = () => { localStorage.removeItem(KEY); localStorage.removeItem(MEDIA); media.close(); s.close(); location.reload(); };
-  await loadChats();
+  wire();
+  const t0 = performance.now();
+  await loadDialogs(0);
+  $('stat').textContent = `${st.dialogs.size} chats · ${(performance.now() - t0).toFixed(0)} ms · Blood/WASM`;
+  loadDialogs(1).catch(() => {});
+  tg.dialogFilters(core, s).then((f) => { st.filters = f; renderFolders(); }).catch(() => {});
 }
 
-async function loadChats() {
-  const t = performance.now();
-  chats = await dialogs(core, s, 50);
-  $('stat').textContent = `${chats.length} chats · request + Blood decode ${(performance.now() - t).toFixed(0)} ms`;
-  drawChats();
+function logout() { localStorage.removeItem(KEY); localStorage.removeItem(MEDIA); media?.close(); s?.close(); location.reload(); }
+
+// ---------- data ----------
+const peer = (k) => st.peers.get(k);
+function addPeers(list = []) { for (const p of list) { const old = st.peers.get(p.key); st.peers.set(p.key, old && !p.access_hash ? { ...old, ...p, access_hash: old.access_hash } : p); if (p.is_self) st.me = p.key; } }
+const nameOf = (k) => k === st.me ? t('saved') : (peer(k)?.name || k);
+const isGroup = (k) => k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast);
+const canWrite = (k) => !(k[0] === 'h' && peer(k)?.broadcast);
+function cache(k) { if (!st.msgs.has(k)) st.msgs.set(k, { byId: new Map(), all: false }); return st.msgs.get(k); }
+
+async function loadDialogs(folder, more = false) {
+  const list = [...st.dialogs.values()].filter((d) => d.folder === folder);
+  let offset = null;
+  if (more && list.length) { const last = list.sort(byDate).at(-1); offset = { date: last.top?.date || 0, id: last.top_message, peer: peer(last.peer) }; }
+  const res = await tg.dialogs(core, s, { limit: 50, folder, offset });
+  addPeers(res.peers); st.me ||= res.me;
+  for (const m of res.messages) cache(m.peer).byId.set(m.id, m);
+  for (const d of res.dialogs) {
+    const top = res.messages.find((m) => m.peer === d.peer && m.id === d.top_message);
+    st.dialogs.set(d.peer, { ...d, folder, top });
+  }
+  st.folderCount[folder] = Math.max(res.count, [...st.dialogs.values()].filter((d) => d.folder === folder).length);
+  st.more[folder] = res.dialogs.length === 50;
+  renderChats();
+}
+const byDate = (a, b) => (b.pinned - a.pinned) || ((b.top?.date || 0) - (a.top?.date || 0));
+
+// ---------- avatars ----------
+function avatar(k, cls = '') {
+  const p = peer(k);
+  if (k === st.me) return `<div class="avatar saved ${cls}">🔖</div>`;
+  const url = p?.photo ? st.avatars.get(k + ':' + p.photo) : null;
+  const dot = p?.status === 'online' && cls !== 'big' ? '<i class="dot"></i>' : '';
+  const inner = typeof url === 'string' ? `<img src="${url}" alt="">` : esc(ui.initials(p?.name || '?'));
+  return `<div class="avatar ${cls}" data-av="${esc(k)}" style="background:${ui.avatarColor(p?.id || k.slice(1))}">${inner}${dot}</div>`;
+}
+function fillAvatars(root) {
+  for (const el of root.querySelectorAll('[data-av]')) {
+    const k = el.dataset.av, p = peer(k);
+    if (!p?.photo || !media) continue;
+    const id = k + ':' + p.photo;
+    if (!st.avatars.has(id)) {
+      st.avatars.set(id, media.peerPhoto(p).then((b) => { const url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); st.avatars.set(id, url);
+        for (const e of document.querySelectorAll(`[data-av="${CSS.escape ? CSS.escape(k) : k}"]`)) { const dot = e.querySelector('.dot'); e.innerHTML = `<img src="${url}" alt="">`; if (dot) e.append(dot); }
+      }).catch(() => st.avatars.set(id, 'failed')));
+    }
+  }
 }
 
-function drawChats() {
-  $('chats').innerHTML = chats.map((d, i) => `<li data-i="${i}" class="${open && peerKey(open) === peerKey(d) ? 'on' : ''}">
-    <span class="t">${esc(d.title || '[' + d.kind + ' ' + d.id + ']')}</span>${d.unread ? `<span class="u">${d.unread}</span>` : '<span></span>'}
-    <span class="l">${esc(d.last || '')}</span></li>`).join('');
-  for (const li of $('chats').children) li.onclick = () => openChat(chats[Number(li.dataset.i)]);
+// ---------- chat list ----------
+function renderFolders() {
+  const el = $('folders');
+  if (!st.filters.length || st.folder === 1) { el.innerHTML = ''; return; }
+  const tabs = [{ id: 0, title: t('all') }, ...st.filters];
+  el.innerHTML = tabs.map((f) => {
+    const n = [...st.dialogs.values()].filter((d) => d.folder === 0 && inFilter(d, f.id) && d.unread && !d.muted).length;
+    return `<button data-f="${f.id}" class="${st.filter === f.id ? 'on' : ''}">${esc(f.title)}${n ? `<span class="n">${n}</span>` : ''}</button>`;
+  }).join('');
+  for (const b of el.children) b.onclick = () => { st.filter = Number(b.dataset.f); renderFolders(); renderChats(); };
 }
+function inFilter(d, id) {
+  if (!id) return true;
+  const f = st.filters.find((x) => x.id === id); if (!f) return true;
+  const k = d.peer, key = (x) => x === 'self' ? st.me : x;
+  if (f.exclude.map(key).includes(k)) return false;
+  if (f.include.map(key).includes(k) || f.pinned.map(key).includes(k)) return true;
+  if (f.exclude_muted && d.muted) return false;
+  if (f.exclude_read && !d.unread) return false;
+  const p = peer(k);
+  if (k[0] === 'u') return p?.bot ? f.bots : (f.contacts || f.non_contacts);
+  if (k[0] === 'h' && p?.broadcast) return f.broadcasts;
+  return f.groups;
+}
+function chatRow(d) {
+  const k = d.peer, p = peer(k), top = d.top, typing = st.typing.has(k);
+  const from = top && !top.service && (top.out ? (k === st.me ? '' : t('you')) : isGroup(k) ? (peer(top.from)?.name || '').split(' ')[0] : '');
+  const sub = typing ? `<span class="mention">${t('typing')}</span>` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
+  const checks = top?.out && k !== st.me ? (top.id <= d.read_outbox_max_id ? '✓✓ ' : '✓ ') : '';
+  const badge = d.unread ? `<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
+  return `<li class="row ${st.open === k ? 'on' : ''}" data-k="${esc(k)}">${avatar(k)}
+    <span class="name">${esc(nameOf(k))}${p?.verified ? '<span class="verified">✔</span>' : ''}${d.muted ? '<span class="ico">🔇</span>' : ''}</span>
+    <span class="time">${checks}${top ? ui.listTime(top.date) : ''}</span><span class="sub">${sub}</span>${badge}</li>`;
+}
+function renderChats() {
+  const list = [...st.dialogs.values()].filter((d) => d.folder === st.folder && (st.folder === 1 || inFilter(d, st.filter))).sort(byDate);
+  let html = '';
+  if (st.folder === 0 && st.filter === 0 && st.folderCount[1]) {
+    const arch = [...st.dialogs.values()].filter((d) => d.folder === 1);
+    html += `<li class="row archive" data-k="archive"><div class="avatar">🗄</div><span class="name">${t('archive')}</span><span></span><span class="sub">${esc(arch.map((d) => nameOf(d.peer)).join(', '))}</span><span></span></li>`;
+  }
+  html += list.map(chatRow).join('');
+  const el = $('chats'); el.innerHTML = html;
+  for (const li of el.children) li.onclick = () => li.dataset.k === 'archive' ? showArchive(true) : openChat(li.dataset.k);
+  fillAvatars(el);
+  renderFolders();
+  const total = [...st.dialogs.values()].filter((d) => !d.muted).reduce((n, d) => n + d.unread, 0);
+  document.title = (total ? `(${total}) ` : '') + 'Telegram on Blood';
+}
+function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on; renderChats(); }
 
-async function openChat(d) {
-  open = d; d.unread = 0; drawChats();
+// ---------- opening a chat ----------
+async function openChat(k, { around = 0 } = {}) {
+  closePopups();
+  st.open = k; st.reply = null; st.edit = null; showBar();
   $('main').classList.add('open');
-  $('title').textContent = d.title || d.kind; $('sub').textContent = d.kind;
-  $('msgs').innerHTML = '<li class="muted">loading…</li>';
-  $('composer').hidden = false; $('text').focus();
-  const t = performance.now();
-  const list = await history(core, s, d, 50);
-  $('sub').textContent = `${d.kind} · ${list.length} messages in ${(performance.now() - t).toFixed(0)} ms`;
-  $('msgs').innerHTML = '';
-  for (const m of list.reverse()) drawMsg(m);
+  $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
+  $('chat-search').hidden = true;
+  $('composer').hidden = !canWrite(k); $('readonly').hidden = canWrite(k);
+  renderHead(); renderChats(); updateMuteButton();
+  const c = cache(k);
+  if (around) c.byId.clear();
+  if (!c.loaded || around) {
+    $('msgs').innerHTML = `<li class="service">${t('loading')}</li>`;
+    const res = await tg.history(core, s, peer(k) || { is_self: k === st.me }, { limit: 50, offsetId: around ? around + 25 : 0 });
+    addPeers(res.peers);
+    if (st.open !== k) return;
+    for (const m of res.messages) c.byId.set(m.id, m);
+    c.all = res.messages.length < 50; c.detached = !!around; c.loaded = true;
+  }
+  renderMessages(true);
+  if (around) jumpTo(around); else markRead();
+  if (canWrite(k)) $('text').focus();
 }
 
-const mb = (n) => n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-const dur = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-function mediaLabel(m) {
-  if (m.type === 'other') return `[${m.label}]`;
-  if (m.type === 'photo') return '[photo]';
-  const name = { voice: 'voice', round: 'video message', video: 'video', audio: 'audio', sticker: 'sticker', gif: 'GIF', file: 'file' }[m.kind] || 'file';
-  const parts = [m.kind === 'file' || m.kind === 'audio' ? (m.name || name) : name];
-  if (m.duration) parts.push(dur(m.duration));
-  if (m.kind !== 'sticker') parts.push(mb(m.bytes));
-  return `[${parts.join(' · ')}]`;
+function renderHead() {
+  const k = st.open, p = peer(k);
+  $('head-avatar').outerHTML = avatar(k, 'small').replace('class="avatar', 'id="head-avatar" class="avatar');
+  fillAvatars($('chat-head'));
+  $('title').textContent = nameOf(k);
+  const typing = st.typing.get(k);
+  $('sub').textContent = typing ? (isGroup(k) ? `${(peer(typing.from)?.name || '').split(' ')[0]} ${t('typing')}` : t('typing')) : k === st.me ? '' : ui.statusText(p);
+  $('sub').className = typing || p?.status === 'online' ? 'on' : '';
 }
 
-// Photos download one or two at a time so a long history doesn't flood the connection.
-const queue = []; let running = 0;
-function fetchPhoto(m, box) {
-  queue.push([m, box]); pump();
+// ---------- messages ----------
+function sorted(k) { return [...cache(k).byId.values()].sort((a, b) => a.id - b.id); }
+function renderMessages(toBottom = false) {
+  const k = st.open, list = sorted(k), wrap = $('msgs-wrap');
+  const before = wrap.scrollHeight - wrap.scrollTop;
+  let html = '', lastDay = '';
+  list.forEach((m, i) => {
+    const day = ui.dayKey(m.date);
+    if (day !== lastDay) { html += `<li class="day">${esc(ui.dayLabel(m.date))}</li>`; lastDay = day; }
+    const next = list[i + 1];
+    const last = !next || next.from !== m.from || next.out !== m.out || next.service || ui.dayKey(next.date) !== day || next.date - m.date > 300;
+    const prev = list[i - 1];
+    const first = !prev || prev.from !== m.from || prev.out !== m.out || prev.service || ui.dayKey(prev.date) !== day || m.date - prev.date > 300;
+    html += msgHtml(m, first, last);
+  });
+  $('msgs').innerHTML = html;
+  for (const li of $('msgs').querySelectorAll('.msg')) wireMsg(li);
+  fillAvatars($('msgs'));
+  for (const box of $('msgs').querySelectorAll('.photo[data-id]')) loadPhoto(box);
+  if (toBottom) wrap.scrollTop = wrap.scrollHeight; else wrap.scrollTop = wrap.scrollHeight - before;
+  updateJump();
 }
-function pump() {
-  while (running < 2 && queue.length) {
-    const [m, box] = queue.shift(); running++;
-    media.photo(m).then((bytes) => {
-      const img = document.createElement('img');
-      img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
-      img.alt = 'photo'; box.textContent = ''; box.appendChild(img); box.classList.add('done');
-    }).catch((err) => { box.textContent = 'photo did not load: ' + err.message; })
-      .finally(() => { running--; pump(); });
+
+function msgHtml(m, first, last) {
+  if (m.service) return `<li class="service" data-id="${m.id}">${esc(m.from && m.from !== m.peer ? nameOf(m.from) + ' ' : '')}${esc(m.service)}</li>`;
+  const k = m.peer, group = isGroup(k), d = st.dialogs.get(k);
+  const author = group && !m.out && first ? `<span class="author" style="color:${ui.avatarColor(peer(m.from)?.id || 0)}">${esc(nameOf(m.from))}</span>` : '';
+  const fwd = m.fwd_from ? `<span class="fwd">${t('forwarded')} ${esc(peer(m.fwd_from)?.name || m.fwd_from)}</span>` : '';
+  let quote = '';
+  if (m.reply_to) { const r = cache(k).byId.get(m.reply_to); quote = `<span class="quote" data-to="${m.reply_to}"><b>${esc(r ? (r.out ? t('you') : nameOf(r.from)) : t('reply'))}</b><span>${esc(r ? ui.previewText(r) : '…')}</span></span>`; }
+  let body = '';
+  const md = m.media;
+  if (md?.type === 'photo') {
+    const ratio = md.w && md.h ? `aspect-ratio:${md.w}/${md.h};width:${Math.min(md.w, 420)}px;max-width:100%` : '';
+    body += `<span class="photo ${m.text ? '' : 'solo'}" data-id="${m.id}" style="${ratio}">${t('photo')}</span>`;
+  } else if (md?.type === 'doc') {
+    const icon = { voice: '🎤', audio: '🎵', video: '🎬', round: '⏺', gif: 'GIF', sticker: md.emoji || '🙂', file: '📄' }[md.kind] || '📄';
+    const label = md.kind === 'file' ? (md.name || t('file')) : ui.mediaLabel(md);
+    body += `<span class="doc" data-id="${m.id}"><button class="ic" title="${t('download')}">${esc(icon)}</button><span><span class="nm">${esc(label)}</span><span class="sz">${[md.duration ? ui.duration(md.duration) : '', ui.size(md.bytes)].filter(Boolean).join(' · ')}</span></span></span>`;
+  } else if (md?.type === 'other') body += `<span class="doc"><span class="ic">ⓘ</span><span class="nm">${esc(md.label)}</span></span>`;
+  const checks = m.out && k !== st.me ? `<span class="checks">${d && m.id <= d.read_outbox_max_id ? '✓✓' : '✓'}</span>` : '';
+  const meta = `<span class="meta">${m.views ? `<span class="views">👁 ${m.views}</span>` : ''}${m.edit_date ? t('edited') + ' ' : ''}${ui.clock(m.date)}${checks}</span>`;
+  const reacts = m.reactions?.length ? `<span class="reactions">${m.reactions.map((r) => `<button data-e="${esc(r.emoji)}" class="${r.chosen ? 'mine' : ''}">${esc(r.emoji === 'custom' ? '★' : r.emoji)} ${r.count}</button>`).join('')}</span>` : '';
+  const text = m.text ? `<span class="text">${ui.richText(m.text, m.entities)}</span>` : '';
+  const av = group && !m.out ? avatar(m.from) : '';
+  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${meta}${reacts}</div></li>`;
+}
+
+function wireMsg(li) {
+  const id = Number(li.dataset.id);
+  li.oncontextmenu = (e) => { e.preventDefault(); showCtx(id, e.clientX, e.clientY); };
+  let timer; li.onpointerdown = (e) => { if (e.pointerType === 'touch') timer = setTimeout(() => showCtx(id, e.clientX, e.clientY), 500); };
+  li.onpointerup = li.onpointercancel = () => clearTimeout(timer);
+  li.ondblclick = () => startReply(id);
+  for (const sp of li.querySelectorAll('.spoiler')) sp.onclick = () => sp.classList.add('show');
+  const q = li.querySelector('.quote'); if (q) q.onclick = () => jumpTo(Number(q.dataset.to));
+  for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
+  const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => downloadDoc(id);
+}
+
+function loadPhoto(box) {
+  const m = cache(st.open).byId.get(Number(box.dataset.id)); if (!m) return;
+  const show = (url) => { box.innerHTML = `<img src="${url}" alt="">`; box.querySelector('img').onclick = () => viewer(url); };
+  if (m.media._url) return show(m.media._url);
+  media.photo(m.media).then((b) => { m.media._url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); if (box.isConnected) show(m.media._url); })
+    .catch((err) => { box.textContent = t('photo') + ': ' + err.message; });
+}
+function viewer(url) { const v = document.createElement('div'); v.className = 'viewer'; v.innerHTML = `<img src="${url}" alt="">`; v.onclick = () => v.remove(); document.body.append(v); }
+
+async function downloadDoc(id) {
+  const m = cache(st.open).byId.get(id); if (!m?.media) return;
+  toast(`${t('download')}: ${m.media.name || t('file')}…`);
+  try {
+    const b = await media.document(m.media);
+    const url = URL.createObjectURL(new Blob([b], { type: m.media.mime || 'application/octet-stream' }));
+    const a = document.createElement('a'); a.href = url; a.download = m.media.name || 'file'; document.body.append(a); a.click(); a.remove();
+    m.media._downloaded = b.length; toast(`${m.media.name || t('file')} · ${ui.size(b.length)}`);
+  } catch (err) { toast(err.message); }
+}
+
+function jumpTo(id) {
+  const li = $('msgs').querySelector(`[data-id="${id}"]`);
+  if (!li) { openChat(st.open, { around: id }); return; }
+  li.scrollIntoView?.({ block: 'center' }); li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash');
+}
+function updateJump() {
+  const w = $('msgs-wrap'); st.atBottom = w.scrollHeight - w.scrollTop - w.clientHeight < 80;
+  const d = st.dialogs.get(st.open);
+  $('jump').hidden = st.atBottom && !cache(st.open).detached;
+  $('jump-n').textContent = d?.unread || '';
+}
+async function loadOlder() {
+  const k = st.open, c = cache(k);
+  if (!k || c.all || c.loading) return;
+  c.loading = true;
+  try {
+    const oldest = sorted(k)[0]?.id || 0;
+    const res = await tg.history(core, s, peer(k) || { is_self: true }, { limit: 50, offsetId: oldest });
+    addPeers(res.peers);
+    for (const m of res.messages) c.byId.set(m.id, m);
+    c.all = res.messages.length < 50;
+    if (st.open === k) renderMessages();
+  } finally { c.loading = false; }
+}
+async function markRead() {
+  const k = st.open, d = st.dialogs.get(k);
+  if (!k || !d || !d.unread || document.hidden) return;
+  const max = sorted(k).at(-1)?.id || d.top_message;
+  d.unread = 0; renderChats(); updateJump();
+  await tg.readHistory(core, s, peer(k) || { is_self: true }, max).catch(() => {});
+}
+
+// ---------- context menu and actions ----------
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji']) $(id).hidden = true; }
+function showCtx(id, x, y) {
+  const k = st.open, m = cache(k).byId.get(id); if (!m) return;
+  const own = m.out;
+  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ['del', '🗑']];
+  if (!canWrite(k)) items.splice(0, 1);
+  const ctx = $('ctx');
+  ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>` +
+    items.map(([a, i]) => `<button data-a="${a}" class="${a === 'del' ? 'danger' : ''}">${i} ${t(a)}</button>`).join('');
+  ctx.hidden = false;
+  ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 320) + 'px';
+  for (const b of ctx.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, del: deleteMsg })[b.dataset.a](id); };
+}
+function showBar() {
+  const bar = $('bar'), r = st.edit || st.reply;
+  if (!r) { bar.hidden = true; return; }
+  const m = cache(st.open).byId.get(r);
+  bar.hidden = false;
+  bar.querySelector('b').textContent = st.edit ? t('editing') : `${t('replyTo')} ${m ? (m.out ? t('you') : nameOf(m.from)) : ''}`;
+  bar.querySelector('.body span').textContent = m ? ui.previewText(m) : '';
+}
+function startReply(id) { st.edit = null; st.reply = id; showBar(); $('text').focus(); }
+function startEdit(id) {
+  const m = cache(st.open).byId.get(id); st.reply = null; st.edit = id; showBar();
+  $('text').value = toMarkdown(m.text || '', m.entities || []); grow(); $('text').focus();
+}
+function toMarkdown(text, ents) {
+  const marks = { bold: '**', italic: '__', strike: '~~', spoiler: '||', code: '`', pre: '```' };
+  const ins = [];
+  for (const e of ents) { const mk = marks[e.type]; if (mk) ins.push([e.offset, mk], [e.offset + e.length, mk]); else if (e.type === 'text_url') ins.push([e.offset, '['], [e.offset + e.length, `](${e.url})`]); }
+  ins.sort((a, b) => b[0] - a[0]);
+  let out = text; for (const [o, s2] of ins) out = out.slice(0, o) + s2 + out.slice(o);
+  return out;
+}
+function copyText(id) { const m = cache(st.open).byId.get(id); navigator.clipboard?.writeText(m.text); toast(t('copy') + ' ✓'); }
+
+function modal(html) {
+  const md = $('modal'); md.hidden = false; md.querySelector('.sheet').innerHTML = html;
+  md.onclick = (e) => { if (e.target === md) md.hidden = true; };
+  return md.querySelector('.sheet');
+}
+function deleteMsg(id) {
+  const k = st.open, m = cache(k).byId.get(id);
+  const both = k[0] === 'u' && k !== st.me || k[0] === 'c';
+  const sheet = modal(`<h3>${t('del')}</h3><p>${esc(ui.previewText(m))}</p>${both && m.out ? `<label class="item"><input type="checkbox" id="revoke" class="switch" checked> ${t('delAll')}</label>` : ''}
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('del')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const revoke = sheet.querySelector('#revoke')?.checked ?? false;
+    $('modal').hidden = true;
+    try { await tg.deleteMessages(core, s, peer(k) || { is_self: true }, [id], revoke); removeMessages(k, [id]); } catch (err) { toast(err.message); }
+  };
+}
+function removeMessages(k, ids) {
+  const scopes = k ? [k] : [...st.msgs.keys()].filter((x) => x[0] !== 'h');
+  for (const key of scopes) {
+    const c = cache(key); let hit = false;
+    for (const id of ids) hit = c.byId.delete(id) || hit;
+    const d = st.dialogs.get(key);
+    if (hit && d && ids.includes(d.top_message)) { const top = sorted(key).at(-1); d.top = top; d.top_message = top?.id || 0; }
+    if (hit && key === st.open) renderMessages();
+  }
+  renderChats();
+}
+function forwardMsg(id) {
+  const from = st.open;
+  const list = [...st.dialogs.values()].filter((d) => canWrite(d.peer)).sort(byDate);
+  const sheet = modal(`<h3>${t('forwardTo')}</h3><input id="fw-q" type="search" placeholder="${t('search')}"><ul id="fw-list" style="list-style:none;margin:0;padding:0">${list.map(chatRow).join('')}</ul>`);
+  fillAvatars(sheet);
+  sheet.querySelector('#fw-q').oninput = (e) => { const q = e.target.value.toLowerCase(); for (const li of sheet.querySelectorAll('.row')) li.hidden = !nameOf(li.dataset.k).toLowerCase().includes(q); };
+  for (const li of sheet.querySelectorAll('.row')) li.onclick = async () => {
+    $('modal').hidden = true;
+    const to = li.dataset.k;
+    try { const ev = await tg.forward(core, s, peer(from) || { is_self: true }, [id], peer(to) || { is_self: true }); applyEvents(ev); toast(`${t('forward')} → ${nameOf(to)}`); }
+    catch (err) { toast(err.message); }
+  };
+}
+async function toggleReaction(id, emoji) {
+  const k = st.open, m = cache(k).byId.get(id); if (!m) return;
+  const mine = m.reactions?.find((r) => r.chosen);
+  const next = mine?.emoji === emoji ? '' : emoji;
+  // Update at once, the server has the final word on the next history load.
+  m.reactions = (m.reactions || []).map((r) => r.chosen ? { ...r, chosen: false, count: r.count - 1 } : r).filter((r) => r.count > 0);
+  if (next) { const r = m.reactions.find((x) => x.emoji === next); if (r) { r.count++; r.chosen = true; } else m.reactions.push({ emoji: next, count: 1, chosen: true }); }
+  renderMessages();
+  try { await tg.react(core, s, peer(k) || { is_self: true }, id, next); } catch (err) { toast(err.message); }
+}
+
+// ---------- composer ----------
+function grow() { const ta = $('text'); ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; }
+async function send() {
+  const k = st.open, raw = $('text').value; if (!k || !raw.trim()) return;
+  const { text, entities } = ui.parseMarkdown(raw.trim());
+  const p = peer(k) || { is_self: true };
+  $('text').value = ''; grow();
+  if (st.edit) {
+    const id = st.edit; st.edit = null; showBar();
+    try { applyEvents(await tg.editText(core, s, p, id, text, entities)); } catch (err) { toast(err.message); }
+    return;
+  }
+  const replyTo = st.reply || 0; st.reply = null; showBar();
+  try {
+    const res = await tg.sendText(core, s, p, text, { replyTo, entities });
+    const sent = res.events.find((e) => e.kind === 'sent');
+    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
+    applyEvents(res);
+    tg.typing(core, s, p, true).catch(() => {});
+  } catch (err) { toast(err.message); $('text').value = raw; }
+}
+function addMessage(m) {
+  const c = cache(m.peer); const fresh = !c.byId.has(m.id); c.byId.set(m.id, m);
+  let d = st.dialogs.get(m.peer);
+  if (!d) { loadDialogs(0).catch(() => {}); return fresh; }
+  if (!d.top || m.id >= d.top.id) { d.top = m; d.top_message = m.id; }
+  if (fresh && !m.out && !(st.open === m.peer && !document.hidden && st.atBottom)) d.unread++;
+  return fresh;
+}
+
+async function attach(files) {
+  const k = st.open; if (!k || !files.length) return;
+  for (const f of files) {
+    const img = /^image\/(jpeg|png|webp)$/.test(f.type);
+    const sheet = modal(`<h3>${esc(f.name)}</h3><p class="muted">${ui.size(f.size)}</p>${img ? `<label class="item"><input type="checkbox" id="as-photo" class="switch" checked> ${t('sendPhoto')}</label>` : ''}
+      <input id="cap" placeholder="${t('caption')}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">➤</button></div>`);
+    const go = await new Promise((ok) => { sheet.querySelector('[data-x="cancel"]').onclick = () => ok(false); sheet.querySelector('[data-x="ok"]').onclick = () => ok(true); });
+    const asPhoto = !!sheet.querySelector('#as-photo')?.checked, caption = sheet.querySelector('#cap').value;
+    $('modal').hidden = true;
+    if (!go) continue;
+    const bytes = new Uint8Array(await (f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer()));
+    try {
+      const res = await tg.sendFile(core, s, peer(k) || { is_self: true }, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto, caption, replyTo: st.reply || 0,
+        onProgress: (n, total) => toast(`${t('uploading')} ${f.name}: ${Math.round(100 * n / total)}%`) });
+      st.reply = null; showBar(); applyEvents(res);
+    } catch (err) { toast(err.message); }
   }
 }
 
-function drawMsg(m) {
-  const li = document.createElement('li');
-  if (m.out) li.className = 'out';
-  const who = !m.out && open && open.kind !== 'user' && m.fromName ? `<span class="who">${esc(m.fromName)}</span>` : '';
-  const label = m.media && m.media.type !== 'photo' ? `<span class="media">${esc(mediaLabel(m.media))}</span>${m.text ? '\n' : ''}` : '';
-  li.innerHTML = `${who}${label}${esc(m.text)}<span class="time">${time(m.date)}</span>`;
-  if (m.media?.type === 'photo') {
-    const box = document.createElement('div');
-    box.className = 'photo'; box.textContent = 'loading photo…';
-    box.style.aspectRatio = `${m.media.w} / ${m.media.h}`;
-    li.prepend(box);
-    if (who) li.prepend(li.querySelector('.who'));
-    fetchPhoto(m.media, box);
+// ---------- live updates ----------
+function onUpdate(data) { applyEvents(tg.events(core, data), true); }
+function applyEvents(ev, pushed = false) {
+  addPeers(ev.peers);
+  let redraw = false, list = false;
+  for (const e of ev.events) {
+    if (e.kind === 'new' && e.msg) {
+      const m = e.msg; if (m.out && !m.from) m.from = st.me;
+      const fresh = addMessage(m); list = true;
+      if (m.peer === st.open) { redraw = true; if (!m.out) markRead(); }
+      if (pushed && fresh && !m.out) notify(m);
+      if (st.typing.has(m.peer)) { st.typing.delete(m.peer); if (m.peer === st.open) renderHead(); }
+    } else if (e.kind === 'edit' && e.msg) {
+      const c = cache(e.msg.peer); const old = c.byId.get(e.msg.id); if (old?.media?._url && e.msg.media) e.msg.media._url = old.media._url;
+      c.byId.set(e.msg.id, e.msg);
+      const d = st.dialogs.get(e.msg.peer); if (d?.top?.id === e.msg.id) d.top = e.msg;
+      if (e.msg.peer === st.open) redraw = true; list = true;
+    } else if (e.kind === 'delete') removeMessages(e.peer || null, e.ids);
+    else if (e.kind === 'read_out') { const d = st.dialogs.get(e.peer); if (d) { d.read_outbox_max_id = Math.max(d.read_outbox_max_id, e.max_id); list = true; if (e.peer === st.open) redraw = true; } }
+    else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; list = true; } }
+    else if (e.kind === 'typing') {
+      clearTimeout(st.typing.get(e.peer)?.timer);
+      st.typing.set(e.peer, { from: e.peer, timer: setTimeout(() => { st.typing.delete(e.peer); renderChats(); if (st.open === e.peer) renderHead(); }, 6000) });
+      list = true; if (e.peer === st.open) renderHead();
+    } else if (e.kind.startsWith('status:')) { const p = peer(e.peer); if (p) { p.status = e.kind.slice(7); if (e.peer === st.open) renderHead(); } }
   }
-  $('msgs').appendChild(li);
-  li.scrollIntoView?.({ block: 'end' });
+  if (redraw) { const keep = st.atBottom; renderMessages(keep); }
+  if (list) renderChats();
 }
 
-function onUpdate(data) {
-  for (const m of newMessages(core, data)) {
-    const d = chats.find((c) => peerKey(c) === m.peer);
-    if (d) { d.last = m.text; if (!(open && peerKey(open) === m.peer) && !m.out) d.unread++; chats = [d, ...chats.filter((c) => c !== d)]; }
-    if (open && peerKey(open) === m.peer) drawMsg(m);
+let audio;
+function notify(m) {
+  const d = st.dialogs.get(m.peer); if (!d || d.muted) return;
+  if (prefs.sound && document.hidden) {
+    try { audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = 0.05; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.12); } catch {}
   }
-  drawChats();
+  if (prefs.notify && document.hidden && globalThis.Notification?.permission === 'granted') {
+    const n = new Notification(nameOf(m.peer), { body: prefs.previews ? ui.previewText(m) : t('message'), tag: m.peer });
+    n.onclick = () => { focus(); openChat(m.peer); n.close(); };
+  }
 }
 
-$('composer').onsubmit = async (ev) => {
-  ev.preventDefault();
-  const text = $('text').value.trim(); if (!text || !open) return;
-  $('text').value = '';
-  drawMsg({ out: true, text, date: Date.now() / 1000 });
-  try { await sendText(core, s, open, text); open.last = text; drawChats(); }
-  catch (err) { drawMsg({ out: false, text: 'not sent: ' + err.message, date: Date.now() / 1000 }); }
-};
-$('text').onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('composer').requestSubmit(); } };
+// ---------- search ----------
+let searchSeq = 0;
+async function runSearch(q) {
+  const res = $('results'), seq = ++searchSeq;
+  $('chats').hidden = !!q; res.hidden = !q; $('search-back').hidden = !q; $('menu-btn').hidden = !!q;
+  if (!q) return;
+  const low = q.toLowerCase();
+  const local = [...st.dialogs.values()].filter((d) => nameOf(d.peer).toLowerCase().includes(low)).map((d) => d.peer);
+  const draw = (peers, msgs) => {
+    let html = `<div class="group-title">${t('searchChats')}</div>` + (peers.length ? peers.map((k) => `<div class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span><span></span><span class="sub">${esc(peer(k)?.username ? '@' + peer(k).username : ui.statusText(peer(k)))}</span><span></span></div>`).join('') : `<div class="group-title">${t('nothing')}</div>`);
+    if (msgs) html += `<div class="group-title">${t('searchMessages')}</div>` + (msgs.length ? msgs.map((m) => `<div class="row" data-k="${esc(m.peer)}" data-m="${m.id}">${avatar(m.peer)}<span class="name">${esc(nameOf(m.peer))}</span><span class="time">${ui.listTime(m.date)}</span><span class="sub">${esc(ui.previewText(m))}</span><span></span></div>`).join('') : `<div class="group-title">${t('nothing')}</div>`);
+    res.innerHTML = html; fillAvatars(res);
+    for (const r of res.querySelectorAll('.row')) r.onclick = () => { $('search').value = ''; runSearch(''); openChat(r.dataset.k, r.dataset.m ? { around: Number(r.dataset.m) } : {}); };
+  };
+  draw(local, null);
+  if (q.length < 2) return;
+  try {
+    const [found, msgs] = await Promise.all([tg.searchPeers(core, s, q), tg.search(core, s, null, q, { limit: 30 })]);
+    if (seq !== searchSeq) return;
+    addPeers(found.peers); addPeers(msgs.peers);
+    for (const m of msgs.messages) cache(m.peer).byId.set(m.id, m);
+    const peers = [...new Set([...local, ...found.mine, ...found.results])];
+    draw(peers, msgs.messages);
+  } catch (err) { console.error(err); }
+}
+let chatSearchHits = [], chatSearchAt = 0;
+async function runChatSearch(q) {
+  if (!q) { $('chat-search-n').textContent = ''; chatSearchHits = []; return; }
+  const res = await tg.search(core, s, peer(st.open) || { is_self: true }, q, { limit: 50 });
+  addPeers(res.peers);
+  chatSearchHits = res.messages.map((m) => m.id); chatSearchAt = 0;
+  $('chat-search-n').textContent = chatSearchHits.length ? `1 / ${chatSearchHits.length}` : t('nothing');
+  if (chatSearchHits.length) jumpTo(chatSearchHits[0]);
+}
 
+// ---------- info panel ----------
+async function showInfo() {
+  const k = st.open, p = peer(k), panel = $('info'); panel.hidden = false;
+  const d = st.dialogs.get(k);
+  const draw = (about = '', common = 0) => {
+    panel.innerHTML = `<div class="panel" style="position:static"><header><button class="icon" id="info-close">✕</button><b>${t('info')}</b></header>
+      <div class="center">${avatar(k, 'big')}<h2>${esc(nameOf(k))}</h2><div class="muted">${esc(ui.statusText(p))}</div></div>
+      <div class="sect">${about ? `<div class="item"><span>ℹ</span><span class="k">${esc(about)}<small>${t('bio')}</small></span></div>` : ''}
+      ${p?.username ? `<div class="item"><span>@</span><span class="k">${esc(p.username)}<small>${t('username')}</small></span></div>` : ''}
+      ${p?.phone ? `<div class="item"><span>☎</span><span class="k">+${esc(p.phone)}<small>${t('phone')}</small></span></div>` : ''}
+      ${common ? `<div class="item"><span>👥</span><span class="k">${common} ${t('commonChats')}</span></div>` : ''}
+      ${k !== st.me ? `<label class="item"><span>🔔</span><span class="k">${t('notifications')}</span><input type="checkbox" class="switch" id="info-mute" ${d?.muted ? '' : 'checked'}></label>` : ''}</div></div>`;
+    fillAvatars(panel);
+    $('info-close').onclick = () => { panel.hidden = true; };
+    const mu = $('info-mute'); if (mu) mu.onchange = () => setMuted(k, !mu.checked);
+  };
+  draw();
+  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) draw(f.about, f.common_chats); } catch {} }
+}
+async function setMuted(k, on) {
+  const d = st.dialogs.get(k);
+  try { await tg.mute(core, s, peer(k), on ? 2147483647 : 0); if (d) d.muted = on; renderChats(); updateMuteButton(); toast(on ? t('mute') : t('unmute')); } catch (err) { toast(err.message); }
+}
+function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
+
+// ---------- settings ----------
+async function showSettings(page = 'main') {
+  const el = $('settings'); el.hidden = false;
+  const me = peer(st.me) || {};
+  const back = (to) => `<header><button class="icon" data-back="${to}">←</button><b>${t(page === 'main' ? 'settings' : page)}</b></header>`;
+  if (page === 'main') {
+    el.innerHTML = `${back('')}<div class="center">${avatar(st.me.replace(/^/, ''), 'big').replace('saved', '').replace('🔖', esc(ui.initials(me.name)))}<h2>${esc(me.name || '')}</h2><div class="muted">${me.phone ? '+' + esc(me.phone) : ''}${me.username ? ' · @' + esc(me.username) : ''}</div></div>
+      <div class="sect"><button class="item" data-go="editProfile"><span>✎</span><span class="k">${t('editProfile')}</span></button>
+      <button class="item" data-go="general"><span>⚙</span><span class="k">${t('general')}</span></button>
+      <button class="item" data-go="notifications"><span>🔔</span><span class="k">${t('notifications')}</span></button>
+      <button class="item" data-go="privacy"><span>🔒</span><span class="k">${t('privacy')}</span></button>
+      <button class="item" data-go="folders"><span>🗂</span><span class="k">${t('folders')}</span></button>
+      <button class="item" data-go="data"><span>💾</span><span class="k">${t('data')}</span></button></div>
+      <div class="sect"><div class="item"><span>ⓘ</span><span class="k">Telegram on Blood<small>${t('core')}</small></span></div></div>`;
+  } else if (page === 'general') {
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('theme')}</h4>${['light', 'dark', 'system'].map((v) => `<label class="item"><input type="radio" name="theme" value="${v}" ${prefs.theme === v ? 'checked' : ''}> <span class="k">${t('theme' + v[0].toUpperCase() + v.slice(1))}</span></label>`).join('')}
+      <h4>${t('accent')}</h4><div class="swatches">${ACCENTS.map((c) => `<button data-c="${c}" class="${prefs.accent === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
+      <h4>${t('textSize')}: <span id="fs-v">${prefs.fs}</span></h4><div class="item"><input type="range" id="fs" min="12" max="20" value="${prefs.fs}"></div></div>
+      <div class="sect"><label class="item"><span class="k">${t('enterSends')}</span><input type="checkbox" class="switch" id="p-enter" ${prefs.enter ? 'checked' : ''}></label>
+      <label class="item"><span class="k">${t('language')}</span><select id="p-lang"><option value="ru">Русский</option><option value="en">English</option></select></label></div>`;
+    el.querySelector('#p-lang').value = prefs.lang;
+    for (const r of el.querySelectorAll('[name="theme"]')) r.onchange = () => { prefs.theme = r.value; savePrefs(); };
+    for (const b of el.querySelectorAll('[data-c]')) b.onclick = () => { prefs.accent = b.dataset.c; savePrefs(); showSettings('general'); };
+    el.querySelector('#fs').oninput = (e) => { prefs.fs = Number(e.target.value); el.querySelector('#fs-v').textContent = prefs.fs; savePrefs(); };
+    el.querySelector('#p-enter').onchange = (e) => { prefs.enter = e.target.checked; savePrefs(); };
+    el.querySelector('#p-lang').onchange = (e) => { prefs.lang = e.target.value; savePrefs(); showSettings('general'); renderChats(); if (st.open) { renderHead(); renderMessages(); } };
+  } else if (page === 'notifications') {
+    el.innerHTML = `${back('main')}<div class="sect"><label class="item"><span class="k">${t('desktopNotes')}</span><input type="checkbox" class="switch" id="p-notify" ${prefs.notify ? 'checked' : ''}></label>
+      <label class="item"><span class="k">${t('previews')}</span><input type="checkbox" class="switch" id="p-prev" ${prefs.previews ? 'checked' : ''}></label>
+      <label class="item"><span class="k">${t('sound')}</span><input type="checkbox" class="switch" id="p-sound" ${prefs.sound ? 'checked' : ''}></label></div>`;
+    el.querySelector('#p-notify').onchange = async (e) => {
+      if (e.target.checked && globalThis.Notification && Notification.permission !== 'granted') { const r = await Notification.requestPermission(); if (r !== 'granted') e.target.checked = false; }
+      prefs.notify = e.target.checked; savePrefs();
+    };
+    el.querySelector('#p-prev').onchange = (e) => { prefs.previews = e.target.checked; savePrefs(); };
+    el.querySelector('#p-sound').onchange = (e) => { prefs.sound = e.target.checked; savePrefs(); };
+  } else if (page === 'privacy') {
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
+    const list = await tg.sessions(core, s);
+    const date = (u) => ui.listTime(u);
+    if (!el.querySelector('#sess')) return; // the page changed while loading
+    el.querySelector('#sess').innerHTML = list.map((x) => `<div class="item"><span>${x.current ? '💻' : '📱'}</span><span class="k">${esc(x.app)}<small>${esc(x.device)}, ${esc(x.platform)} · ${esc(x.ip)} ${esc(x.country)}</small><small>${x.current ? t('thisDevice') : date(x.active)}</small></span>${x.current ? '' : `<button class="danger" data-h="${x.hash}">${t('terminate')}</button>`}</div>`).join('');
+    for (const b of el.querySelectorAll('[data-h]')) b.onclick = async () => { try { await tg.endSession(core, s, b.dataset.h); showSettings('privacy'); } catch (err) { toast(err.message); } };
+  } else if (page === 'folders') {
+    el.innerHTML = `${back('main')}<div class="sect">${st.filters.length ? st.filters.map((f) => `<div class="item"><span>🗂</span><span class="k">${esc(f.title)}<small>${[...f.include, ...f.pinned].length} + ${['groups', 'broadcasts', 'bots', 'contacts', 'non_contacts'].filter((x) => f[x]).join(', ')}</small></span></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`}</div>`;
+  } else if (page === 'data') {
+    el.innerHTML = `${back('main')}<div class="sect"><button class="item" id="clear"><span>🧹</span><span class="k">${t('clearCache')}</span></button></div>`;
+    el.querySelector('#clear').onclick = () => { for (const [k, v] of st.avatars) if (typeof v === 'string' && v.startsWith('blob:')) URL.revokeObjectURL(v); st.avatars.clear(); for (const c of st.msgs.values()) for (const m of c.byId.values()) if (m.media?._url) { URL.revokeObjectURL(m.media._url); delete m.media._url; } toast(t('clearCache') + ' ✓'); };
+  } else if (page === 'editProfile') {
+    const full = await tg.fullUser(core, s).catch(() => ({ about: '' }));
+    const [first, ...rest] = (me.name || '').split(' ');
+    el.innerHTML = `${back('main')}<div class="sect" style="padding:12px 16px;display:grid;gap:10px"><label>${t('first')}<input id="pf-first" value="${esc(first || '')}"></label>
+      <label>${t('last')}<input id="pf-last" value="${esc(rest.join(' '))}"></label><label>${t('bio')}<textarea id="pf-about" rows="3" maxlength="70">${esc(full.about || '')}</textarea></label>
+      <button class="primary" id="pf-save">${t('save')}</button></div>`;
+    el.querySelector('#pf-save').onclick = async () => {
+      const f = el.querySelector('#pf-first').value.trim(), l = el.querySelector('#pf-last').value.trim(), a = el.querySelector('#pf-about').value.trim();
+      try { await tg.updateProfile(core, s, f, l, a); if (peer(st.me)) peer(st.me).name = [f, l].filter(Boolean).join(' '); toast(t('save') + ' ✓'); showSettings('main'); } catch (err) { toast(err.message); }
+    };
+  }
+  fillAvatars(el);
+  for (const b of el.querySelectorAll('[data-go]')) b.onclick = () => showSettings(b.dataset.go);
+  for (const b of el.querySelectorAll('[data-back]')) b.onclick = () => b.dataset.back ? showSettings(b.dataset.back) : (el.hidden = true);
+}
+
+// ---------- wiring ----------
+let toastTimer;
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2500); }
+
+let wired = false;
+function wire() {
+  if (wired) return; wired = true;
+  $('menu-btn').onclick = (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
+  for (const b of $('menu').querySelectorAll('[data-act]')) b.onclick = () => {
+    closePopups();
+    ({ saved: () => openChat(st.me), archive: () => showArchive(true), settings: () => showSettings(), logout,
+      night: () => { prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; savePrefs(); } })[b.dataset.act]();
+  };
+  $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
+  let deb; $('search').oninput = (e) => { clearTimeout(deb); deb = setTimeout(() => runSearch(e.target.value.trim()), 250); };
+  $('search-back').onclick = () => { $('search').value = ''; runSearch(''); };
+  $('chat-back').onclick = () => { $('main').classList.remove('open'); st.open = null; renderChats(); };
+  $('info-btn').onclick = showInfo; $('chat-head').querySelector('.who').onclick = showInfo;
+  $('chat-search-btn').onclick = () => { $('chat-search').hidden = false; $('chat-search-q').focus(); };
+  $('chat-search').querySelector('.close').onclick = () => { $('chat-search').hidden = true; $('chat-search-q').value = ''; chatSearchHits = []; $('chat-search-n').textContent = ''; };
+  let cdeb; $('chat-search-q').oninput = (e) => { clearTimeout(cdeb); cdeb = setTimeout(() => runChatSearch(e.target.value.trim()), 300); };
+  $('chat-search-q').onkeydown = (e) => { if (e.key === 'Enter' && chatSearchHits.length) { chatSearchAt = (chatSearchAt + 1) % chatSearchHits.length; $('chat-search-n').textContent = `${chatSearchAt + 1} / ${chatSearchHits.length}`; jumpTo(chatSearchHits[chatSearchAt]); } };
+  $('msgs-wrap').onscroll = () => { updateJump(); if ($('msgs-wrap').scrollTop < 200) loadOlder(); if (st.atBottom) markRead(); };
+  $('jump').onclick = () => { if (cache(st.open).detached) { cache(st.open).byId.clear(); cache(st.open).loaded = false; openChat(st.open); } else { $('msgs-wrap').scrollTop = $('msgs-wrap').scrollHeight; } };
+  $('bar').querySelector('.close').onclick = () => { if (st.edit) $('text').value = ''; st.reply = null; st.edit = null; showBar(); };
+  $('composer').onsubmit = (e) => { e.preventDefault(); send(); };
+  $('text').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && prefs.enter) { e.preventDefault(); send(); }
+    if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); }
+    if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
+  };
+  $('text').oninput = () => { grow(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('attach-btn').onclick = () => $('file').click();
+  $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; attach(f); };
+  $('chat').ondragover = (e) => { e.preventDefault(); };
+  $('chat').ondrop = (e) => { e.preventDefault(); attach([...(e.dataTransfer?.files || [])]); };
+  $('emoji').innerHTML = ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
+  for (const b of $('emoji').children) b.onclick = () => { const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); };
+  $('emoji-btn').onclick = (e) => { e.stopPropagation(); $('emoji').hidden = !$('emoji').hidden; };
+  $('mute-btn').onclick = () => setMuted(st.open, !st.dialogs.get(st.open)?.muted);
+  $('chats').onscroll = () => { const c = $('chats'); if (c.scrollTop + c.clientHeight > c.scrollHeight - 300 && st.more[st.folder] && !st.loadingMore) { st.loadingMore = true; loadDialogs(st.folder, true).finally(() => { st.loadingMore = false; }); } };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.popup')) closePopups(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePopups(); $('modal').hidden = true; } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) markRead(); });
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', applyPrefs);
+}
+
+// For the offline test: a few internals it drives directly.
+T.app = { st, openChat, showCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs };
 T.done = boot();
