@@ -2,7 +2,7 @@
 
 Prototype of a Telegram web client whose protocol core is written in Blood and compiled to WebAssembly.
 
-Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + ping) passes against an offline fake DC; live run is `node js/live_ping.mjs`.
+Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live run is `node js/live_ping.mjs`.
 
 ## Layout
 - `tgproto/` — Blood package (Blood 0.0.28)
@@ -13,6 +13,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
   - `handshake.blood` — req_pq_multi, pq factoring, RSA_PAD, DH, dh_gen_ok check (stateless steps)
   - `keys.blood` — Telegram's RSA keys and DH prime from tdesktop
   - `transport.blood` — obfuscated2 (AES-256-CTR) and intermediate framing for WebSockets, server message decryption
+  - `session.blood` — encrypted session: msg_id/seq_no, salts, acks, msg_container, rpc_result, gzip_packed, bad_server_salt/bad_msg resends, new_session_created, pong; kept in a std.hot box behind a handle
   - `main.blood` — `@export` ABI for the host (crypto, handshake, transport, session encrypt/decrypt)
   - `tl/runtime.blood` — TL reader/writer; `tl/gen_*.blood` — generated from `schema/` by `tlgen` (1868 constructors, 736 types, 936 functions)
 - `tlgen/` — TL schema parser + Blood code generator, written in Blood (checks every id against CRC32)
@@ -34,7 +35,7 @@ node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
 ```
 
 ## Next
-1. Session layer in Blood (acks, containers, salts, rpc_result, gzip), then login (phone + code from the user), dialogs, send text; UI shell
+1. Login (phone + code from the user), dialogs, send text; UI shell
 2. Benchmarks against Telegram Web A
 
 License note: this code is original. If code from Web A (telegram-tt) or Web K (tweb) is copied, the result must be GPL-3.0.

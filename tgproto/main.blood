@@ -203,6 +203,58 @@ pub fn tg_ping_body(ping_id: i64, mut out: [u8]) -> i32 {
     put_out(b.view_of(), mut out)
 }
 
+// ---------- session ABI (handle-based; the Session lives in a std.hot box) ----------
+
+/// Returns a session handle, or 0.
+@export("tg_session_new")
+pub fn tg_session_new(auth_key: [u8], salt: u64, session_id: u64) -> u64 {
+    if auth_key.len() != 256 { return 0 }
+    let r = std.hot.try_box_new(Session.new(auth_key, salt, session_id))
+    r.ok() ?? 0
+}
+
+@export("tg_session_drop")
+pub fn tg_session_drop(h: u64) -> i32 {
+    if std.hot.try_box_drop<Session>(h) { 0 } else { -1 }
+}
+
+/// Encrypts a request. msg_id_out gets its msg_id (8 bytes LE); returns the packet length.
+@export("tg_session_send")
+pub fn tg_session_send(h: u64, body: [u8], now_ms: i64, random: [u8], mut out: [u8], mut msg_id_out: [u8], mut err: [u8]) -> i32 {
+    if msg_id_out.len() != 8 { return -3 }
+    let .Some(s) = std.hot.try_box_take<Session>(h) else { return -4 }
+    let res = try s.send(body, now_ms, random)
+    let leftover = std.hot.try_box_put(h, move s)
+    if leftover.is_some() { return -5 }
+    if res is .Err(e) { return put_err(HsError { what: e.what.clone() }, mut err) }
+    let .Ok(sent) = res else { return -1 }
+    for i in 0..8 { msg_id_out[i] = ((sent.msg_id >> (i * 8)) & 255).to_u8() }
+    put_out(sent.packet, mut out)
+}
+
+/// Decrypts a packet; `out` gets the events (see encode_events). Returns their byte length.
+@export("tg_session_receive")
+pub fn tg_session_receive(h: u64, packet: [u8], now_ms: i64, random: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let .Some(s) = std.hot.try_box_take<Session>(h) else { return -4 }
+    let res = try s.receive(packet, now_ms, random)
+    let leftover = std.hot.try_box_put(h, move s)
+    if leftover.is_some() { return -5 }
+    if res is .Err(e) { return put_err(HsError { what: e.what.clone() }, mut err) }
+    let .Ok(evs) = res else { return -1 }
+    put_out(encode_events(evs), mut out)
+}
+
+/// An encrypted msgs_ack for what arrived so far (length 0 if nothing is pending).
+@export("tg_session_flush_acks")
+pub fn tg_session_flush_acks(h: u64, now_ms: i64, random: [u8], mut out: [u8]) -> i32 {
+    let .Some(s) = std.hot.try_box_take<Session>(h) else { return -4 }
+    let res = try s.flush_acks(now_ms, random)
+    let leftover = std.hot.try_box_put(h, move s)
+    if leftover.is_some() { return -5 }
+    let .Ok(p) = res else { return -1 }
+    put_out(p, mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

@@ -1,6 +1,5 @@
 // Thin browser/Node host for the Blood core: owns the WebSocket, the randomness and the clock.
 // Everything protocol-related (obfuscation, framing, handshake, crypto, TL) runs in tgproto.wasm.
-const VECTOR = 0x1cb5c415, CONTAINER = 0x73f1f8dc, PONG = 0x347773c5, NEW_SESSION = 0x9ec20908;
 const getRandom = (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
 
 export async function loadCore(wasmBytes) {
@@ -77,46 +76,50 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
   const handshakeMs = performance.now() - t0;
   log(`auth key ready in ${handshakeMs.toFixed(0)} ms`);
 
-  // ---------- encrypted session ----------
+  // ---------- encrypted session (state lives in Blood: tg_session_*) ----------
   const sessionId = new DataView(getRandom(8).buffer).getBigUint64(0, true);
-  let seq = 0;
-  const call = async (body, contentRelated = true) => {
-    const s = contentRelated ? seq * 2 + 1 : seq * 2; if (contentRelated) seq++;
-    const om = out(body.length + 1200);
-    const n = e.tg_encrypt(...put(authKey), salt, sessionId, msgId(), s, ...put(body), ...put(getRandom(64)), ...om);
-    if (n < 0) throw new Error('encrypt');
-    send(get(om, n)); release();
+  const h = e.tg_session_new(...put(authKey), salt, sessionId); release();
+  if (!h) throw new Error('session_new');
+  const waiting = new Map(); // msg_id -> {ok, fail}
+  const updates = [];
+  const sendPacket = (pkt) => send(pkt);
+  const invoke = (body) => new Promise((ok, fail) => {
+    const o = out(body.length + 1400), mid = out(8);
+    const n = e.tg_session_send(h, ...put(body), BigInt(Date.now()), ...put(getRandom(1100)), ...o, ...mid, ...errBuf);
+    if (n < 0) { release(); return fail(new Error('session_send: ' + errText())); }
+    const id = new DataView(get(mid, 8).buffer).getBigUint64(0, true);
+    waiting.set(id, { ok, fail });
+    sendPacket(get(o, n)); release();
+  });
+  const pump = async () => {
+    for (;;) {
+      let pkt; try { pkt = await recv(); } catch (err) { for (const w of waiting.values()) w.fail(err); return; }
+      const o = out(pkt.length * 4 + (1 << 16));
+      const n = e.tg_session_receive(h, ...put(pkt), BigInt(Date.now()), ...put(getRandom(1100)), ...o, ...errBuf);
+      if (n < 0) { log('receive error: ' + errText()); release(); continue; }
+      const ev = get(o, n); release();
+      const dv = new DataView(ev.buffer); let off = 0;
+      while (off < ev.length) {
+        const kind = ev[off], a = dv.getBigUint64(off + 1, true), b = dv.getBigInt64(off + 9, true), len = dv.getUint32(off + 17, true);
+        const data = ev.slice(off + 21, off + 21 + len); off += 21 + len;
+        if (kind === 1) { const w = waiting.get(a); waiting.delete(a); if (w) w.ok(data); }
+        else if (kind === 2) { const w = waiting.get(a); waiting.delete(a); const err = new Error(new TextDecoder().decode(data)); err.code = Number(b); if (w) w.fail(err); }
+        else if (kind === 3) updates.push(data);
+        else if (kind === 4) { const w = waiting.get(a); waiting.delete(a); if (w) w.ok(b); }
+        else if (kind === 5) log('new_session_created');
+        else if (kind === 6) sendPacket(data);
+        else if (kind === 7) { const w = waiting.get(a); waiting.delete(a); if (w) waiting.set(BigInt.asUintN(64, b), w); log('request resent'); }
+      }
+    }
   };
-  const read = async () => {
-    const pkt = await recv();
-    const bo = out(pkt.length), meta = out(28);
-    const n = e.tg_decrypt(...put(authKey), ...put(pkt), ...bo, ...meta, ...errBuf);
-    if (n < 0) throw new Error('decrypt: ' + errText());
-    const body = get(bo, n); release();
-    return body;
-  };
-  // Flatten msg_container and find a constructor id.
-  const ids = (body) => {
-    const dv = new DataView(body.buffer, body.byteOffset, body.byteLength), id = dv.getUint32(0, true);
-    if (id !== CONTAINER) return [[id, body]];
-    const res = []; let off = 8; const count = dv.getUint32(4, true);
-    for (let i = 0; i < count; i++) { const len = dv.getUint32(off + 12, true); const inner = body.subarray(off + 16, off + 16 + len); res.push(...ids(inner)); off += 16 + len; }
-    return res;
-  };
+  pump();
 
   const pingId = new DataView(getRandom(8).buffer).getBigInt64(0, true);
   const po = out(16); const pn = e.tg_ping_body(pingId, ...po); const pingBody = get(po, pn); release();
   const tp = performance.now();
-  await call(pingBody);
-  let pong = null;
-  for (let i = 0; i < 4 && !pong; i++) {
-    for (const [id, b] of ids(await read())) {
-      if (id === NEW_SESSION) log('new_session_created');
-      if (id === PONG) { const dv = new DataView(b.buffer, b.byteOffset); pong = dv.getBigInt64(12, true); }
-    }
-  }
+  const pong = await invoke(pingBody);
   const pingMs = performance.now() - tp;
   if (pong !== pingId) throw new Error('pong ping_id mismatch');
   log(`pong in ${pingMs.toFixed(0)} ms`);
-  return { ws, authKey, salt, sessionId, handshakeMs, pingMs, call, read };
+  return { ws, authKey, sessionId, handshakeMs, pingMs, invoke, updates, close: () => { e.tg_session_drop(h); ws.close(); } };
 }

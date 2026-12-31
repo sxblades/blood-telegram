@@ -1,6 +1,7 @@
 // A fake Telegram data center behind a WebSocket-shaped object, for tests without network.
 // Server side of obfuscated2 + intermediate framing, the auth key handshake and ping, all in Node/OpenSSL.
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 const rnd = (n) => crypto.randomBytes(n);
 const sha1 = (...b) => crypto.createHash('sha1').update(Buffer.concat(b)).digest();
@@ -91,13 +92,32 @@ export class FakeDC {
     const A = sha256(mk, ak.subarray(0, 36)), B = sha256(ak.subarray(40, 76), mk);
     const dec = ige(pkt.subarray(24), Buffer.concat([A.subarray(0, 8), B.subarray(8, 24), A.subarray(24, 32)]), Buffer.concat([B.subarray(0, 8), A.subarray(8, 24), B.subarray(24, 32)]), true);
     if (!sha256(ak.subarray(88, 120), dec).subarray(8, 24).equals(mk)) throw new Error('client msg_key');
-    const sessionId = dec.subarray(8, 16), reqMsgId = dec.readBigInt64LE(16), len = dec.readUInt32LE(28), body = dec.subarray(32, 32 + len);
-    if (body.readUInt32LE(0) !== 0x7abe77ec) throw new Error('expected ping');
-    const pingId = body.readBigInt64LE(4); this.log.push('ping');
-    const nsc = Buffer.concat([u32(0x9ec20908), i64(reqMsgId), i64(0x1234n), this.salt]);
-    const pong = Buffer.concat([u32(0x347773c5), i64(reqMsgId), i64(pingId)]);
+    const clientSalt = dec.subarray(0, 8), sessionId = dec.subarray(8, 16), outerId = dec.readBigInt64LE(16), len = dec.readUInt32LE(28);
+    let body = dec.subarray(32, 32 + len), reqMsgId = outerId;
+    // Unwrap a client container (acks + request).
+    if (body.readUInt32LE(0) === 0x73f1f8dc) { const n = body.readUInt32LE(4); let off = 8, found = null;
+      for (let i = 0; i < n; i++) { const id = body.readBigInt64LE(off), l = body.readUInt32LE(off + 12), b = body.subarray(off + 16, off + 16 + l); off += 16 + l;
+        if (b.readUInt32LE(0) === 0x62d6b459) this.log.push('acks'); else { found = b; reqMsgId = id; } }
+      body = found; }
     const item = (b, s) => Buffer.concat([i64(((BigInt(Date.now()) << 32n) / 1000n) | (serverMsgId++ << 2n) | 1n), u32(s), u32(b.length), b]);
-    const container = Buffer.concat([u32(0x73f1f8dc), u32(2), item(nsc, 1), item(pong, 2)]);
+    let container;
+    if (!this.saltFixed) {
+      // First encrypted message: tell the client its salt is wrong.
+      this.saltFixed = true; const newSalt = rnd(8); this.badSalt = Buffer.from(clientSalt); this.salt = newSalt; this.log.push('bad_server_salt');
+      container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xedab447b), i64(reqMsgId), u32(1), u32(48), newSalt]), 2)]);
+    } else if (!clientSalt.equals(this.salt)) { throw new Error('client kept the old salt');
+    } else if (body.readUInt32LE(0) === 0x7abe77ec) {
+      const pingId = body.readBigInt64LE(4); this.log.push('ping');
+      const nsc = Buffer.concat([u32(0x9ec20908), i64(reqMsgId), i64(0x1234n), this.salt]);
+      const pong = Buffer.concat([u32(0x347773c5), i64(reqMsgId), i64(pingId)]);
+      container = Buffer.concat([u32(0x73f1f8dc), u32(2), item(nsc, 1), item(pong, 2)]);
+    } else {
+      // Any other request: rpc_result with a gzip_packed answer echoing the request.
+      this.log.push('rpc 0x' + body.readUInt32LE(0).toString(16));
+      const answer = Buffer.concat([u32(0x997275b5), Buffer.from(body)]);
+      const gz = Buffer.concat([u32(0x3072cfa1), tlBytes(zlib.gzipSync(answer))]);
+      container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xf35c6d01), i64(reqMsgId), gz]), 3)]);
+    }
     let plainText = Buffer.concat([this.salt, sessionId, i64(((BigInt(Date.now()) << 32n) / 1000n) | 1n), u32(3), u32(container.length), container]);
     plainText = Buffer.concat([plainText, rnd(12 + (16 - (plainText.length + 12) % 16) % 16)]);
     const smk = sha256(ak.subarray(96, 128), plainText).subarray(8, 24);

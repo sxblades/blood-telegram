@@ -16,4 +16,4 @@ console.log(`connecting to ${url} (DC${dc}${testDc ? ' test' : ''})`);
 const core = await loadCore(fs.readFileSync(wasm));
 const s = await connect({ core, WebSocket, url, dc, testDc, log: (m) => console.log('  ' + m) });
 console.log(`LIVE OK: auth key ${Buffer.from(s.authKey.slice(0, 4)).toString('hex')}…, handshake ${s.handshakeMs.toFixed(0)} ms, ping ${s.pingMs.toFixed(0)} ms`);
-s.ws.close();
+s.close();

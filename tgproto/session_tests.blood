@@ -1,0 +1,132 @@
+namespace tgproto
+
+priv fn test_key() -> Vec<u8> {
+    let k: Vec<u8> = []
+    for i in 0..256 { k.push((i * 7 + 3).to_u8()) }
+    k
+}
+
+priv fn test_random() -> Vec<u8> {
+    let r: Vec<u8> = []
+    for i in 0..1100 { r.push((i * 13).to_u8()) }
+    r
+}
+
+/// What a server sends: encrypted with x = 8.
+priv fn server_packet(ak: [u8], salt: u64, session_id: u64, msg_id: u64, seq: u32, body: [u8]) -> Vec<u8> {
+    let inner = std.bytes.Bytes.new()
+    inner.push_u64_le(salt)
+    inner.push_u64_le(session_id)
+    inner.push_u64_le(msg_id)
+    inner.push_u32_le(seq)
+    inner.push_u32_le(body.len().to_u32())
+    inner.push_bytes(body)
+    let pad = 12 + (16 - (inner.len() + 12) % 16) % 16
+    for _ in 0..pad { inner.push_byte(0x42) }
+    let mk = msg_key_for(ak, inner.view_of(), 8)
+    let kv = derive_aes(ak, mk, 8)
+    let enc = ige_encrypt(inner.view_of(), kv[0..32], kv[32..64]) ?? []
+    let out = std.bytes.Bytes.new()
+    out.push_u64_le(auth_key_id(ak))
+    out.push_bytes(mk)
+    out.push_bytes(enc)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// Server side reading a client packet (x = 0): returns salt and body.
+priv fn client_plain(ak: [u8], packet: [u8]) -> (u64, Vec<u8>) {
+    let mk = packet[8..24].to_vec()
+    let kv = derive_aes(ak, mk, 0)
+    let p = ige_decrypt(packet[24..packet.len()], kv[0..32], kv[32..64]) ?? []
+    let n = std.bytes.load_u32_le(p, 28).to_u64()
+    (std.bytes.load_u64_le(p, 0), p[32..32 + n].to_vec())
+}
+
+priv fn item(mut b: std.bytes.Bytes, msg_id: u64, seq: u32, body: [u8]) {
+    b.push_u64_le(msg_id)
+    b.push_u32_le(seq)
+    b.push_u32_le(body.len().to_u32())
+    b.push_bytes(body)
+}
+
+test "session container with new_session, gzipped rpc_result and rpc_error" {
+    let ak = test_key()
+    let s = Session.new(ak, 111, 999)
+    let sent = s.send([0x6b, 0x18, 0xf9, 0xc4], 1767150000000, test_random())?
+    // gzip_packed(help.getConfig-like answer: 4 bytes id + 4 bytes)
+    let answer: Vec<u8> = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]
+    let gz = std.bytes.Bytes.new()
+    gz.push_u32_le(0x3072cfa1)
+    tgproto.tl.put_bytes(mut gz, std.compress.gzip.compress(answer))
+    let rpc = std.bytes.Bytes.new()
+    rpc.push_u32_le(0xf35c6d01)
+    rpc.push_u64_le(sent.msg_id)
+    rpc.push_bytes(gz.view_of())
+    let err = std.bytes.Bytes.new()
+    err.push_u32_le(0xf35c6d01)
+    err.push_u64_le(77)
+    err.push_u32_le(0x2144ca19)
+    err.push_u32_le(420)
+    tgproto.tl.put_string(mut err, "FLOOD_WAIT_3")
+    let nsc = std.bytes.Bytes.new()
+    nsc.push_u32_le(0x9ec20908)
+    nsc.push_u64_le(sent.msg_id)
+    nsc.push_u64_le(5)
+    nsc.push_u64_le(222)
+    let c = std.bytes.Bytes.new()
+    c.push_u32_le(0x73f1f8dc)
+    c.push_u32_le(3)
+    item(mut c, 0x5000000000000001, 1, nsc.view_of())
+    item(mut c, 0x5000000000000005, 3, rpc.view_of())
+    item(mut c, 0x5000000000000009, 5, err.view_of())
+    let evs = s.receive(server_packet(ak, 222, 999, 0x500000000000000d, 6, c.view_of()), 1767150000100, test_random())?
+    assert evs.len() == 3
+    assert s.salt() == 222
+    assert s.unanswered() == 0
+    let .NewSession(first) = evs[0].clone() else { assert false; return }
+    assert first == sent.msg_id
+    let .Result(req, data) = evs[1].clone() else { assert false; return }
+    assert req == sent.msg_id
+    assert std.enc.hex_str(data) == "0102030405060708"
+    let .Error(ereq, code, text) = evs[2].clone() else { assert false; return }
+    assert ereq == 77
+    assert code == 420
+    assert text == "FLOOD_WAIT_3"
+    // Three content-related messages arrived, so the next request carries a msgs_ack.
+    let next = s.send([1, 2, 3, 4], 1767150000200, test_random())?
+    let (_, body) = client_plain(ak, next.packet)
+    assert std.bytes.load_u32_le(body, 0) == 0x73f1f8dc
+    assert std.bytes.load_u32_le(body, 4) == 2
+    assert std.bytes.load_u32_le(body, 24) == 0x62d6b459
+}
+
+test "bad_server_salt resends with the new salt" {
+    let ak = test_key()
+    let s = Session.new(ak, 111, 999)
+    let sent = s.send([9, 9, 9, 9], 1767150000000, test_random())?
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(0xedab447b)
+    b.push_u64_le(sent.msg_id)
+    b.push_u32_le(1)
+    b.push_u32_le(48)
+    b.push_u64_le(333)
+    let evs = s.receive(server_packet(ak, 111, 999, 0x5000000000000002, 2, b.view_of()), 1767150000050, test_random())?
+    assert s.salt() == 333
+    assert evs.len() == 2
+    let .Outgoing(p) = evs[0].clone() else { assert false; return }
+    let (salt, body) = client_plain(ak, p)
+    assert salt == 333
+    assert std.enc.hex_str(body) == "09090909"
+    let .Resent(old, new) = evs[1].clone() else { assert false; return }
+    assert old == sent.msg_id
+    assert new > old
+}
+
+test "msg ids grow and are divisible by four" {
+    let s = Session.new(test_key(), 1, 2)
+    let a = s.send([1, 1, 1, 1], 1767150000000, test_random())?
+    let b = s.send([1, 1, 1, 1], 1767150000000, test_random())?
+    assert a.msg_id % 4 == 0
+    assert b.msg_id > a.msg_id
+    assert (a.msg_id >> 32) == 1767150000
+}

@@ -41,7 +41,7 @@
       log('connecting to ' + url);
       const s = await connect({ core, WebSocket, url, dc, log });
       log(`OK: handshake ${s.handshakeMs.toFixed(0)} ms, ping ${s.pingMs.toFixed(0)} ms`);
-      s.ws.close();
+      s.close();
     } catch (err) { log('error: ' + err.message); }
     ev.target.disabled = false;
   };

@@ -1,0 +1,282 @@
+// The encrypted MTProto session: msg_id/seq_no, server salt, acks, containers, rpc_result,
+// gzip_packed and the service messages. https://core.telegram.org/mtproto/service_messages
+//
+// The host calls `send` for each outgoing request and `receive` for each incoming packet.
+// `receive` returns events, including packets the session itself wants sent (acks, resends).
+namespace tgproto
+
+priv const ID_CONTAINER: u32 = 0x73f1f8dc
+priv const ID_RPC_RESULT: u32 = 0xf35c6d01
+priv const ID_RPC_ERROR: u32 = 0x2144ca19
+priv const ID_GZIP: u32 = 0x3072cfa1
+priv const ID_MSGS_ACK: u32 = 0x62d6b459
+priv const ID_BAD_SALT: u32 = 0xedab447b
+priv const ID_BAD_MSG: u32 = 0xa7eff811
+priv const ID_NEW_SESSION: u32 = 0x9ec20908
+priv const ID_PONG: u32 = 0x347773c5
+priv const ID_DETAILED: u32 = 0x276d3ec6
+priv const ID_NEW_DETAILED: u32 = 0x809db6df
+priv const ID_FUTURE_SALTS: u32 = 0xae500895
+
+/// What the host learns from one incoming packet.
+pub enum Event {
+    /// The answer to request `req` (raw TL, already un-gzipped).
+    Result(u64, Vec<u8>),
+    /// rpc_error for request `req`.
+    Error(u64, i32, str),
+    /// Anything not tied to a request: updates and the like.
+    Update(Vec<u8>),
+    Pong(u64, i64),
+    NewSession(u64),
+    /// An encrypted packet the session wants sent (acks, resends after a salt or time fix).
+    Outgoing(Vec<u8>),
+    /// Request `old` was sent again as `new`; its answer will name `new`.
+    Resent(u64, u64),
+}
+
+pub struct SessionError { pub what: str }
+
+pub struct Session {
+    priv auth_key: Vec<u8>
+    priv salt: u64
+    priv session_id: u64
+    priv seq: u32 = 0
+    priv last_msg_id: u64 = 0
+    /// Server time minus local time, in ms.
+    priv time_offset: i64 = 0
+    priv acks: Vec<u64> = []
+    /// Content-related messages not yet answered: msg_id -> body, for resends.
+    priv sent: std.OrderedMap<u64, Vec<u8>> = std.OrderedMap.new()
+}
+
+pub fn Session.new(auth_key: [u8], salt: u64, session_id: u64) -> Session {
+    Session { auth_key: auth_key.to_vec(), salt, session_id }
+}
+
+pub fn Session.salt(s: Session) -> u64 { s.salt }
+pub fn Session.unanswered(s: Session) -> u64 { s.sent.len() }
+
+priv fn Session.next_msg_id(mut s: Session, now_ms: i64) -> u64 {
+    let t = now_ms + s.time_offset
+    let secs = (t / 1000).to_u64()
+    let frac = (((t % 1000).to_u64()) << 32) / 1000
+    let id = ((secs << 32) | frac) & 0xfffffffffffffffc
+    if id <= s.last_msg_id { id = s.last_msg_id + 4 }
+    s.last_msg_id = id
+    id
+}
+
+priv fn Session.next_seq(mut s: Session, content: bool) -> u32 {
+    if content {
+        let v = s.seq * 2 + 1
+        s.seq += 1
+        v
+    } else {
+        s.seq * 2
+    }
+}
+
+priv fn Session.encrypt(s: Session, msg_id: u64, seq: u32, body: [u8], random: [u8]) -> Vec<u8> fails { SessionError } {
+    let inner = std.bytes.Bytes.with_capacity(32 + body.len())
+    inner.push_u64_le(s.salt)
+    inner.push_u64_le(s.session_id)
+    inner.push_u64_le(msg_id)
+    inner.push_u32_le(seq)
+    inner.push_u32_le(body.len().to_u32())
+    inner.push_bytes(body)
+    encrypt_message(s.auth_key, inner.view_of(), random) catch { BadLength { .. } => fail SessionError { what: "not enough random bytes for padding" } }
+}
+
+priv fn acks_body(ids: [u64]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    b.push_u32_le(ID_MSGS_ACK)
+    tgproto.tl.put_vector_len(mut b, ids.len())
+    for id in ids { b.push_u64_le(id) }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+pub struct Sent {
+    pub msg_id: u64
+    pub packet: Vec<u8>
+}
+
+/// Encrypts one request. Pending acks ride along in a msg_container.
+/// `random` needs at least 1040 bytes (padding).
+pub fn Session.send(mut s: Session, body: [u8], now_ms: i64, random: [u8]) -> Sent fails { SessionError } {
+    let msg_id = s.next_msg_id(now_ms)
+    let seq = s.next_seq(true)
+    s.sent.insert(msg_id, body.to_vec())
+    if s.acks.is_empty() {
+        let packet = s.encrypt(msg_id, seq, body, random)?
+        return Sent { msg_id, packet }
+    }
+    let ack = acks_body(s.acks)
+    s.acks.clear()
+    let ack_id = s.next_msg_id(now_ms)
+    let ack_seq = s.next_seq(false)
+    let c = std.bytes.Bytes.new()
+    c.push_u32_le(ID_CONTAINER)
+    c.push_u32_le(2)
+    c.push_u64_le(ack_id)
+    c.push_u32_le(ack_seq)
+    c.push_u32_le(ack.len().to_u32())
+    c.push_bytes(ack)
+    c.push_u64_le(msg_id)
+    c.push_u32_le(seq)
+    c.push_u32_le(body.len().to_u32())
+    c.push_bytes(body)
+    let cid = s.next_msg_id(now_ms)
+    let cseq = s.next_seq(false)
+    let packet = s.encrypt(cid, cseq, c.view_of(), random)?
+    Sent { msg_id, packet }
+}
+
+/// An encrypted msgs_ack for everything received so far (empty if nothing is pending).
+pub fn Session.flush_acks(mut s: Session, now_ms: i64, random: [u8]) -> Vec<u8> fails { SessionError } {
+    if s.acks.is_empty() { return [] }
+    let ack = acks_body(s.acks)
+    s.acks.clear()
+    let id = s.next_msg_id(now_ms)
+    let seq = s.next_seq(false)
+    s.encrypt(id, seq, ack, random)?
+}
+
+/// Decrypts a packet and turns it into events.
+pub fn Session.receive(mut s: Session, packet: [u8], now_ms: i64, random: [u8]) -> Vec<Event> fails { SessionError } {
+    let d = decrypt_message(s.auth_key, packet) catch { e => fail SessionError { what: e.what } }
+    if d.session_id != s.session_id { fail SessionError { what: "session_id mismatch" } }
+    let events: Vec<Event> = []
+    s.handle(d.msg_id, d.seq_no, d.body, now_ms, random, mut events)?
+    events
+}
+
+priv fn Session.resend(mut s: Session, old_id: u64, now_ms: i64, random: [u8], mut events: Vec<Event>) fails { SessionError } {
+    let .Some(body) = s.sent.remove(old_id) else { return }
+    let sent = s.send(body, now_ms, random)?
+    events.push(.Outgoing(sent.packet))
+    events.push(.Resent(old_id, sent.msg_id))
+}
+
+priv fn Session.handle(mut s: Session, msg_id: u64, seq: u32, body: [u8], now_ms: i64, random: [u8], mut events: Vec<Event>) fails { SessionError } {
+    if body.len() < 4 { fail SessionError { what: "empty message body" } }
+    if seq & 1 == 1 { s.acks.push(msg_id) }
+    let id = std.bytes.load_u32_le(body, 0)
+    let r = tgproto.tl.Reader.new(body)
+    let bad = SessionError { what: "malformed service message" }
+    if id == ID_CONTAINER {
+        r.u32() catch { _ => fail bad }
+        let n = r.u32() catch { _ => fail bad }
+        let at: u64 = 8
+        for _ in 0..n.to_u64() {
+            if at + 16 > body.len() { fail bad }
+            let mid = std.bytes.load_u64_le(body, at)
+            let mseq = std.bytes.load_u32_le(body, at + 8)
+            let len = std.bytes.load_u32_le(body, at + 12).to_u64()
+            if at + 16 + len > body.len() { fail bad }
+            s.handle(mid, mseq, body[at + 16..at + 16 + len], now_ms, random, mut events)?
+            at += 16 + len
+        }
+        return
+    }
+    if id == ID_GZIP {
+        r.u32() catch { _ => fail bad }
+        let packed = r.bytes() catch { _ => fail bad }
+        let raw = std.compress.gzip.decompress(packed, 64 << 20) catch { _ => fail SessionError { what: "gzip" } }
+        s.handle(msg_id, 0, raw, now_ms, random, mut events)?
+        return
+    }
+    if id == ID_RPC_RESULT {
+        if body.len() < 16 { fail bad }
+        let req = std.bytes.load_u64_le(body, 4)
+        s.sent.remove(req)
+        let result = body[12..body.len()].to_vec()
+        let rid = std.bytes.load_u32_le(result, 0)
+        if rid == ID_GZIP {
+            let rr = tgproto.tl.Reader.new(result)
+            rr.u32() catch { _ => fail bad }
+            let packed = rr.bytes() catch { _ => fail bad }
+            result = std.compress.gzip.decompress(packed, 64 << 20) catch { _ => fail SessionError { what: "gzip" } }
+        }
+        if std.bytes.load_u32_le(result, 0) == ID_RPC_ERROR {
+            let er = tgproto.tl.Reader.new(result)
+            er.u32() catch { _ => fail bad }
+            let code = er.i32() catch { _ => fail bad }
+            let text = er.string() catch { _ => fail bad }
+            events.push(.Error(req, code, text))
+        } else {
+            events.push(.Result(req, result))
+        }
+        return
+    }
+    if id == ID_BAD_SALT {
+        if body.len() < 28 { fail bad }
+        let bad_id = std.bytes.load_u64_le(body, 4)
+        s.salt = std.bytes.load_u64_le(body, 20)
+        s.resend(bad_id, now_ms, random, mut events)?
+        return
+    }
+    if id == ID_BAD_MSG {
+        if body.len() < 20 { fail bad }
+        let bad_id = std.bytes.load_u64_le(body, 4)
+        let code = std.bytes.load_u32_le(body, 16)
+        if code == 16 || code == 17 {
+            // msg_id too low/high: take the server's clock from its own msg_id.
+            let server_ms = ((msg_id >> 32) * 1000).to_i64()
+            s.time_offset = server_ms - now_ms
+            s.resend(bad_id, now_ms, random, mut events)?
+        } else if code == 32 || code == 33 {
+            s.seq = s.seq + if code == 32 { 16 } else { 0 }
+            s.resend(bad_id, now_ms, random, mut events)?
+        } else {
+            s.sent.remove(bad_id)
+            events.push(.Error(bad_id, -(code.to_i64().to_i32()), "bad_msg_notification"))
+        }
+        return
+    }
+    if id == ID_NEW_SESSION {
+        if body.len() < 28 { fail bad }
+        s.salt = std.bytes.load_u64_le(body, 20)
+        events.push(.NewSession(std.bytes.load_u64_le(body, 4)))
+        return
+    }
+    if id == ID_PONG {
+        if body.len() < 20 { fail bad }
+        let req = std.bytes.load_u64_le(body, 4)
+        s.sent.remove(req)
+        events.push(.Pong(req, std.bytes.load_i64_le(body, 12)))
+        return
+    }
+    if id == ID_MSGS_ACK || id == ID_FUTURE_SALTS { return }
+    if id == ID_DETAILED || id == ID_NEW_DETAILED {
+        let off: u64 = if id == ID_DETAILED { 12 } else { 4 }
+        if body.len() >= off + 8 { s.acks.push(std.bytes.load_u64_le(body, off)) }
+        return
+    }
+    events.push(.Update(body.to_vec()))
+}
+
+/// Events in a flat format for the host:
+/// kind u8 | a u64 | b i64 | len u32 | data   (kinds: 1 result, 2 error, 3 update, 4 pong, 5 new session, 6 outgoing, 7 resent: a = old, b = new)
+pub fn encode_events(evs: [Event]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    for ev in evs {
+        match ev {
+            .Result(req, data) => push_ev(mut b, 1, req, 0, data)
+            .Error(req, code, text) => push_ev(mut b, 2, req, code.to_i64(), std.bytes.of_str(text))
+            .Update(data) => push_ev(mut b, 3, 0, 0, data)
+            .Pong(req, ping) => push_ev(mut b, 4, req, ping, [])
+            .NewSession(first) => push_ev(mut b, 5, first, 0, [])
+            .Outgoing(p) => push_ev(mut b, 6, 0, 0, p)
+            .Resent(old, new) => push_ev(mut b, 7, old, new.to_i64(), [])
+        }
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn push_ev(mut b: std.bytes.Bytes, kind: u8, a: u64, x: i64, data: [u8]) {
+    b.push_byte(kind)
+    b.push_u64_le(a)
+    b.push_u64_le(x.to_u64())
+    b.push_u32_le(data.len().to_u32())
+    b.push_bytes(data)
+}
