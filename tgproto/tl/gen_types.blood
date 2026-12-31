@@ -47040,7 +47040,7 @@ pub fn tgproto.tl.types.MessagesExportedChatInviteReplaced.skip_bare(mut r: tgpr
 /// `messages.chatInviteImporters` = messages.ChatInviteImporters
 pub struct tgproto.tl.types.MessagesChatInviteImporters {
     pub count: i32
-    pub importers: Vec<tgproto.tl.Raw>
+    pub importers: Vec<tgproto.tl.enums.ChatInviteImporter>
     pub users: Vec<tgproto.tl.enums.User>
 }
 pub fn tgproto.tl.types.MessagesChatInviteImporters.write(x: tgproto.tl.types.MessagesChatInviteImporters, mut out: std.bytes.Bytes) {
@@ -47051,7 +47051,7 @@ pub fn tgproto.tl.types.MessagesChatInviteImporters.write_bare(x: tgproto.tl.typ
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.importers.len())
     for e_0 in x.importers {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.users.len())
     for e_0 in x.users {
@@ -47060,12 +47060,10 @@ pub fn tgproto.tl.types.MessagesChatInviteImporters.write_bare(x: tgproto.tl.typ
 }
 pub fn tgproto.tl.types.MessagesChatInviteImporters.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesChatInviteImporters fails { tgproto.tl.Bad } {
     let r_count = r.i32()?
-    let r_importers: Vec<tgproto.tl.Raw> = []
+    let r_importers: Vec<tgproto.tl.enums.ChatInviteImporter> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.ChatInviteImporter.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.ChatInviteImporter.read(mut r)?
         r_importers.push(move e_0)
     }
     let r_users: Vec<tgproto.tl.enums.User> = []

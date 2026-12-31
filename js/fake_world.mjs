@@ -145,6 +145,7 @@ export class FakeWorld {
   }
   /// A file's reference changes (as Telegram's do after a while).
   rotateRef(id) { const f = this.files.get(String(id)); f.ref.set(crypto.randomBytes(f.ref.length)); }
+  invitesOf(key) { const m = (this.invites ||= new Map()); if (!m.has(key)) m.set(key, [{ _: 'chatInviteExported', permanent: true, link: 'https://t.me/+fake' + key, admin_id: SELF, date: BASE, usage: 3 }]); return m.get(key); }
   packTL(p) { return { _: 'stickerSet', id: p.id, access_hash: p.hash, title: p.title, short_name: p.short, count: 2, hash: 0, ...(p.installed ? { installed_date: BASE } : {}) }; }
   chatUpdates(key) { return { _: 'updates', updates: [], users: [], chats: [this.chatTL(key)], date: this.now(), seq: 0 }; }
   chatTL(key) {
@@ -486,7 +487,30 @@ export class FakeWorld {
         return this.chatUpdates(key);
       }
       case 'messages.editChatAbout': { const key = this.keyOf(q.peer); (key[0] === 'c' ? this.chats : this.channels).get(BigInt(key.slice(1))).about = q.about; return ok; }
-      case 'messages.exportChatInvite': { const key = this.keyOf(q.peer); return { _: 'chatInviteExported', permanent: true, link: 'https://t.me/+fake' + key, admin_id: SELF, date: this.now(), usage: 0 }; }
+      case 'messages.exportChatInvite': {
+        const key = this.keyOf(q.peer), list = this.invitesOf(key);
+        if (!q.title && !q.expire_date && !q.usage_limit && !q.request_needed) return list[0];
+        const inv = { _: 'chatInviteExported', link: `https://t.me/+fake${key}_${list.length}`, admin_id: SELF, date: this.now(), usage: 0, ...(q.title ? { title: q.title } : {}), ...(q.expire_date ? { expire_date: q.expire_date } : {}), ...(q.usage_limit ? { usage_limit: q.usage_limit } : {}), ...(q.request_needed ? { request_needed: true, requested: 0 } : {}) };
+        list.push(inv); return inv;
+      }
+      case 'messages.getExportedChatInvites': { const list = this.invitesOf(this.keyOf(q.peer)).filter((x) => !!x.revoked === !!q.revoked); return { _: 'messages.exportedChatInvites', count: list.length, invites: list, users: [this.userTL(SELF)] }; }
+      case 'messages.editExportedChatInvite': {
+        const list = this.invitesOf(this.keyOf(q.peer)), inv = list.find((x) => x.link === q.link); if (!inv) return { error: [400, 'INVITE_HASH_EXPIRED'] };
+        if (q.revoked) inv.revoked = true;
+        if (inv.permanent && q.revoked) { inv.permanent = undefined; const fresh = { _: 'chatInviteExported', permanent: true, link: inv.link + 'r', admin_id: SELF, date: this.now(), usage: 0 }; list.unshift(fresh); return { _: 'messages.exportedChatInviteReplaced', invite: inv, new_invite: fresh, users: [] }; }
+        return { _: 'messages.exportedChatInvite', invite: inv, users: [] };
+      }
+      case 'messages.deleteExportedChatInvite': { const key = this.keyOf(q.peer), list = this.invitesOf(key), i = list.findIndex((x) => x.link === q.link && x.revoked); if (i < 0) return { error: [400, 'INVITE_REVOKED_MISSING'] }; list.splice(i, 1); return { _: 'boolTrue' }; }
+      case 'messages.getChatInviteImporters': {
+        const key = this.keyOf(q.peer), reqs = (this.joinReqs ||= new Map()).get(key) || [];
+        return { _: 'messages.chatInviteImporters', count: reqs.length, importers: reqs.map((r) => ({ _: 'chatInviteImporter', requested: true, user_id: r.user, date: r.date, ...(r.about ? { about: r.about } : {}) })), users: reqs.map((r) => this.userTL(r.user)) };
+      }
+      case 'messages.hideChatJoinRequest': {
+        const key = this.keyOf(q.peer), reqs = (this.joinReqs ||= new Map()).get(key) || [], u = q.user_id.user_id;
+        this.joinReqs.set(key, reqs.filter((r) => r.user !== u));
+        if (q.approved) { const c = this.channels.get(BigInt(key.slice(1))); c.users ||= [43n, SELF]; if (!c.users.includes(u)) c.users.push(u); }
+        return this.chatUpdates(key);
+      }
       case 'messages.addChatUser': { const c = this.chats.get(q.chat_id); (c.users ||= [SELF, 42n, 43n]).push(q.user_id.user_id); return { _: 'messages.invitedUsers', updates: this.chatUpdates('c' + q.chat_id), missing_invitees: [] }; }
       case 'channels.inviteToChannel': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.users ||= [43n, SELF]; for (const u of q.users) if (!c.users.includes(u.user_id)) c.users.push(u.user_id); return { _: 'messages.invitedUsers', updates: this.chatUpdates(key), missing_invitees: [] }; }
       case 'channels.editBanned': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.users = (c.users || [43n, SELF]).filter((u) => u !== q.participant.user_id); return this.chatUpdates(key); }

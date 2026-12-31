@@ -473,6 +473,28 @@ export async function editAbout(core, s, peer, about) {
 export async function inviteLink(core, s, peer) {
   return json(core, core.e.tg_invite_json, await s.invoke(build(core, (a, b) => core.e.tg_req_export_invite(...peerArgs(peer), a, b))));
 }
+/// My invite links in a chat: { count, invites: [{ link, title, usage, usage_limit, expire_date, request_needed, requested, revoked, permanent }] }.
+export async function invites(core, s, peer, { revoked = false, limit = 50 } = {}) {
+  return json(core, core.e.tg_invites_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_invites(...peerArgs(peer), revoked ? 1 : 0, limit, a, b))));
+}
+/// A new invite link: { title, expire (unix time), limit (people), requestNeeded (admins approve each join) }.
+export async function newInvite(core, s, peer, { title = '', expire = 0, limit = 0, requestNeeded = false } = {}) {
+  return json(core, core.e.tg_invite_json, await s.invoke(build(core, (a, b) => core.e.tg_req_new_invite(...peerArgs(peer), ...putStr(core, title), expire, limit, requestNeeded ? 1 : 0, a, b))));
+}
+export async function revokeInvite(core, s, peer, link) {
+  return json(core, core.e.tg_edited_invite_json, await s.invoke(build(core, (a, b) => core.e.tg_req_revoke_invite(...peerArgs(peer), ...putStr(core, link), a, b))));
+}
+/// Deletes a revoked link.
+export async function deleteInvite(core, s, peer, link) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_delete_invite(...peerArgs(peer), ...putStr(core, link), a, b)));
+}
+/// People asking to join: { count, requests: [{ key, date, about }], peers }.
+export async function joinRequests(core, s, peer, limit = 50) {
+  return json(core, core.e.tg_requests_json, await s.invoke(build(core, (a, b) => core.e.tg_req_join_requests(...peerArgs(peer), limit, a, b))));
+}
+export async function answerJoin(core, s, peer, user, approved) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_answer_join(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), approved ? 1 : 0, a, b))));
+}
 /// Basic groups take one user per request.
 export async function addMembers(core, s, peer, users) {
   const list = peer.kind === 'channel' ? [users] : users.map((u) => [u]);

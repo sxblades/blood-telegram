@@ -943,14 +943,129 @@ pub fn req_export_invite(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
 pub struct VInvite {
     pub link: str
     pub usage: i32
+    pub title: str = ""
+    pub revoked: bool = false
+    pub permanent: bool = false
+    pub request_needed: bool = false
+    pub date: i32 = 0
+    pub expire_date: i32 = 0
+    pub usage_limit: i32 = 0
+    /// Join requests waiting on this link.
+    pub requested: i32 = 0
+}
+
+priv fn invite_view(v: tgproto.tl.enums.ExportedChatInvite) -> VInvite {
+    let out = VInvite { link: "", usage: 0 }
+    if v is .ChatInviteExported(x) {
+        out.link = x.link.clone(); out.usage = x.usage ?? 0; out.title = (x.title ?? "").clone(); out.revoked = x.revoked; out.permanent = x.permanent
+        out.request_needed = x.request_needed; out.date = x.date; out.expire_date = x.expire_date ?? 0; out.usage_limit = x.usage_limit ?? 0; out.requested = x.requested ?? 0
+    }
+    out
 }
 
 pub fn invite_json(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.ExportedChatInvite.read(mut r) catch { e => fail api("ExportedChatInvite decode at ${e.at}, id ${e.id}") }
-    let out = VInvite { link: "", usage: 0 }
-    if v is .ChatInviteExported(x) { out.link = x.link.clone(); out.usage = x.usage ?? 0 }
-    std.json.encode(out)
+    std.json.encode(invite_view(v))
+}
+
+// ---------- invite links and join requests ----------
+
+@derive(std.Json)
+pub struct VInvites {
+    pub count: i32
+    pub invites: Vec<VInvite>
+}
+
+/// My invite links in a chat (revoked: the revoked ones).
+pub fn req_get_invites(kind: u32, id: i64, access_hash: i64, revoked: bool, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetExportedChatInvites { revoked, peer: input_peer(kind, id, access_hash), admin_id: tgproto.tl.enums.InputUser.InputUserSelf(tgproto.tl.types.InputUserSelf {}), limit }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn invites_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesExportedChatInvites.read(mut r) catch { e => fail api("messages.ExportedChatInvites decode at ${e.at}, id ${e.id}") }
+    let .MessagesExportedChatInvites(x) = v
+    let list: Vec<VInvite> = []
+    for i in x.invites { list.push(invite_view(i)) }
+    std.json.encode(VInvites { count: x.count, invites: list })
+}
+
+/// A new link: title, expiry (unix time, 0 none), usage limit (0 none), join requests needing approval.
+pub fn req_new_invite(kind: u32, id: i64, access_hash: i64, title: str, expire: i32, limit: i32, request_needed: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let q = tgproto.tl.fns.MessagesExportChatInvite { peer: input_peer(kind, id, access_hash), request_needed }
+    if title.len() > 0 { q.title = .Some(title.clone()) }
+    if expire > 0 { q.expire_date = .Some(expire) }
+    if limit > 0 && !request_needed { q.usage_limit = .Some(limit) }
+    q.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_revoke_invite(kind: u32, id: i64, access_hash: i64, link: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesEditExportedChatInvite { revoked: true, peer: input_peer(kind, id, access_hash), link: link.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+/// messages.ExportedChatInvite -> the link as it is now (for a replaced permanent link: the new one).
+pub fn edited_invite_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesExportedChatInvite.read(mut r) catch { e => fail api("messages.ExportedChatInvite decode at ${e.at}, id ${e.id}") }
+    match v {
+        .MessagesExportedChatInvite(x) => std.json.encode(invite_view(x.invite)),
+        .MessagesExportedChatInviteReplaced(x) => std.json.encode(invite_view(x.new_invite)),
+    }
+}
+
+pub fn req_delete_invite(kind: u32, id: i64, access_hash: i64, link: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesDeleteExportedChatInvite { peer: input_peer(kind, id, access_hash), link: link.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+/// Join requests waiting for approval.
+pub fn req_join_requests(kind: u32, id: i64, access_hash: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetChatInviteImporters { requested: true, peer: input_peer(kind, id, access_hash), offset_date: 0, offset_user: tgproto.tl.enums.InputUser.InputUserEmpty(tgproto.tl.types.InputUserEmpty {}), limit }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VRequest {
+    pub key: str
+    pub date: i32
+    pub about: str
+}
+
+@derive(std.Json)
+pub struct VRequests {
+    pub me: str
+    pub count: i32
+    pub requests: Vec<VRequest>
+    pub peers: Vec<VPeer>
+}
+
+pub fn requests_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesChatInviteImporters.read(mut r) catch { e => fail api("messages.ChatInviteImporters decode at ${e.at}, id ${e.id}") }
+    let .MessagesChatInviteImporters(x) = v
+    let me = ""
+    let empty: Vec<tgproto.tl.enums.Chat> = []
+    let peers = peers_of(x.users, empty, mut me)
+    let list: Vec<VRequest> = []
+    for i in x.importers { let .ChatInviteImporter(y) = i; list.push(VRequest { key: "u${y.user_id}", date: y.date, about: (y.about ?? "").clone() }) }
+    std.json.encode(VRequests { me, count: x.count, requests: list, peers })
+}
+
+/// Lets a user in (approved) or turns the request down.
+pub fn req_answer_join(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, approved: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let user = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash: user_hash })
+    tgproto.tl.fns.MessagesHideChatJoinRequest { approved, peer: input_peer(kind, id, access_hash), user_id: user }.write(mut b)
+    vec_of(move b)
 }
 
 /// Adds users (little-endian id/access_hash pairs) to a group (kind 2: one per request, first pair) or channel (kind 3).

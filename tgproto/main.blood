@@ -883,6 +883,42 @@ pub fn tg_req_toggle_signatures(id: i64, access_hash: i64, on: u32, mut out: [u8
 @export("tg_req_toggle_prehistory")
 pub fn tg_req_toggle_prehistory(id: i64, access_hash: i64, hidden: u32, mut out: [u8]) -> i32 { put_out(req_toggle_prehistory(id, access_hash, hidden != 0), mut out) }
 
+@export("tg_req_get_invites")
+pub fn tg_req_get_invites(kind: u32, id: i64, access_hash: i64, revoked: u32, limit: i32, mut out: [u8]) -> i32 { put_out(req_get_invites(kind, id, access_hash, revoked != 0, limit), mut out) }
+
+@export("tg_invites_json")
+pub fn tg_invites_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = invites_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_new_invite")
+pub fn tg_req_new_invite(kind: u32, id: i64, access_hash: i64, title: [u8], expire: i32, limit: i32, request_needed: u32, mut out: [u8]) -> i32 { put_out(req_new_invite(kind, id, access_hash, utf8(title), expire, limit, request_needed != 0), mut out) }
+
+@export("tg_req_revoke_invite")
+pub fn tg_req_revoke_invite(kind: u32, id: i64, access_hash: i64, link: [u8], mut out: [u8]) -> i32 { put_out(req_revoke_invite(kind, id, access_hash, utf8(link)), mut out) }
+
+@export("tg_edited_invite_json")
+pub fn tg_edited_invite_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = edited_invite_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_delete_invite")
+pub fn tg_req_delete_invite(kind: u32, id: i64, access_hash: i64, link: [u8], mut out: [u8]) -> i32 { put_out(req_delete_invite(kind, id, access_hash, utf8(link)), mut out) }
+
+@export("tg_req_join_requests")
+pub fn tg_req_join_requests(kind: u32, id: i64, access_hash: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_join_requests(kind, id, access_hash, limit), mut out) }
+
+@export("tg_requests_json")
+pub fn tg_requests_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = requests_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_answer_join")
+pub fn tg_req_answer_join(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, approved: u32, mut out: [u8]) -> i32 { put_out(req_answer_join(kind, id, access_hash, user_id, user_hash, approved != 0), mut out) }
+
 pub fn main() -> u8 {
     0
 }

@@ -1254,6 +1254,71 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+// ---------- invite links and join requests ----------
+/// One line about a link: who used it and its limits.
+function inviteLine(inv) {
+  const parts = [`${inv.usage} ${ui.plural(inv.usage, 'joinedP')}`];
+  if (inv.usage_limit) parts.push(t('leftN', Math.max(0, inv.usage_limit - inv.usage)));
+  if (inv.request_needed) parts.push(t('withApproval') + (inv.requested ? ` · ${inv.requested}` : ''));
+  if (inv.expire_date) parts.push((inv.expire_date * 1000 < Date.now() ? t('expired') : t('expiresOn')) + ' ' + new Date(inv.expire_date * 1000).toLocaleDateString());
+  return parts.join(' · ');
+}
+async function copyInvite(link) { try { await globalThis.navigator?.clipboard?.writeText(link); } catch {} st.lastCopied = link; toast(t('linkCopied')); }
+/// The chat's invite links: the main one, extra ones with limits, revoked ones; create, copy, revoke, delete.
+async function invitesSheet(k) {
+  const p = peer(k);
+  const sheet = modal(`<h3>${t('inviteLinks')}</h3><div id="inv-body">${t('loading')}</div>`);
+  try {
+    const [live, gone] = await Promise.all([tg.invites(core, s, p), tg.invites(core, s, p, { revoked: true })]);
+    const main = live.invites.find((x) => x.permanent) || live.invites[0], extra = live.invites.filter((x) => x !== main);
+    const row = (inv, acts) => `<div class="item inv" data-link="${esc(inv.link)}"><span>🔗</span><span class="k">${esc(inv.title || inv.link.replace(/^https:\/\//, ''))}<small>${esc(inviteLine(inv))}</small></span>${acts}</div>`;
+    sheet.querySelector('#inv-body').innerHTML = `${main ? `<div class="sect"><h4>${t('mainLink')}</h4>${row(main, `<button data-copy>${t('copyBtn')}</button><button data-revoke class="danger">${t('revoke')}</button>`)}</div>` : ''}
+      <div class="sect"><h4>${t('extraLinks')}</h4><button class="item" id="inv-new"><span>＋</span><span class="k">${t('newLink')}</span></button>${extra.map((x) => row(x, `<button data-copy>${t('copyBtn')}</button><button data-revoke class="danger">${t('revoke')}</button>`)).join('')}</div>
+      ${gone.invites.length ? `<div class="sect"><h4>${t('revokedLinks')}</h4>${gone.invites.map((x) => row(x, `<button data-del class="danger">${t('deleteBtn')}</button>`)).join('')}</div>` : ''}
+      <div class="actions"><button data-x="ok">${t('done')}</button></div>`;
+    sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; };
+    sheet.querySelector('#inv-new').onclick = () => newInviteSheet(k);
+    const linkOf = (b) => b.closest('[data-link]').dataset.link;
+    for (const b of sheet.querySelectorAll('[data-copy]')) b.onclick = () => copyInvite(linkOf(b));
+    for (const b of sheet.querySelectorAll('[data-revoke]')) b.onclick = async () => { try { await tg.revokeInvite(core, s, p, linkOf(b)); toast(t('revoke') + ' ✓'); invitesSheet(k); } catch (err) { toast(err.message); } };
+    for (const b of sheet.querySelectorAll('[data-del]')) b.onclick = async () => { try { await tg.deleteInvite(core, s, p, linkOf(b)); invitesSheet(k); } catch (err) { toast(err.message); } };
+  } catch (err) { sheet.querySelector('#inv-body').textContent = friendly(err.message); }
+}
+function newInviteSheet(k) {
+  const EXP = [[t('never'), 0], [t('hour1'), 3600], [t('day1'), 86400], [t('week1'), 7 * 86400]];
+  const sheet = modal(`<h3>${t('newLink')}</h3>
+    <div class="sect" style="padding:8px 16px;display:grid;gap:10px"><input id="inv-title" maxlength="32" placeholder="${t('linkName')}">
+    <label class="item"><span class="k">${t('requestApproval')}<small>${t('requestApprovalNote')}</small></span><input type="checkbox" class="switch" id="inv-approve"></label>
+    <label>${t('expiresIn')} <select id="inv-exp">${EXP.map(([l, v]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></label>
+    <label id="inv-limit-l">${t('usageLimit')} <input id="inv-limit" type="number" min="0" max="99999" placeholder="${t('noLimit')}" style="width:8em"></label></div>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('create')}</button></div>`);
+  const ap = sheet.querySelector('#inv-approve');
+  ap.onchange = () => { sheet.querySelector('#inv-limit-l').hidden = ap.checked; };
+  sheet.querySelector('[data-x="cancel"]').onclick = () => invitesSheet(k);
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const exp = Number(sheet.querySelector('#inv-exp').value);
+    const opts = { title: sheet.querySelector('#inv-title').value.trim(), expire: exp ? Math.floor(Date.now() / 1000) + exp : 0, limit: ap.checked ? 0 : Number(sheet.querySelector('#inv-limit').value) || 0, requestNeeded: ap.checked };
+    try { const inv = await tg.newInvite(core, s, peer(k), opts); await copyInvite(inv.link); invitesSheet(k); } catch (err) { toast(err.message); }
+  };
+  sheet.querySelector('#inv-title').focus();
+}
+/// People who asked to join through a link that needs approval: add or dismiss each.
+async function joinRequestsSheet(k) {
+  const p = peer(k);
+  const sheet = modal(`<h3>${t('joinRequests')}</h3><div id="req-body">${t('loading')}</div>`);
+  try {
+    const r = await tg.joinRequests(core, s, p); addPeers(r.peers);
+    sheet.querySelector('#req-body').innerHTML = (r.requests.length ? r.requests.map((x) => `<div class="row" data-req="${esc(x.key)}">${avatar(x.key)}<span class="name">${esc(nameOf(x.key))}</span><span class="time">${ui.listTime(x.date)}</span><span class="sub">${esc(x.about || ui.statusText(peer(x.key)))}</span><span><button data-ok>${t(p.broadcast ? 'addToChannel' : 'addToGroup')}</button><button data-no>${t('dismiss')}</button></span></div>`).join('')
+      : `<p class="muted">${t('noRequests')}</p>`) + `<div class="actions"><button data-x="ok">${t('done')}</button></div>`;
+    fillAvatars(sheet);
+    sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; showInfo(); };
+    for (const b of sheet.querySelectorAll('[data-ok], [data-no]')) b.onclick = async () => {
+      const key = b.closest('[data-req]').dataset.req;
+      try { await tg.answerJoin(core, s, p, peer(key), b.hasAttribute('data-ok')); joinRequestsSheet(k); } catch (err) { toast(err.message); }
+    };
+  } catch (err) { sheet.querySelector('#req-body').textContent = friendly(err.message); }
+}
+
 /// "8/9": how many of a group's permissions members have.
 function permSummary(p) { const list = permList(p); return `${list.filter((r) => !((p.banned || 0) & tg.BANNED[r])).length}/${list.length}`; }
 function permList(p) { return ['text', 'media', 'stickers', 'links', 'polls', 'addMembers', 'pin', 'changeInfo', ...(p.forum ? ['topics'] : [])]; }
@@ -1343,10 +1408,15 @@ async function showInfo() {
         adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
           <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
           <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
+          <button class="item" id="adm-links"><span>🔗</span><span class="k">${t('inviteLinks')}</span></button>
+          ${k[0] === 'h' ? `<button class="item" id="adm-reqs"><span>🙋</span><span class="k">${t('joinRequests')}<small id="adm-reqs-n">…</small></span></button>` : ''}
           ${me.broadcast ? '' : `<button class="item" id="adm-perm"><span>🔐</span><span class="k">${t('permissions')}<small>${permSummary(me)}</small></span></button>`}`;
         panel.querySelector('.panel').append(adm);
         adm.querySelector('#adm-edit').onclick = () => editChatInfo(k, f.about);
         const pb = adm.querySelector('#adm-perm'); if (pb) pb.onclick = () => permissionsSheet(k);
+        adm.querySelector('#adm-links').onclick = () => invitesSheet(k);
+        const rb = adm.querySelector('#adm-reqs');
+        if (rb) { rb.onclick = () => joinRequestsSheet(k); tg.joinRequests(core, s, me, 1).then((r) => { const n = adm.querySelector('#adm-reqs-n'); if (n) n.textContent = r.count ? String(r.count) : t('none'); }).catch(() => {}); }
         adm.querySelector('#adm-link').onclick = async () => {
           try { const inv = await tg.inviteLink(core, s, me); adm.querySelector('#adm-link-v').textContent = inv.link; try { await globalThis.navigator?.clipboard?.writeText(inv.link); toast(t('linkCopied')); } catch {} } catch (err) { toast(err.message); }
         };
