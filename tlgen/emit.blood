@@ -13,6 +13,17 @@ pub fn field_name(n: str) -> str {
 
 priv fn is_lower(c: u8) -> bool { c >= 97 && c <= 122 }
 
+/// A bare constructor reference: the part after the last `.` starts lowercase (`future_salt`,
+/// `messages.dialogs`); `auth.SentCodeType` is a boxed type.
+priv fn is_bare(ty: str) -> bool {
+    let i = ty.len()
+    while i > 0 {
+        if ty.byte(i - 1) == 46 { break }
+        i -= 1
+    }
+    i < ty.len() && is_lower(ty.byte(i))
+}
+
 /// `messages.getDialogs` -> `MessagesGetDialogs`, `p_q_inner_data` -> `PQInnerData`.
 pub fn camel(name: str) -> str {
     let b = std.bytes.Bytes.new()
@@ -96,7 +107,7 @@ priv fn Ctx.is_cyclic(c: Ctx, field_ty: str, owner: str) -> bool {
 priv fn is_raw(c: Ctx, ty: str, owner: str, generics: Vec<str>) -> bool {
     if ty.starts_with("!") || ty == "Object" || generics.contains(ty) { return true }
     if ty.starts_with("%") { return true }
-    if ty.len() > 0 && is_lower(ty.byte(0)) { return !c.ctor_index.contains(ty) }
+    if is_bare(ty) { return !c.ctor_index.contains(ty) }
     if !c.types.contains(ty) { return true }
     c.is_cyclic(ty, owner)
 }
@@ -118,7 +129,7 @@ pub fn blood_ty(c: Ctx, ty: str, owner: str, generics: Vec<str>) -> str {
                 return "Vec<$inner>"
             }
             if is_raw(c, ty, owner, generics) { return "$p.Raw" }
-            if is_lower(ty.byte(0)) {
+            if is_bare(ty) {
                 let n = camel(ty)
                 return "$p.types.$n"
             }
@@ -163,7 +174,7 @@ pub fn emit_read(c: Ctx, ty: str, var: str, depth: u64, owner: str, generics: Ve
         out.push("${ind}let $var = r.rest()\n")
         return
     }
-    if is_lower(ty.byte(0)) {
+    if is_bare(ty) {
         if c.ctor_index.contains(ty) {
             let n = camel(ty)
             out.push("${ind}let $var = $p.types.$n.read(mut r)?\n")
@@ -220,7 +231,7 @@ pub fn emit_write(c: Ctx, ty: str, expr: str, depth: u64, owner: str, generics: 
         out.push("$ind$p.put_raw(mut out, $expr)\n")
         return
     }
-    if is_lower(ty.byte(0)) {
+    if is_bare(ty) {
         out.push("${ind}$expr.write_bare(mut out)\n")
         return
     }
@@ -239,10 +250,12 @@ priv fn emit_fields(c: Ctx, k: Ctor, owner: str, mut out: str) {
         if prm.ty == "#" { continue }
         let f = field_name(prm.name)
         let t = blood_ty(c, prm.ty, owner, k.generics)
-        if prm.flag.is_empty() || prm.ty == "true" {
+        if prm.ty == "true" {
+            out.push("    pub $f: bool = false\n")
+        } else if prm.flag.is_empty() {
             out.push("    pub $f: $t\n")
         } else {
-            out.push("    pub $f: Option<$t>\n")
+            out.push("    pub $f: Option<$t> = .None\n")
         }
     }
 }

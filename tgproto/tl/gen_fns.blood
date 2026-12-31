@@ -139,8 +139,8 @@ pub struct tgproto.tl.fns.InitConnection {
     pub system_lang_code: str
     pub lang_pack: str
     pub lang_code: str
-    pub proxy: Option<tgproto.tl.enums.InputClientProxy>
-    pub params: Option<tgproto.tl.enums.JSONValue>
+    pub proxy: Option<tgproto.tl.enums.InputClientProxy> = .None
+    pub params: Option<tgproto.tl.enums.JSONValue> = .None
     pub query: tgproto.tl.Raw
 }
 pub fn tgproto.tl.fns.InitConnection.write(x: tgproto.tl.fns.InitConnection, mut out: std.bytes.Bytes) {
@@ -272,8 +272,8 @@ pub fn tgproto.tl.fns.AuthSendCode.write(x: tgproto.tl.fns.AuthSendCode, mut out
 
 /// `auth.signUp` -> auth.Authorization
 pub struct tgproto.tl.fns.AuthSignUp {
-    pub no_joined_notifications: bool
-    pub auto_code_entry: bool
+    pub no_joined_notifications: bool = false
+    pub auto_code_entry: bool = false
     pub phone_number: str
     pub phone_code_hash: str
     pub first_name: str
@@ -293,11 +293,11 @@ pub fn tgproto.tl.fns.AuthSignUp.write(x: tgproto.tl.fns.AuthSignUp, mut out: st
 
 /// `auth.signIn` -> auth.Authorization
 pub struct tgproto.tl.fns.AuthSignIn {
-    pub auto_code_entry: bool
+    pub auto_code_entry: bool = false
     pub phone_number: str
     pub phone_code_hash: str
-    pub phone_code: Option<str>
-    pub email_verification: Option<tgproto.tl.enums.EmailVerification>
+    pub phone_code: Option<str> = .None
+    pub email_verification: Option<tgproto.tl.enums.EmailVerification> = .None
 }
 pub fn tgproto.tl.fns.AuthSignIn.write(x: tgproto.tl.fns.AuthSignIn, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8D52A951)
@@ -399,7 +399,7 @@ pub fn tgproto.tl.fns.AuthRequestPasswordRecovery.write(x: tgproto.tl.fns.AuthRe
 /// `auth.recoverPassword` -> auth.Authorization
 pub struct tgproto.tl.fns.AuthRecoverPassword {
     pub code: str
-    pub new_settings: Option<tgproto.tl.Raw>
+    pub new_settings: Option<tgproto.tl.enums.AccountPasswordInputSettings> = .None
 }
 pub fn tgproto.tl.fns.AuthRecoverPassword.write(x: tgproto.tl.fns.AuthRecoverPassword, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x37096C70)
@@ -408,7 +408,7 @@ pub fn tgproto.tl.fns.AuthRecoverPassword.write(x: tgproto.tl.fns.AuthRecoverPas
     out.push_u32_le(f_flags)
     tgproto.tl.put_string(mut out, x.code)
     if x.new_settings is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
 }
 
@@ -416,7 +416,7 @@ pub fn tgproto.tl.fns.AuthRecoverPassword.write(x: tgproto.tl.fns.AuthRecoverPas
 pub struct tgproto.tl.fns.AuthResendCode {
     pub phone_number: str
     pub phone_code_hash: str
-    pub reason: Option<str>
+    pub reason: Option<str> = .None
 }
 pub fn tgproto.tl.fns.AuthResendCode.write(x: tgproto.tl.fns.AuthResendCode, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xCAE47523)
@@ -513,9 +513,9 @@ pub fn tgproto.tl.fns.AuthImportWebTokenAuthorization.write(x: tgproto.tl.fns.Au
 pub struct tgproto.tl.fns.AuthRequestFirebaseSms {
     pub phone_number: str
     pub phone_code_hash: str
-    pub safety_net_token: Option<str>
-    pub play_integrity_token: Option<str>
-    pub ios_push_secret: Option<str>
+    pub safety_net_token: Option<str> = .None
+    pub play_integrity_token: Option<str> = .None
+    pub ios_push_secret: Option<str> = .None
 }
 pub fn tgproto.tl.fns.AuthRequestFirebaseSms.write(x: tgproto.tl.fns.AuthRequestFirebaseSms, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8E39261E)
@@ -588,8 +588,8 @@ pub fn tgproto.tl.fns.AuthInitPasskeyLogin.write(x: tgproto.tl.fns.AuthInitPassk
 /// `auth.finishPasskeyLogin` -> auth.Authorization
 pub struct tgproto.tl.fns.AuthFinishPasskeyLogin {
     pub credential: tgproto.tl.enums.InputPasskeyCredential
-    pub from_dc_id: Option<i32>
-    pub from_auth_key_id: Option<i64>
+    pub from_dc_id: Option<i32> = .None
+    pub from_auth_key_id: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.AuthFinishPasskeyLogin.write(x: tgproto.tl.fns.AuthFinishPasskeyLogin, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9857AD07)
@@ -617,7 +617,7 @@ pub fn tgproto.tl.fns.AuthCancelWebTokenAuthorization.write(x: tgproto.tl.fns.Au
 
 /// `auth.initFirebasePnvLogin` -> auth.FirebasePnvIntent
 pub struct tgproto.tl.fns.AuthInitFirebasePnvLogin {
-    pub except_ids: Option<Vec<i64>>
+    pub except_ids: Option<Vec<i64>> = .None
     pub api_id: i32
     pub api_hash: str
 }
@@ -647,7 +647,7 @@ pub fn tgproto.tl.fns.AuthFinishFirebasePnvLogin.write(x: tgproto.tl.fns.AuthFin
 
 /// `auth.firebasePnvSignUp` -> auth.Authorization
 pub struct tgproto.tl.fns.AuthFirebasePnvSignUp {
-    pub no_joined_notifications: bool
+    pub no_joined_notifications: bool = false
     pub first_name: str
     pub last_name: str
 }
@@ -662,7 +662,7 @@ pub fn tgproto.tl.fns.AuthFirebasePnvSignUp.write(x: tgproto.tl.fns.AuthFirebase
 
 /// `account.registerDevice` -> Bool
 pub struct tgproto.tl.fns.AccountRegisterDevice {
-    pub no_muted: bool
+    pub no_muted: bool = false
     pub token_type: i32
     pub token: str
     pub app_sandbox: bool
@@ -729,9 +729,9 @@ pub fn tgproto.tl.fns.AccountResetNotifySettings.write(x: tgproto.tl.fns.Account
 
 /// `account.updateProfile` -> User
 pub struct tgproto.tl.fns.AccountUpdateProfile {
-    pub first_name: Option<str>
-    pub last_name: Option<str>
-    pub about: Option<str>
+    pub first_name: Option<str> = .None
+    pub last_name: Option<str> = .None
+    pub about: Option<str> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateProfile.write(x: tgproto.tl.fns.AccountUpdateProfile, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x78515775)
@@ -826,7 +826,7 @@ pub fn tgproto.tl.fns.AccountSetPrivacy.write(x: tgproto.tl.fns.AccountSetPrivac
 /// `account.deleteAccount` -> Bool
 pub struct tgproto.tl.fns.AccountDeleteAccount {
     pub reason: str
-    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP>
+    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP> = .None
 }
 pub fn tgproto.tl.fns.AccountDeleteAccount.write(x: tgproto.tl.fns.AccountDeleteAccount, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA2C0CF74)
@@ -923,12 +923,12 @@ pub fn tgproto.tl.fns.AccountGetPasswordSettings.write(x: tgproto.tl.fns.Account
 /// `account.updatePasswordSettings` -> Bool
 pub struct tgproto.tl.fns.AccountUpdatePasswordSettings {
     pub password: tgproto.tl.enums.InputCheckPasswordSRP
-    pub new_settings: tgproto.tl.Raw
+    pub new_settings: tgproto.tl.enums.AccountPasswordInputSettings
 }
 pub fn tgproto.tl.fns.AccountUpdatePasswordSettings.write(x: tgproto.tl.fns.AccountUpdatePasswordSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA59B102F)
     x.password.write(mut out)
-    tgproto.tl.put_raw(mut out, x.new_settings)
+    x.new_settings.write(mut out)
 }
 
 /// `account.sendConfirmPhoneCode` -> auth.SentCode
@@ -1110,13 +1110,13 @@ pub fn tgproto.tl.fns.AccountVerifyEmail.write(x: tgproto.tl.fns.AccountVerifyEm
 
 /// `account.initTakeoutSession` -> account.Takeout
 pub struct tgproto.tl.fns.AccountInitTakeoutSession {
-    pub contacts: bool
-    pub message_users: bool
-    pub message_chats: bool
-    pub message_megagroups: bool
-    pub message_channels: bool
-    pub files: bool
-    pub file_max_size: Option<i64>
+    pub contacts: bool = false
+    pub message_users: bool = false
+    pub message_chats: bool = false
+    pub message_megagroups: bool = false
+    pub message_channels: bool = false
+    pub files: bool = false
+    pub file_max_size: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.AccountInitTakeoutSession.write(x: tgproto.tl.fns.AccountInitTakeoutSession, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8EF3EAB0)
@@ -1136,7 +1136,7 @@ pub fn tgproto.tl.fns.AccountInitTakeoutSession.write(x: tgproto.tl.fns.AccountI
 
 /// `account.finishTakeoutSession` -> Bool
 pub struct tgproto.tl.fns.AccountFinishTakeoutSession {
-    pub success: bool
+    pub success: bool = false
 }
 pub fn tgproto.tl.fns.AccountFinishTakeoutSession.write(x: tgproto.tl.fns.AccountFinishTakeoutSession, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1D2652EE)
@@ -1186,9 +1186,9 @@ pub fn tgproto.tl.fns.AccountSetContactSignUpNotification.write(x: tgproto.tl.fn
 
 /// `account.getNotifyExceptions` -> Updates
 pub struct tgproto.tl.fns.AccountGetNotifyExceptions {
-    pub compare_sound: bool
-    pub compare_stories: bool
-    pub peer: Option<tgproto.tl.enums.InputNotifyPeer>
+    pub compare_sound: bool = false
+    pub compare_stories: bool = false
+    pub peer: Option<tgproto.tl.enums.InputNotifyPeer> = .None
 }
 pub fn tgproto.tl.fns.AccountGetNotifyExceptions.write(x: tgproto.tl.fns.AccountGetNotifyExceptions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x53577479)
@@ -1213,7 +1213,7 @@ pub fn tgproto.tl.fns.AccountGetWallPaper.write(x: tgproto.tl.fns.AccountGetWall
 
 /// `account.uploadWallPaper` -> WallPaper
 pub struct tgproto.tl.fns.AccountUploadWallPaper {
-    pub for_chat: bool
+    pub for_chat: bool = false
     pub file: tgproto.tl.enums.InputFile
     pub mime_type: str
     pub settings: tgproto.tl.enums.WallPaperSettings
@@ -1268,8 +1268,8 @@ pub fn tgproto.tl.fns.AccountGetAutoDownloadSettings.write(x: tgproto.tl.fns.Acc
 
 /// `account.saveAutoDownloadSettings` -> Bool
 pub struct tgproto.tl.fns.AccountSaveAutoDownloadSettings {
-    pub low: bool
-    pub high: bool
+    pub low: bool = false
+    pub high: bool = false
     pub settings: tgproto.tl.enums.AutoDownloadSettings
 }
 pub fn tgproto.tl.fns.AccountSaveAutoDownloadSettings.write(x: tgproto.tl.fns.AccountSaveAutoDownloadSettings, mut out: std.bytes.Bytes) {
@@ -1284,7 +1284,7 @@ pub fn tgproto.tl.fns.AccountSaveAutoDownloadSettings.write(x: tgproto.tl.fns.Ac
 /// `account.uploadTheme` -> Document
 pub struct tgproto.tl.fns.AccountUploadTheme {
     pub file: tgproto.tl.enums.InputFile
-    pub thumb: Option<tgproto.tl.enums.InputFile>
+    pub thumb: Option<tgproto.tl.enums.InputFile> = .None
     pub file_name: str
     pub mime_type: str
 }
@@ -1305,8 +1305,8 @@ pub fn tgproto.tl.fns.AccountUploadTheme.write(x: tgproto.tl.fns.AccountUploadTh
 pub struct tgproto.tl.fns.AccountCreateTheme {
     pub slug: str
     pub title: str
-    pub document: Option<tgproto.tl.enums.InputDocument>
-    pub settings: Option<Vec<tgproto.tl.enums.InputThemeSettings>>
+    pub document: Option<tgproto.tl.enums.InputDocument> = .None
+    pub settings: Option<Vec<tgproto.tl.enums.InputThemeSettings>> = .None
 }
 pub fn tgproto.tl.fns.AccountCreateTheme.write(x: tgproto.tl.fns.AccountCreateTheme, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x652E4400)
@@ -1331,10 +1331,10 @@ pub fn tgproto.tl.fns.AccountCreateTheme.write(x: tgproto.tl.fns.AccountCreateTh
 pub struct tgproto.tl.fns.AccountUpdateTheme {
     pub format: str
     pub theme: tgproto.tl.enums.InputTheme
-    pub slug: Option<str>
-    pub title: Option<str>
-    pub document: Option<tgproto.tl.enums.InputDocument>
-    pub settings: Option<Vec<tgproto.tl.enums.InputThemeSettings>>
+    pub slug: Option<str> = .None
+    pub title: Option<str> = .None
+    pub document: Option<tgproto.tl.enums.InputDocument> = .None
+    pub settings: Option<Vec<tgproto.tl.enums.InputThemeSettings>> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateTheme.write(x: tgproto.tl.fns.AccountUpdateTheme, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2BF40CCC)
@@ -1376,10 +1376,10 @@ pub fn tgproto.tl.fns.AccountSaveTheme.write(x: tgproto.tl.fns.AccountSaveTheme,
 
 /// `account.installTheme` -> Bool
 pub struct tgproto.tl.fns.AccountInstallTheme {
-    pub dark: bool
-    pub theme: Option<tgproto.tl.enums.InputTheme>
-    pub format: Option<str>
-    pub base_theme: Option<tgproto.tl.enums.BaseTheme>
+    pub dark: bool = false
+    pub theme: Option<tgproto.tl.enums.InputTheme> = .None
+    pub format: Option<str> = .None
+    pub base_theme: Option<tgproto.tl.enums.BaseTheme> = .None
 }
 pub fn tgproto.tl.fns.AccountInstallTheme.write(x: tgproto.tl.fns.AccountInstallTheme, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xC727BB3B)
@@ -1424,7 +1424,7 @@ pub fn tgproto.tl.fns.AccountGetThemes.write(x: tgproto.tl.fns.AccountGetThemes,
 
 /// `account.setContentSettings` -> Bool
 pub struct tgproto.tl.fns.AccountSetContentSettings {
-    pub sensitive_enabled: bool
+    pub sensitive_enabled: bool = false
 }
 pub fn tgproto.tl.fns.AccountSetContentSettings.write(x: tgproto.tl.fns.AccountSetContentSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB574B16B)
@@ -1517,10 +1517,10 @@ pub fn tgproto.tl.fns.AccountSetAuthorizationTTL.write(x: tgproto.tl.fns.Account
 
 /// `account.changeAuthorizationSettings` -> Bool
 pub struct tgproto.tl.fns.AccountChangeAuthorizationSettings {
-    pub confirmed: bool
+    pub confirmed: bool = false
     pub hash: i64
-    pub encrypted_requests_disabled: Option<bool>
-    pub call_requests_disabled: Option<bool>
+    pub encrypted_requests_disabled: Option<bool> = .None
+    pub call_requests_disabled: Option<bool> = .None
 }
 pub fn tgproto.tl.fns.AccountChangeAuthorizationSettings.write(x: tgproto.tl.fns.AccountChangeAuthorizationSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x40F48462)
@@ -1655,10 +1655,10 @@ pub fn tgproto.tl.fns.AccountGetAutoSaveSettings.write(x: tgproto.tl.fns.Account
 
 /// `account.saveAutoSaveSettings` -> Bool
 pub struct tgproto.tl.fns.AccountSaveAutoSaveSettings {
-    pub users: bool
-    pub chats: bool
-    pub broadcasts: bool
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub users: bool = false
+    pub chats: bool = false
+    pub broadcasts: bool = false
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub settings: tgproto.tl.enums.AutoSaveSettings
 }
 pub fn tgproto.tl.fns.AccountSaveAutoSaveSettings.write(x: tgproto.tl.fns.AccountSaveAutoSaveSettings, mut out: std.bytes.Bytes) {
@@ -1696,8 +1696,8 @@ pub fn tgproto.tl.fns.AccountInvalidateSignInCodes.write(x: tgproto.tl.fns.Accou
 
 /// `account.updateColor` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateColor {
-    pub for_profile: bool
-    pub color: Option<tgproto.tl.enums.PeerColor>
+    pub for_profile: bool = false
+    pub color: Option<tgproto.tl.enums.PeerColor> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateColor.write(x: tgproto.tl.fns.AccountUpdateColor, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x684D214E)
@@ -1739,7 +1739,7 @@ pub fn tgproto.tl.fns.AccountGetChannelRestrictedStatusEmojis.write(x: tgproto.t
 
 /// `account.updateBusinessWorkHours` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBusinessWorkHours {
-    pub business_work_hours: Option<tgproto.tl.enums.BusinessWorkHours>
+    pub business_work_hours: Option<tgproto.tl.enums.BusinessWorkHours> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBusinessWorkHours.write(x: tgproto.tl.fns.AccountUpdateBusinessWorkHours, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4B00E066)
@@ -1753,8 +1753,8 @@ pub fn tgproto.tl.fns.AccountUpdateBusinessWorkHours.write(x: tgproto.tl.fns.Acc
 
 /// `account.updateBusinessLocation` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBusinessLocation {
-    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint>
-    pub address: Option<str>
+    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint> = .None
+    pub address: Option<str> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBusinessLocation.write(x: tgproto.tl.fns.AccountUpdateBusinessLocation, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9E6B131A)
@@ -1772,7 +1772,7 @@ pub fn tgproto.tl.fns.AccountUpdateBusinessLocation.write(x: tgproto.tl.fns.Acco
 
 /// `account.updateBusinessGreetingMessage` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBusinessGreetingMessage {
-    pub message: Option<tgproto.tl.enums.InputBusinessGreetingMessage>
+    pub message: Option<tgproto.tl.enums.InputBusinessGreetingMessage> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBusinessGreetingMessage.write(x: tgproto.tl.fns.AccountUpdateBusinessGreetingMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x66CDAFC4)
@@ -1786,7 +1786,7 @@ pub fn tgproto.tl.fns.AccountUpdateBusinessGreetingMessage.write(x: tgproto.tl.f
 
 /// `account.updateBusinessAwayMessage` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBusinessAwayMessage {
-    pub message: Option<tgproto.tl.enums.InputBusinessAwayMessage>
+    pub message: Option<tgproto.tl.enums.InputBusinessAwayMessage> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBusinessAwayMessage.write(x: tgproto.tl.fns.AccountUpdateBusinessAwayMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA26A7FA5)
@@ -1800,8 +1800,8 @@ pub fn tgproto.tl.fns.AccountUpdateBusinessAwayMessage.write(x: tgproto.tl.fns.A
 
 /// `account.updateConnectedBot` -> Updates
 pub struct tgproto.tl.fns.AccountUpdateConnectedBot {
-    pub deleted: bool
-    pub rights: Option<tgproto.tl.enums.BusinessBotRights>
+    pub deleted: bool = false
+    pub rights: Option<tgproto.tl.enums.BusinessBotRights> = .None
     pub bot: tgproto.tl.enums.InputUser
     pub recipients: tgproto.tl.enums.InputBusinessBotRecipients
 }
@@ -1836,7 +1836,7 @@ pub fn tgproto.tl.fns.AccountGetBotBusinessConnection.write(x: tgproto.tl.fns.Ac
 
 /// `account.updateBusinessIntro` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBusinessIntro {
-    pub intro: Option<tgproto.tl.enums.InputBusinessIntro>
+    pub intro: Option<tgproto.tl.enums.InputBusinessIntro> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBusinessIntro.write(x: tgproto.tl.fns.AccountUpdateBusinessIntro, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA614D034)
@@ -1870,7 +1870,7 @@ pub fn tgproto.tl.fns.AccountDisablePeerConnectedBot.write(x: tgproto.tl.fns.Acc
 
 /// `account.updateBirthday` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBirthday {
-    pub birthday: Option<tgproto.tl.enums.Birthday>
+    pub birthday: Option<tgproto.tl.enums.Birthday> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBirthday.write(x: tgproto.tl.fns.AccountUpdateBirthday, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xCC6E0C11)
@@ -1972,7 +1972,7 @@ pub fn tgproto.tl.fns.AccountGetCollectibleEmojiStatuses.write(x: tgproto.tl.fns
 
 /// `account.getPaidMessagesRevenue` -> account.PaidMessagesRevenue
 pub struct tgproto.tl.fns.AccountGetPaidMessagesRevenue {
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub user_id: tgproto.tl.enums.InputUser
 }
 pub fn tgproto.tl.fns.AccountGetPaidMessagesRevenue.write(x: tgproto.tl.fns.AccountGetPaidMessagesRevenue, mut out: std.bytes.Bytes) {
@@ -1988,9 +1988,9 @@ pub fn tgproto.tl.fns.AccountGetPaidMessagesRevenue.write(x: tgproto.tl.fns.Acco
 
 /// `account.toggleNoPaidMessagesException` -> Bool
 pub struct tgproto.tl.fns.AccountToggleNoPaidMessagesException {
-    pub refund_charged: bool
-    pub require_payment: bool
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub refund_charged: bool = false
+    pub require_payment: bool = false
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub user_id: tgproto.tl.enums.InputUser
 }
 pub fn tgproto.tl.fns.AccountToggleNoPaidMessagesException.write(x: tgproto.tl.fns.AccountToggleNoPaidMessagesException, mut out: std.bytes.Bytes) {
@@ -2017,9 +2017,9 @@ pub fn tgproto.tl.fns.AccountSetMainProfileTab.write(x: tgproto.tl.fns.AccountSe
 
 /// `account.saveMusic` -> Bool
 pub struct tgproto.tl.fns.AccountSaveMusic {
-    pub unsave: bool
+    pub unsave: bool = false
     pub id: tgproto.tl.enums.InputDocument
-    pub after_id: Option<tgproto.tl.enums.InputDocument>
+    pub after_id: Option<tgproto.tl.enums.InputDocument> = .None
 }
 pub fn tgproto.tl.fns.AccountSaveMusic.write(x: tgproto.tl.fns.AccountSaveMusic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB26732A9)
@@ -2107,8 +2107,8 @@ pub fn tgproto.tl.fns.AccountGetWebBrowserSettings.write(x: tgproto.tl.fns.Accou
 
 /// `account.updateWebBrowserSettings` -> account.WebBrowserSettings
 pub struct tgproto.tl.fns.AccountUpdateWebBrowserSettings {
-    pub open_external_browser: bool
-    pub display_close_button: bool
+    pub open_external_browser: bool = false
+    pub display_close_button: bool = false
 }
 pub fn tgproto.tl.fns.AccountUpdateWebBrowserSettings.write(x: tgproto.tl.fns.AccountUpdateWebBrowserSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9ADF82FE)
@@ -2120,8 +2120,8 @@ pub fn tgproto.tl.fns.AccountUpdateWebBrowserSettings.write(x: tgproto.tl.fns.Ac
 
 /// `account.toggleWebBrowserSettingsException` -> Updates
 pub struct tgproto.tl.fns.AccountToggleWebBrowserSettingsException {
-    pub delete: bool
-    pub open_external_browser: Option<bool>
+    pub delete: bool = false
+    pub open_external_browser: Option<bool> = .None
     pub url: str
 }
 pub fn tgproto.tl.fns.AccountToggleWebBrowserSettingsException.write(x: tgproto.tl.fns.AccountToggleWebBrowserSettingsException, mut out: std.bytes.Bytes) {
@@ -2168,8 +2168,8 @@ pub fn tgproto.tl.fns.AccountRequestSimBind.write(x: tgproto.tl.fns.AccountReque
 pub struct tgproto.tl.fns.AccountConfirmSimBind {
     pub phone_code_hash: str
     pub phone_code: str
-    pub sim: Option<tgproto.tl.enums.InputSimInfo>
-    pub status: Option<tgproto.tl.enums.InputSimStatus>
+    pub sim: Option<tgproto.tl.enums.InputSimInfo> = .None
+    pub status: Option<tgproto.tl.enums.InputSimStatus> = .None
 }
 pub fn tgproto.tl.fns.AccountConfirmSimBind.write(x: tgproto.tl.fns.AccountConfirmSimBind, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x5A552844)
@@ -2239,9 +2239,9 @@ pub fn tgproto.tl.fns.AccountConfirmSimBindNative.write(x: tgproto.tl.fns.Accoun
 
 /// `account.reportSimState` -> Updates
 pub struct tgproto.tl.fns.AccountReportSimState {
-    pub sim_present: bool
-    pub sim_changed: bool
-    pub sim: Option<tgproto.tl.enums.InputSimInfo>
+    pub sim_present: bool = false
+    pub sim_changed: bool = false
+    pub sim: Option<tgproto.tl.enums.InputSimInfo> = .None
 }
 pub fn tgproto.tl.fns.AccountReportSimState.write(x: tgproto.tl.fns.AccountReportSimState, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x03E968B8)
@@ -2405,8 +2405,8 @@ pub fn tgproto.tl.fns.ContactsDeleteByPhones.write(x: tgproto.tl.fns.ContactsDel
 
 /// `contacts.block` -> Bool
 pub struct tgproto.tl.fns.ContactsBlock {
-    pub my_stories_from: bool
-    pub until_date: Option<i32>
+    pub my_stories_from: bool = false
+    pub until_date: Option<i32> = .None
     pub id: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.ContactsBlock.write(x: tgproto.tl.fns.ContactsBlock, mut out: std.bytes.Bytes) {
@@ -2423,7 +2423,7 @@ pub fn tgproto.tl.fns.ContactsBlock.write(x: tgproto.tl.fns.ContactsBlock, mut o
 
 /// `contacts.unblock` -> Bool
 pub struct tgproto.tl.fns.ContactsUnblock {
-    pub my_stories_from: bool
+    pub my_stories_from: bool = false
     pub id: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.ContactsUnblock.write(x: tgproto.tl.fns.ContactsUnblock, mut out: std.bytes.Bytes) {
@@ -2436,7 +2436,7 @@ pub fn tgproto.tl.fns.ContactsUnblock.write(x: tgproto.tl.fns.ContactsUnblock, m
 
 /// `contacts.getBlocked` -> contacts.Blocked
 pub struct tgproto.tl.fns.ContactsGetBlocked {
-    pub my_stories_from: bool
+    pub my_stories_from: bool = false
     pub offset: i32
     pub limit: i32
 }
@@ -2451,8 +2451,8 @@ pub fn tgproto.tl.fns.ContactsGetBlocked.write(x: tgproto.tl.fns.ContactsGetBloc
 
 /// `contacts.search` -> contacts.Found
 pub struct tgproto.tl.fns.ContactsSearch {
-    pub broadcasts: bool
-    pub bots: bool
+    pub broadcasts: bool = false
+    pub bots: bool = false
     pub q: str
     pub limit: i32
 }
@@ -2469,7 +2469,7 @@ pub fn tgproto.tl.fns.ContactsSearch.write(x: tgproto.tl.fns.ContactsSearch, mut
 /// `contacts.resolveUsername` -> contacts.ResolvedPeer
 pub struct tgproto.tl.fns.ContactsResolveUsername {
     pub username: str
-    pub referer: Option<str>
+    pub referer: Option<str> = .None
 }
 pub fn tgproto.tl.fns.ContactsResolveUsername.write(x: tgproto.tl.fns.ContactsResolveUsername, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x725AFBBC)
@@ -2484,16 +2484,16 @@ pub fn tgproto.tl.fns.ContactsResolveUsername.write(x: tgproto.tl.fns.ContactsRe
 
 /// `contacts.getTopPeers` -> contacts.TopPeers
 pub struct tgproto.tl.fns.ContactsGetTopPeers {
-    pub correspondents: bool
-    pub bots_pm: bool
-    pub bots_inline: bool
-    pub phone_calls: bool
-    pub forward_users: bool
-    pub forward_chats: bool
-    pub groups: bool
-    pub channels: bool
-    pub bots_app: bool
-    pub bots_guestchat: bool
+    pub correspondents: bool = false
+    pub bots_pm: bool = false
+    pub bots_inline: bool = false
+    pub phone_calls: bool = false
+    pub forward_users: bool = false
+    pub forward_chats: bool = false
+    pub groups: bool = false
+    pub channels: bool = false
+    pub bots_app: bool = false
+    pub bots_guestchat: bool = false
     pub offset: i32
     pub limit: i32
     pub hash: i64
@@ -2553,12 +2553,12 @@ pub fn tgproto.tl.fns.ContactsToggleTopPeers.write(x: tgproto.tl.fns.ContactsTog
 
 /// `contacts.addContact` -> Updates
 pub struct tgproto.tl.fns.ContactsAddContact {
-    pub add_phone_privacy_exception: bool
+    pub add_phone_privacy_exception: bool = false
     pub id: tgproto.tl.enums.InputUser
     pub first_name: str
     pub last_name: str
     pub phone: str
-    pub note: Option<tgproto.tl.enums.TextWithEntities>
+    pub note: Option<tgproto.tl.enums.TextWithEntities> = .None
 }
 pub fn tgproto.tl.fns.ContactsAddContact.write(x: tgproto.tl.fns.ContactsAddContact, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD9BA2E54)
@@ -2586,9 +2586,9 @@ pub fn tgproto.tl.fns.ContactsAcceptContact.write(x: tgproto.tl.fns.ContactsAcce
 
 /// `contacts.getLocated` -> Updates
 pub struct tgproto.tl.fns.ContactsGetLocated {
-    pub background: bool
+    pub background: bool = false
     pub geo_point: tgproto.tl.enums.InputGeoPoint
-    pub self_expires: Option<i32>
+    pub self_expires: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.ContactsGetLocated.write(x: tgproto.tl.fns.ContactsGetLocated, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD348BC44)
@@ -2604,9 +2604,9 @@ pub fn tgproto.tl.fns.ContactsGetLocated.write(x: tgproto.tl.fns.ContactsGetLoca
 
 /// `contacts.blockFromReplies` -> Updates
 pub struct tgproto.tl.fns.ContactsBlockFromReplies {
-    pub delete_message: bool
-    pub delete_history: bool
-    pub report_spam: bool
+    pub delete_message: bool = false
+    pub delete_history: bool = false
+    pub report_spam: bool = false
     pub msg_id: i32
 }
 pub fn tgproto.tl.fns.ContactsBlockFromReplies.write(x: tgproto.tl.fns.ContactsBlockFromReplies, mut out: std.bytes.Bytes) {
@@ -2658,7 +2658,7 @@ pub fn tgproto.tl.fns.ContactsEditCloseFriends.write(x: tgproto.tl.fns.ContactsE
 
 /// `contacts.setBlocked` -> Bool
 pub struct tgproto.tl.fns.ContactsSetBlocked {
-    pub my_stories_from: bool
+    pub my_stories_from: bool = false
     pub id: Vec<tgproto.tl.enums.InputPeer>
     pub limit: i32
 }
@@ -2703,8 +2703,8 @@ pub fn tgproto.tl.fns.ContactsUpdateContactNote.write(x: tgproto.tl.fns.Contacts
 
 /// `contacts.exportNoPaidMessagesToken` -> ExportedNoPaidMessagesToken
 pub struct tgproto.tl.fns.ContactsExportNoPaidMessagesToken {
-    pub revoke: bool
-    pub temporary: bool
+    pub revoke: bool = false
+    pub temporary: bool = false
 }
 pub fn tgproto.tl.fns.ContactsExportNoPaidMessagesToken.write(x: tgproto.tl.fns.ContactsExportNoPaidMessagesToken, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x83C586AE)
@@ -2739,8 +2739,8 @@ pub fn tgproto.tl.fns.MessagesGetMessages.write(x: tgproto.tl.fns.MessagesGetMes
 
 /// `messages.getDialogs` -> messages.Dialogs
 pub struct tgproto.tl.fns.MessagesGetDialogs {
-    pub exclude_pinned: bool
-    pub folder_id: Option<i32>
+    pub exclude_pinned: bool = false
+    pub folder_id: Option<i32> = .None
     pub offset_date: i32
     pub offset_id: i32
     pub offset_peer: tgproto.tl.enums.InputPeer
@@ -2790,10 +2790,10 @@ pub fn tgproto.tl.fns.MessagesGetHistory.write(x: tgproto.tl.fns.MessagesGetHist
 pub struct tgproto.tl.fns.MessagesSearch {
     pub peer: tgproto.tl.enums.InputPeer
     pub q: str
-    pub from_id: Option<tgproto.tl.enums.InputPeer>
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
-    pub saved_reaction: Option<Vec<tgproto.tl.enums.Reaction>>
-    pub top_msg_id: Option<i32>
+    pub from_id: Option<tgproto.tl.enums.InputPeer> = .None
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
+    pub saved_reaction: Option<Vec<tgproto.tl.enums.Reaction>> = .None
+    pub top_msg_id: Option<i32> = .None
     pub filter: tgproto.tl.enums.MessagesFilter
     pub min_date: i32
     pub max_date: i32
@@ -2853,12 +2853,12 @@ pub fn tgproto.tl.fns.MessagesReadHistory.write(x: tgproto.tl.fns.MessagesReadHi
 
 /// `messages.deleteHistory` -> messages.AffectedHistory
 pub struct tgproto.tl.fns.MessagesDeleteHistory {
-    pub just_clear: bool
-    pub revoke: bool
+    pub just_clear: bool = false
+    pub revoke: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub max_id: i32
-    pub min_date: Option<i32>
-    pub max_date: Option<i32>
+    pub min_date: Option<i32> = .None
+    pub max_date: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesDeleteHistory.write(x: tgproto.tl.fns.MessagesDeleteHistory, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB08F922A)
@@ -2880,7 +2880,7 @@ pub fn tgproto.tl.fns.MessagesDeleteHistory.write(x: tgproto.tl.fns.MessagesDele
 
 /// `messages.deleteMessages` -> messages.AffectedMessages
 pub struct tgproto.tl.fns.MessagesDeleteMessages {
-    pub revoke: bool
+    pub revoke: bool = false
     pub id: Vec<i32>
 }
 pub fn tgproto.tl.fns.MessagesDeleteMessages.write(x: tgproto.tl.fns.MessagesDeleteMessages, mut out: std.bytes.Bytes) {
@@ -2906,7 +2906,7 @@ pub fn tgproto.tl.fns.MessagesReceivedMessages.write(x: tgproto.tl.fns.MessagesR
 /// `messages.setTyping` -> Bool
 pub struct tgproto.tl.fns.MessagesSetTyping {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
+    pub top_msg_id: Option<i32> = .None
     pub action: tgproto.tl.enums.SendMessageAction
 }
 pub fn tgproto.tl.fns.MessagesSetTyping.write(x: tgproto.tl.fns.MessagesSetTyping, mut out: std.bytes.Bytes) {
@@ -2923,28 +2923,28 @@ pub fn tgproto.tl.fns.MessagesSetTyping.write(x: tgproto.tl.fns.MessagesSetTypin
 
 /// `messages.sendMessage` -> Updates
 pub struct tgproto.tl.fns.MessagesSendMessage {
-    pub no_webpage: bool
-    pub silent: bool
-    pub background: bool
-    pub clear_draft: bool
-    pub noforwards: bool
-    pub update_stickersets_order: bool
-    pub invert_media: bool
-    pub allow_paid_floodskip: bool
+    pub no_webpage: bool = false
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub noforwards: bool = false
+    pub update_stickersets_order: bool = false
+    pub invert_media: bool = false
+    pub allow_paid_floodskip: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
     pub message: str
     pub random_id: i64
-    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub schedule_date: Option<i32>
-    pub schedule_repeat_period: Option<i32>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
-    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut>
-    pub effect: Option<i64>
-    pub allow_paid_stars: Option<i64>
-    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost>
-    pub rich_message: Option<tgproto.tl.enums.InputRichMessage>
+    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub schedule_date: Option<i32> = .None
+    pub schedule_repeat_period: Option<i32> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
+    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut> = .None
+    pub effect: Option<i64> = .None
+    pub allow_paid_stars: Option<i64> = .None
+    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost> = .None
+    pub rich_message: Option<tgproto.tl.enums.InputRichMessage> = .None
 }
 pub fn tgproto.tl.fns.MessagesSendMessage.write(x: tgproto.tl.fns.MessagesSendMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xFEF48F62)
@@ -3012,29 +3012,29 @@ pub fn tgproto.tl.fns.MessagesSendMessage.write(x: tgproto.tl.fns.MessagesSendMe
 
 /// `messages.sendMedia` -> Updates
 pub struct tgproto.tl.fns.MessagesSendMedia {
-    pub silent: bool
-    pub background: bool
-    pub clear_draft: bool
-    pub noforwards: bool
-    pub update_stickersets_order: bool
-    pub invert_media: bool
-    pub allow_paid_floodskip: bool
-    pub transcribed: bool
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub noforwards: bool = false
+    pub update_stickersets_order: bool = false
+    pub invert_media: bool = false
+    pub allow_paid_floodskip: bool = false
+    pub transcribed: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
     pub media: tgproto.tl.enums.InputMedia
     pub message: str
-    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>>
+    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>> = .None
     pub random_id: i64
-    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub schedule_date: Option<i32>
-    pub schedule_repeat_period: Option<i32>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
-    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut>
-    pub effect: Option<i64>
-    pub allow_paid_stars: Option<i64>
-    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost>
+    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub schedule_date: Option<i32> = .None
+    pub schedule_repeat_period: Option<i32> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
+    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut> = .None
+    pub effect: Option<i64> = .None
+    pub allow_paid_stars: Option<i64> = .None
+    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost> = .None
 }
 pub fn tgproto.tl.fns.MessagesSendMedia.write(x: tgproto.tl.fns.MessagesSendMedia, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x57AF76CA)
@@ -3106,28 +3106,28 @@ pub fn tgproto.tl.fns.MessagesSendMedia.write(x: tgproto.tl.fns.MessagesSendMedi
 
 /// `messages.forwardMessages` -> Updates
 pub struct tgproto.tl.fns.MessagesForwardMessages {
-    pub silent: bool
-    pub background: bool
-    pub with_my_score: bool
-    pub drop_author: bool
-    pub drop_media_captions: bool
-    pub noforwards: bool
-    pub allow_paid_floodskip: bool
-    pub from_ephemeral: bool
+    pub silent: bool = false
+    pub background: bool = false
+    pub with_my_score: bool = false
+    pub drop_author: bool = false
+    pub drop_media_captions: bool = false
+    pub noforwards: bool = false
+    pub allow_paid_floodskip: bool = false
+    pub from_ephemeral: bool = false
     pub from_peer: tgproto.tl.enums.InputPeer
     pub id: Vec<i32>
     pub random_id: Vec<i64>
     pub to_peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
-    pub schedule_date: Option<i32>
-    pub schedule_repeat_period: Option<i32>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
-    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut>
-    pub effect: Option<i64>
-    pub video_timestamp: Option<i32>
-    pub allow_paid_stars: Option<i64>
-    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost>
+    pub top_msg_id: Option<i32> = .None
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
+    pub schedule_date: Option<i32> = .None
+    pub schedule_repeat_period: Option<i32> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
+    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut> = .None
+    pub effect: Option<i64> = .None
+    pub video_timestamp: Option<i32> = .None
+    pub allow_paid_stars: Option<i64> = .None
+    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost> = .None
 }
 pub fn tgproto.tl.fns.MessagesForwardMessages.write(x: tgproto.tl.fns.MessagesForwardMessages, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x13704A7C)
@@ -3287,7 +3287,7 @@ pub fn tgproto.tl.fns.MessagesAddChatUser.write(x: tgproto.tl.fns.MessagesAddCha
 
 /// `messages.deleteChatUser` -> Updates
 pub struct tgproto.tl.fns.MessagesDeleteChatUser {
-    pub revoke_history: bool
+    pub revoke_history: bool = false
     pub chat_id: i64
     pub user_id: tgproto.tl.enums.InputUser
 }
@@ -3304,7 +3304,7 @@ pub fn tgproto.tl.fns.MessagesDeleteChatUser.write(x: tgproto.tl.fns.MessagesDel
 pub struct tgproto.tl.fns.MessagesCreateChat {
     pub users: Vec<tgproto.tl.enums.InputUser>
     pub title: str
-    pub ttl_period: Option<i32>
+    pub ttl_period: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesCreateChat.write(x: tgproto.tl.fns.MessagesCreateChat, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x92CEDDD4)
@@ -3360,7 +3360,7 @@ pub fn tgproto.tl.fns.MessagesAcceptEncryption.write(x: tgproto.tl.fns.MessagesA
 
 /// `messages.discardEncryption` -> Bool
 pub struct tgproto.tl.fns.MessagesDiscardEncryption {
-    pub delete_history: bool
+    pub delete_history: bool = false
     pub chat_id: i32
 }
 pub fn tgproto.tl.fns.MessagesDiscardEncryption.write(x: tgproto.tl.fns.MessagesDiscardEncryption, mut out: std.bytes.Bytes) {
@@ -3395,7 +3395,7 @@ pub fn tgproto.tl.fns.MessagesReadEncryptedHistory.write(x: tgproto.tl.fns.Messa
 
 /// `messages.sendEncrypted` -> messages.SentEncryptedMessage
 pub struct tgproto.tl.fns.MessagesSendEncrypted {
-    pub silent: bool
+    pub silent: bool = false
     pub peer: tgproto.tl.enums.InputEncryptedChat
     pub random_id: i64
     pub data: Vec<u8>
@@ -3412,7 +3412,7 @@ pub fn tgproto.tl.fns.MessagesSendEncrypted.write(x: tgproto.tl.fns.MessagesSend
 
 /// `messages.sendEncryptedFile` -> messages.SentEncryptedMessage
 pub struct tgproto.tl.fns.MessagesSendEncryptedFile {
-    pub silent: bool
+    pub silent: bool = false
     pub peer: tgproto.tl.enums.InputEncryptedChat
     pub random_id: i64
     pub data: Vec<u8>
@@ -3495,7 +3495,7 @@ pub fn tgproto.tl.fns.MessagesGetAllStickers.write(x: tgproto.tl.fns.MessagesGet
 /// `messages.getWebPagePreview` -> messages.WebPagePreview
 pub struct tgproto.tl.fns.MessagesGetWebPagePreview {
     pub message: str
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
 }
 pub fn tgproto.tl.fns.MessagesGetWebPagePreview.write(x: tgproto.tl.fns.MessagesGetWebPagePreview, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x570D6F6F)
@@ -3513,13 +3513,13 @@ pub fn tgproto.tl.fns.MessagesGetWebPagePreview.write(x: tgproto.tl.fns.Messages
 
 /// `messages.exportChatInvite` -> ExportedChatInvite
 pub struct tgproto.tl.fns.MessagesExportChatInvite {
-    pub legacy_revoke_permanent: bool
-    pub request_needed: bool
+    pub legacy_revoke_permanent: bool = false
+    pub request_needed: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub expire_date: Option<i32>
-    pub usage_limit: Option<i32>
-    pub title: Option<str>
-    pub subscription_pricing: Option<tgproto.tl.enums.StarsSubscriptionPricing>
+    pub expire_date: Option<i32> = .None
+    pub usage_limit: Option<i32> = .None
+    pub title: Option<str> = .None
+    pub subscription_pricing: Option<tgproto.tl.enums.StarsSubscriptionPricing> = .None
 }
 pub fn tgproto.tl.fns.MessagesExportChatInvite.write(x: tgproto.tl.fns.MessagesExportChatInvite, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA455DE90)
@@ -3650,11 +3650,11 @@ pub fn tgproto.tl.fns.MessagesMigrateChat.write(x: tgproto.tl.fns.MessagesMigrat
 
 /// `messages.searchGlobal` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesSearchGlobal {
-    pub broadcasts_only: bool
-    pub groups_only: bool
-    pub users_only: bool
-    pub folder_id: Option<i32>
-    pub community: Option<tgproto.tl.enums.InputChannel>
+    pub broadcasts_only: bool = false
+    pub groups_only: bool = false
+    pub users_only: bool = false
+    pub folder_id: Option<i32> = .None
+    pub community: Option<tgproto.tl.enums.InputChannel> = .None
     pub q: str
     pub filter: tgproto.tl.enums.MessagesFilter
     pub min_date: i32
@@ -3691,8 +3691,8 @@ pub fn tgproto.tl.fns.MessagesSearchGlobal.write(x: tgproto.tl.fns.MessagesSearc
 
 /// `messages.reorderStickerSets` -> Bool
 pub struct tgproto.tl.fns.MessagesReorderStickerSets {
-    pub masks: bool
-    pub emojis: bool
+    pub masks: bool = false
+    pub emojis: bool = false
     pub order: Vec<i64>
 }
 pub fn tgproto.tl.fns.MessagesReorderStickerSets.write(x: tgproto.tl.fns.MessagesReorderStickerSets, mut out: std.bytes.Bytes) {
@@ -3744,7 +3744,7 @@ pub fn tgproto.tl.fns.MessagesSaveGif.write(x: tgproto.tl.fns.MessagesSaveGif, m
 pub struct tgproto.tl.fns.MessagesGetInlineBotResults {
     pub bot: tgproto.tl.enums.InputUser
     pub peer: tgproto.tl.enums.InputPeer
-    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint>
+    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint> = .None
     pub query: str
     pub offset: str
 }
@@ -3764,14 +3764,14 @@ pub fn tgproto.tl.fns.MessagesGetInlineBotResults.write(x: tgproto.tl.fns.Messag
 
 /// `messages.setInlineBotResults` -> Bool
 pub struct tgproto.tl.fns.MessagesSetInlineBotResults {
-    pub gallery: bool
-    pub private: bool
+    pub gallery: bool = false
+    pub private: bool = false
     pub query_id: i64
     pub results: Vec<tgproto.tl.enums.InputBotInlineResult>
     pub cache_time: i32
-    pub next_offset: Option<str>
-    pub switch_pm: Option<tgproto.tl.enums.InlineBotSwitchPM>
-    pub switch_webview: Option<tgproto.tl.enums.InlineBotWebView>
+    pub next_offset: Option<str> = .None
+    pub switch_pm: Option<tgproto.tl.enums.InlineBotSwitchPM> = .None
+    pub switch_webview: Option<tgproto.tl.enums.InlineBotWebView> = .None
 }
 pub fn tgproto.tl.fns.MessagesSetInlineBotResults.write(x: tgproto.tl.fns.MessagesSetInlineBotResults, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xBB12A419)
@@ -3801,19 +3801,19 @@ pub fn tgproto.tl.fns.MessagesSetInlineBotResults.write(x: tgproto.tl.fns.Messag
 
 /// `messages.sendInlineBotResult` -> Updates
 pub struct tgproto.tl.fns.MessagesSendInlineBotResult {
-    pub silent: bool
-    pub background: bool
-    pub clear_draft: bool
-    pub hide_via: bool
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub hide_via: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
     pub random_id: i64
     pub query_id: i64
     pub id: str
-    pub schedule_date: Option<i32>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
-    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut>
-    pub allow_paid_stars: Option<i64>
+    pub schedule_date: Option<i32> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
+    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut> = .None
+    pub allow_paid_stars: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.MessagesSendInlineBotResult.write(x: tgproto.tl.fns.MessagesSendInlineBotResult, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xC0CF7646)
@@ -3862,20 +3862,20 @@ pub fn tgproto.tl.fns.MessagesGetMessageEditData.write(x: tgproto.tl.fns.Message
 
 /// `messages.editMessage` -> Updates
 pub struct tgproto.tl.fns.MessagesEditMessage {
-    pub no_webpage: bool
-    pub invert_media: bool
-    pub transcribed: bool
+    pub no_webpage: bool = false
+    pub invert_media: bool = false
+    pub transcribed: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub message: Option<str>
-    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>>
-    pub media: Option<tgproto.tl.enums.InputMedia>
-    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub schedule_date: Option<i32>
-    pub schedule_repeat_period: Option<i32>
-    pub quick_reply_shortcut_id: Option<i32>
-    pub rich_message: Option<tgproto.tl.enums.InputRichMessage>
+    pub message: Option<str> = .None
+    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>> = .None
+    pub media: Option<tgproto.tl.enums.InputMedia> = .None
+    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub schedule_date: Option<i32> = .None
+    pub schedule_repeat_period: Option<i32> = .None
+    pub quick_reply_shortcut_id: Option<i32> = .None
+    pub rich_message: Option<tgproto.tl.enums.InputRichMessage> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditMessage.write(x: tgproto.tl.fns.MessagesEditMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x56A3CBBD)
@@ -3932,16 +3932,16 @@ pub fn tgproto.tl.fns.MessagesEditMessage.write(x: tgproto.tl.fns.MessagesEditMe
 
 /// `messages.editInlineBotMessage` -> Bool
 pub struct tgproto.tl.fns.MessagesEditInlineBotMessage {
-    pub no_webpage: bool
-    pub invert_media: bool
-    pub transcribed: bool
+    pub no_webpage: bool = false
+    pub invert_media: bool = false
+    pub transcribed: bool = false
     pub id: tgproto.tl.enums.InputBotInlineMessageID
-    pub message: Option<str>
-    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>>
-    pub media: Option<tgproto.tl.enums.InputMedia>
-    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub rich_message: Option<tgproto.tl.enums.InputRichMessage>
+    pub message: Option<str> = .None
+    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>> = .None
+    pub media: Option<tgproto.tl.enums.InputMedia> = .None
+    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub rich_message: Option<tgproto.tl.enums.InputRichMessage> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditInlineBotMessage.write(x: tgproto.tl.fns.MessagesEditInlineBotMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x33908B3E)
@@ -3985,11 +3985,11 @@ pub fn tgproto.tl.fns.MessagesEditInlineBotMessage.write(x: tgproto.tl.fns.Messa
 
 /// `messages.getBotCallbackAnswer` -> messages.BotCallbackAnswer
 pub struct tgproto.tl.fns.MessagesGetBotCallbackAnswer {
-    pub game: bool
+    pub game: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub msg_id: i32
-    pub data: Option<Vec<u8>>
-    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP>
+    pub data: Option<Vec<u8>> = .None
+    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP> = .None
 }
 pub fn tgproto.tl.fns.MessagesGetBotCallbackAnswer.write(x: tgproto.tl.fns.MessagesGetBotCallbackAnswer, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9342CA07)
@@ -4010,10 +4010,10 @@ pub fn tgproto.tl.fns.MessagesGetBotCallbackAnswer.write(x: tgproto.tl.fns.Messa
 
 /// `messages.setBotCallbackAnswer` -> Bool
 pub struct tgproto.tl.fns.MessagesSetBotCallbackAnswer {
-    pub alert: bool
+    pub alert: bool = false
     pub query_id: i64
-    pub message: Option<str>
-    pub url: Option<str>
+    pub message: Option<str> = .None
+    pub url: Option<str> = .None
     pub cache_time: i32
 }
 pub fn tgproto.tl.fns.MessagesSetBotCallbackAnswer.write(x: tgproto.tl.fns.MessagesSetBotCallbackAnswer, mut out: std.bytes.Bytes) {
@@ -4047,16 +4047,16 @@ pub fn tgproto.tl.fns.MessagesGetPeerDialogs.write(x: tgproto.tl.fns.MessagesGet
 
 /// `messages.saveDraft` -> Bool
 pub struct tgproto.tl.fns.MessagesSaveDraft {
-    pub no_webpage: bool
-    pub invert_media: bool
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
+    pub no_webpage: bool = false
+    pub invert_media: bool = false
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
     pub peer: tgproto.tl.enums.InputPeer
     pub message: str
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub media: Option<tgproto.tl.enums.InputMedia>
-    pub effect: Option<i64>
-    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost>
-    pub rich_message: Option<tgproto.tl.enums.InputRichMessage>
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub media: Option<tgproto.tl.enums.InputMedia> = .None
+    pub effect: Option<i64> = .None
+    pub suggested_post: Option<tgproto.tl.enums.SuggestedPost> = .None
+    pub rich_message: Option<tgproto.tl.enums.InputRichMessage> = .None
 }
 pub fn tgproto.tl.fns.MessagesSaveDraft.write(x: tgproto.tl.fns.MessagesSaveDraft, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xAD0FA15C)
@@ -4125,7 +4125,7 @@ pub fn tgproto.tl.fns.MessagesReadFeaturedStickers.write(x: tgproto.tl.fns.Messa
 
 /// `messages.getRecentStickers` -> messages.RecentStickers
 pub struct tgproto.tl.fns.MessagesGetRecentStickers {
-    pub attached: bool
+    pub attached: bool = false
     pub hash: i64
 }
 pub fn tgproto.tl.fns.MessagesGetRecentStickers.write(x: tgproto.tl.fns.MessagesGetRecentStickers, mut out: std.bytes.Bytes) {
@@ -4138,7 +4138,7 @@ pub fn tgproto.tl.fns.MessagesGetRecentStickers.write(x: tgproto.tl.fns.Messages
 
 /// `messages.saveRecentSticker` -> Bool
 pub struct tgproto.tl.fns.MessagesSaveRecentSticker {
-    pub attached: bool
+    pub attached: bool = false
     pub id: tgproto.tl.enums.InputDocument
     pub unsave: bool
 }
@@ -4153,7 +4153,7 @@ pub fn tgproto.tl.fns.MessagesSaveRecentSticker.write(x: tgproto.tl.fns.Messages
 
 /// `messages.clearRecentStickers` -> Bool
 pub struct tgproto.tl.fns.MessagesClearRecentStickers {
-    pub attached: bool
+    pub attached: bool = false
 }
 pub fn tgproto.tl.fns.MessagesClearRecentStickers.write(x: tgproto.tl.fns.MessagesClearRecentStickers, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8999602D)
@@ -4164,8 +4164,8 @@ pub fn tgproto.tl.fns.MessagesClearRecentStickers.write(x: tgproto.tl.fns.Messag
 
 /// `messages.getArchivedStickers` -> messages.ArchivedStickers
 pub struct tgproto.tl.fns.MessagesGetArchivedStickers {
-    pub masks: bool
-    pub emojis: bool
+    pub masks: bool = false
+    pub emojis: bool = false
     pub offset_id: i64
     pub limit: i32
 }
@@ -4199,8 +4199,8 @@ pub fn tgproto.tl.fns.MessagesGetAttachedStickers.write(x: tgproto.tl.fns.Messag
 
 /// `messages.setGameScore` -> Updates
 pub struct tgproto.tl.fns.MessagesSetGameScore {
-    pub edit_message: bool
-    pub force: bool
+    pub edit_message: bool = false
+    pub force: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
     pub user_id: tgproto.tl.enums.InputUser
@@ -4220,8 +4220,8 @@ pub fn tgproto.tl.fns.MessagesSetGameScore.write(x: tgproto.tl.fns.MessagesSetGa
 
 /// `messages.setInlineGameScore` -> Bool
 pub struct tgproto.tl.fns.MessagesSetInlineGameScore {
-    pub edit_message: bool
-    pub force: bool
+    pub edit_message: bool = false
+    pub force: bool = false
     pub id: tgproto.tl.enums.InputBotInlineMessageID
     pub user_id: tgproto.tl.enums.InputUser
     pub score: i32
@@ -4287,7 +4287,7 @@ pub fn tgproto.tl.fns.MessagesGetWebPage.write(x: tgproto.tl.fns.MessagesGetWebP
 
 /// `messages.toggleDialogPin` -> Bool
 pub struct tgproto.tl.fns.MessagesToggleDialogPin {
-    pub pinned: bool
+    pub pinned: bool = false
     pub peer: tgproto.tl.enums.InputDialogPeer
 }
 pub fn tgproto.tl.fns.MessagesToggleDialogPin.write(x: tgproto.tl.fns.MessagesToggleDialogPin, mut out: std.bytes.Bytes) {
@@ -4300,7 +4300,7 @@ pub fn tgproto.tl.fns.MessagesToggleDialogPin.write(x: tgproto.tl.fns.MessagesTo
 
 /// `messages.reorderPinnedDialogs` -> Bool
 pub struct tgproto.tl.fns.MessagesReorderPinnedDialogs {
-    pub force: bool
+    pub force: bool = false
     pub folder_id: i32
     pub order: Vec<tgproto.tl.enums.InputDialogPeer>
 }
@@ -4328,8 +4328,8 @@ pub fn tgproto.tl.fns.MessagesGetPinnedDialogs.write(x: tgproto.tl.fns.MessagesG
 /// `messages.setBotShippingResults` -> Bool
 pub struct tgproto.tl.fns.MessagesSetBotShippingResults {
     pub query_id: i64
-    pub error: Option<str>
-    pub shipping_options: Option<Vec<tgproto.tl.enums.ShippingOption>>
+    pub error: Option<str> = .None
+    pub shipping_options: Option<Vec<tgproto.tl.enums.ShippingOption>> = .None
 }
 pub fn tgproto.tl.fns.MessagesSetBotShippingResults.write(x: tgproto.tl.fns.MessagesSetBotShippingResults, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xE5F672FA)
@@ -4351,9 +4351,9 @@ pub fn tgproto.tl.fns.MessagesSetBotShippingResults.write(x: tgproto.tl.fns.Mess
 
 /// `messages.setBotPrecheckoutResults` -> Bool
 pub struct tgproto.tl.fns.MessagesSetBotPrecheckoutResults {
-    pub success: bool
+    pub success: bool = false
     pub query_id: i64
-    pub error: Option<str>
+    pub error: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesSetBotPrecheckoutResults.write(x: tgproto.tl.fns.MessagesSetBotPrecheckoutResults, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x09C2DD95)
@@ -4369,7 +4369,7 @@ pub fn tgproto.tl.fns.MessagesSetBotPrecheckoutResults.write(x: tgproto.tl.fns.M
 
 /// `messages.uploadMedia` -> MessageMedia
 pub struct tgproto.tl.fns.MessagesUploadMedia {
-    pub business_connection_id: Option<str>
+    pub business_connection_id: Option<str> = .None
     pub peer: tgproto.tl.enums.InputPeer
     pub media: tgproto.tl.enums.InputMedia
 }
@@ -4421,7 +4421,7 @@ pub fn tgproto.tl.fns.MessagesFaveSticker.write(x: tgproto.tl.fns.MessagesFaveSt
 /// `messages.getUnreadMentions` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesGetUnreadMentions {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
+    pub top_msg_id: Option<i32> = .None
     pub offset_id: i32
     pub add_offset: i32
     pub limit: i32
@@ -4447,7 +4447,7 @@ pub fn tgproto.tl.fns.MessagesGetUnreadMentions.write(x: tgproto.tl.fns.Messages
 /// `messages.readMentions` -> messages.AffectedHistory
 pub struct tgproto.tl.fns.MessagesReadMentions {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
+    pub top_msg_id: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesReadMentions.write(x: tgproto.tl.fns.MessagesReadMentions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x36E5BF4D)
@@ -4475,21 +4475,21 @@ pub fn tgproto.tl.fns.MessagesGetRecentLocations.write(x: tgproto.tl.fns.Message
 
 /// `messages.sendMultiMedia` -> Updates
 pub struct tgproto.tl.fns.MessagesSendMultiMedia {
-    pub silent: bool
-    pub background: bool
-    pub clear_draft: bool
-    pub noforwards: bool
-    pub update_stickersets_order: bool
-    pub invert_media: bool
-    pub allow_paid_floodskip: bool
+    pub silent: bool = false
+    pub background: bool = false
+    pub clear_draft: bool = false
+    pub noforwards: bool = false
+    pub update_stickersets_order: bool = false
+    pub invert_media: bool = false
+    pub allow_paid_floodskip: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
     pub multi_media: Vec<tgproto.tl.enums.InputSingleMedia>
-    pub schedule_date: Option<i32>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
-    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut>
-    pub effect: Option<i64>
-    pub allow_paid_stars: Option<i64>
+    pub schedule_date: Option<i32> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
+    pub quick_reply_shortcut: Option<tgproto.tl.enums.InputQuickReplyShortcut> = .None
+    pub effect: Option<i64> = .None
+    pub allow_paid_stars: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.MessagesSendMultiMedia.write(x: tgproto.tl.fns.MessagesSendMultiMedia, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1BF89D74)
@@ -4546,7 +4546,7 @@ pub fn tgproto.tl.fns.MessagesUploadEncryptedFile.write(x: tgproto.tl.fns.Messag
 
 /// `messages.searchStickerSets` -> messages.FoundStickerSets
 pub struct tgproto.tl.fns.MessagesSearchStickerSets {
-    pub exclude_featured: bool
+    pub exclude_featured: bool = false
     pub q: str
     pub hash: i64
 }
@@ -4568,8 +4568,8 @@ pub fn tgproto.tl.fns.MessagesGetSplitRanges.write(x: tgproto.tl.fns.MessagesGet
 
 /// `messages.markDialogUnread` -> Bool
 pub struct tgproto.tl.fns.MessagesMarkDialogUnread {
-    pub unread: bool
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub unread: bool = false
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub peer: tgproto.tl.enums.InputDialogPeer
 }
 pub fn tgproto.tl.fns.MessagesMarkDialogUnread.write(x: tgproto.tl.fns.MessagesMarkDialogUnread, mut out: std.bytes.Bytes) {
@@ -4586,7 +4586,7 @@ pub fn tgproto.tl.fns.MessagesMarkDialogUnread.write(x: tgproto.tl.fns.MessagesM
 
 /// `messages.getDialogUnreadMarks` -> Vector<DialogPeer>
 pub struct tgproto.tl.fns.MessagesGetDialogUnreadMarks {
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesGetDialogUnreadMarks.write(x: tgproto.tl.fns.MessagesGetDialogUnreadMarks, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x21202222)
@@ -4607,9 +4607,9 @@ pub fn tgproto.tl.fns.MessagesClearAllDrafts.write(x: tgproto.tl.fns.MessagesCle
 
 /// `messages.updatePinnedMessage` -> Updates
 pub struct tgproto.tl.fns.MessagesUpdatePinnedMessage {
-    pub silent: bool
-    pub unpin: bool
-    pub pm_oneside: bool
+    pub silent: bool = false
+    pub unpin: bool = false
+    pub pm_oneside: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
 }
@@ -4728,8 +4728,8 @@ pub fn tgproto.tl.fns.MessagesGetEmojiURL.write(x: tgproto.tl.fns.MessagesGetEmo
 /// `messages.getSearchCounters` -> Vector<messages.SearchCounter>
 pub struct tgproto.tl.fns.MessagesGetSearchCounters {
     pub peer: tgproto.tl.enums.InputPeer
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
-    pub top_msg_id: Option<i32>
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
+    pub top_msg_id: Option<i32> = .None
     pub filters: Vec<tgproto.tl.enums.MessagesFilter>
 }
 pub fn tgproto.tl.fns.MessagesGetSearchCounters.write(x: tgproto.tl.fns.MessagesGetSearchCounters, mut out: std.bytes.Bytes) {
@@ -4753,11 +4753,11 @@ pub fn tgproto.tl.fns.MessagesGetSearchCounters.write(x: tgproto.tl.fns.Messages
 
 /// `messages.requestUrlAuth` -> UrlAuthResult
 pub struct tgproto.tl.fns.MessagesRequestUrlAuth {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
-    pub msg_id: Option<i32>
-    pub button_id: Option<i32>
-    pub url: Option<str>
-    pub in_app_origin: Option<str>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
+    pub msg_id: Option<i32> = .None
+    pub button_id: Option<i32> = .None
+    pub url: Option<str> = .None
+    pub in_app_origin: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesRequestUrlAuth.write(x: tgproto.tl.fns.MessagesRequestUrlAuth, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x894CC99C)
@@ -4787,14 +4787,14 @@ pub fn tgproto.tl.fns.MessagesRequestUrlAuth.write(x: tgproto.tl.fns.MessagesReq
 
 /// `messages.acceptUrlAuth` -> UrlAuthResult
 pub struct tgproto.tl.fns.MessagesAcceptUrlAuth {
-    pub write_allowed: bool
-    pub share_phone_number: bool
-    pub peer: Option<tgproto.tl.enums.InputPeer>
-    pub msg_id: Option<i32>
-    pub button_id: Option<i32>
-    pub url: Option<str>
-    pub match_code: Option<str>
-    pub tonconnect_session: Option<tgproto.tl.enums.InputTonConnectOauthSession>
+    pub write_allowed: bool = false
+    pub share_phone_number: bool = false
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
+    pub msg_id: Option<i32> = .None
+    pub button_id: Option<i32> = .None
+    pub url: Option<str> = .None
+    pub match_code: Option<str> = .None
+    pub tonconnect_session: Option<tgproto.tl.enums.InputTonConnectOauthSession> = .None
 }
 pub fn tgproto.tl.fns.MessagesAcceptUrlAuth.write(x: tgproto.tl.fns.MessagesAcceptUrlAuth, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x18DD4E92)
@@ -4894,8 +4894,8 @@ pub fn tgproto.tl.fns.MessagesDeleteScheduledMessages.write(x: tgproto.tl.fns.Me
 pub struct tgproto.tl.fns.MessagesGetPollVotes {
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub option: Option<Vec<u8>>
-    pub offset: Option<str>
+    pub option: Option<Vec<u8>> = .None
+    pub offset: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.MessagesGetPollVotes.write(x: tgproto.tl.fns.MessagesGetPollVotes, mut out: std.bytes.Bytes) {
@@ -4917,9 +4917,9 @@ pub fn tgproto.tl.fns.MessagesGetPollVotes.write(x: tgproto.tl.fns.MessagesGetPo
 
 /// `messages.toggleStickerSets` -> Bool
 pub struct tgproto.tl.fns.MessagesToggleStickerSets {
-    pub uninstall: bool
-    pub archive: bool
-    pub unarchive: bool
+    pub uninstall: bool = false
+    pub archive: bool = false
+    pub unarchive: bool = false
     pub stickersets: Vec<tgproto.tl.enums.InputStickerSet>
 }
 pub fn tgproto.tl.fns.MessagesToggleStickerSets.write(x: tgproto.tl.fns.MessagesToggleStickerSets, mut out: std.bytes.Bytes) {
@@ -4952,7 +4952,7 @@ pub fn tgproto.tl.fns.MessagesGetSuggestedDialogFilters.write(x: tgproto.tl.fns.
 /// `messages.updateDialogFilter` -> Bool
 pub struct tgproto.tl.fns.MessagesUpdateDialogFilter {
     pub id: i32
-    pub filter: Option<tgproto.tl.enums.DialogFilter>
+    pub filter: Option<tgproto.tl.enums.DialogFilter> = .None
 }
 pub fn tgproto.tl.fns.MessagesUpdateDialogFilter.write(x: tgproto.tl.fns.MessagesUpdateDialogFilter, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1AD4A04A)
@@ -5042,8 +5042,8 @@ pub fn tgproto.tl.fns.MessagesReadDiscussion.write(x: tgproto.tl.fns.MessagesRea
 /// `messages.unpinAllMessages` -> messages.AffectedHistory
 pub struct tgproto.tl.fns.MessagesUnpinAllMessages {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
+    pub top_msg_id: Option<i32> = .None
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesUnpinAllMessages.write(x: tgproto.tl.fns.MessagesUnpinAllMessages, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x062DD747)
@@ -5071,7 +5071,7 @@ pub fn tgproto.tl.fns.MessagesDeleteChat.write(x: tgproto.tl.fns.MessagesDeleteC
 
 /// `messages.deletePhoneCallHistory` -> messages.AffectedFoundMessages
 pub struct tgproto.tl.fns.MessagesDeletePhoneCallHistory {
-    pub revoke: bool
+    pub revoke: bool = false
 }
 pub fn tgproto.tl.fns.MessagesDeletePhoneCallHistory.write(x: tgproto.tl.fns.MessagesDeletePhoneCallHistory, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF9CBE409)
@@ -5130,11 +5130,11 @@ pub fn tgproto.tl.fns.MessagesStartHistoryImport.write(x: tgproto.tl.fns.Message
 
 /// `messages.getExportedChatInvites` -> messages.ExportedChatInvites
 pub struct tgproto.tl.fns.MessagesGetExportedChatInvites {
-    pub revoked: bool
+    pub revoked: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub admin_id: tgproto.tl.enums.InputUser
-    pub offset_date: Option<i32>
-    pub offset_link: Option<str>
+    pub offset_date: Option<i32> = .None
+    pub offset_link: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.MessagesGetExportedChatInvites.write(x: tgproto.tl.fns.MessagesGetExportedChatInvites, mut out: std.bytes.Bytes) {
@@ -5168,13 +5168,13 @@ pub fn tgproto.tl.fns.MessagesGetExportedChatInvite.write(x: tgproto.tl.fns.Mess
 
 /// `messages.editExportedChatInvite` -> messages.ExportedChatInvite
 pub struct tgproto.tl.fns.MessagesEditExportedChatInvite {
-    pub revoked: bool
+    pub revoked: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub link: str
-    pub expire_date: Option<i32>
-    pub usage_limit: Option<i32>
-    pub request_needed: Option<bool>
-    pub title: Option<str>
+    pub expire_date: Option<i32> = .None
+    pub usage_limit: Option<i32> = .None
+    pub request_needed: Option<bool> = .None
+    pub title: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditExportedChatInvite.write(x: tgproto.tl.fns.MessagesEditExportedChatInvite, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xBDCA2F75)
@@ -5234,11 +5234,11 @@ pub fn tgproto.tl.fns.MessagesGetAdminsWithInvites.write(x: tgproto.tl.fns.Messa
 
 /// `messages.getChatInviteImporters` -> messages.ChatInviteImporters
 pub struct tgproto.tl.fns.MessagesGetChatInviteImporters {
-    pub requested: bool
-    pub subscription_expired: bool
+    pub requested: bool = false
+    pub subscription_expired: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub link: Option<str>
-    pub q: Option<str>
+    pub link: Option<str> = .None
+    pub q: Option<str> = .None
     pub offset_date: i32
     pub offset_user: tgproto.tl.enums.InputUser
     pub limit: i32
@@ -5308,7 +5308,7 @@ pub fn tgproto.tl.fns.MessagesGetMessageReadParticipants.write(x: tgproto.tl.fns
 /// `messages.getSearchResultsCalendar` -> messages.SearchResultsCalendar
 pub struct tgproto.tl.fns.MessagesGetSearchResultsCalendar {
     pub peer: tgproto.tl.enums.InputPeer
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
     pub filter: tgproto.tl.enums.MessagesFilter
     pub offset_id: i32
     pub offset_date: i32
@@ -5330,7 +5330,7 @@ pub fn tgproto.tl.fns.MessagesGetSearchResultsCalendar.write(x: tgproto.tl.fns.M
 /// `messages.getSearchResultsPositions` -> messages.SearchResultsPositions
 pub struct tgproto.tl.fns.MessagesGetSearchResultsPositions {
     pub peer: tgproto.tl.enums.InputPeer
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
     pub filter: tgproto.tl.enums.MessagesFilter
     pub offset_id: i32
     pub limit: i32
@@ -5351,7 +5351,7 @@ pub fn tgproto.tl.fns.MessagesGetSearchResultsPositions.write(x: tgproto.tl.fns.
 
 /// `messages.hideChatJoinRequest` -> Updates
 pub struct tgproto.tl.fns.MessagesHideChatJoinRequest {
-    pub approved: bool
+    pub approved: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub user_id: tgproto.tl.enums.InputUser
 }
@@ -5366,9 +5366,9 @@ pub fn tgproto.tl.fns.MessagesHideChatJoinRequest.write(x: tgproto.tl.fns.Messag
 
 /// `messages.hideAllChatJoinRequests` -> Updates
 pub struct tgproto.tl.fns.MessagesHideAllChatJoinRequests {
-    pub approved: bool
+    pub approved: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub link: Option<str>
+    pub link: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesHideAllChatJoinRequests.write(x: tgproto.tl.fns.MessagesHideAllChatJoinRequests, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xE085F4EA)
@@ -5386,7 +5386,7 @@ pub fn tgproto.tl.fns.MessagesHideAllChatJoinRequests.write(x: tgproto.tl.fns.Me
 pub struct tgproto.tl.fns.MessagesToggleNoForwards {
     pub peer: tgproto.tl.enums.InputPeer
     pub enabled: bool
-    pub request_msg_id: Option<i32>
+    pub request_msg_id: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesToggleNoForwards.write(x: tgproto.tl.fns.MessagesToggleNoForwards, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB2081A35)
@@ -5413,11 +5413,11 @@ pub fn tgproto.tl.fns.MessagesSaveDefaultSendAs.write(x: tgproto.tl.fns.Messages
 
 /// `messages.sendReaction` -> Updates
 pub struct tgproto.tl.fns.MessagesSendReaction {
-    pub big: bool
-    pub add_to_recent: bool
+    pub big: bool = false
+    pub add_to_recent: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub msg_id: i32
-    pub reaction: Option<Vec<tgproto.tl.enums.Reaction>>
+    pub reaction: Option<Vec<tgproto.tl.enums.Reaction>> = .None
 }
 pub fn tgproto.tl.fns.MessagesSendReaction.write(x: tgproto.tl.fns.MessagesSendReaction, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD30D78D4)
@@ -5454,8 +5454,8 @@ pub fn tgproto.tl.fns.MessagesGetMessagesReactions.write(x: tgproto.tl.fns.Messa
 pub struct tgproto.tl.fns.MessagesGetMessageReactionsList {
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub reaction: Option<tgproto.tl.enums.Reaction>
-    pub offset: Option<str>
+    pub reaction: Option<tgproto.tl.enums.Reaction> = .None
+    pub offset: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.MessagesGetMessageReactionsList.write(x: tgproto.tl.fns.MessagesGetMessageReactionsList, mut out: std.bytes.Bytes) {
@@ -5479,8 +5479,8 @@ pub fn tgproto.tl.fns.MessagesGetMessageReactionsList.write(x: tgproto.tl.fns.Me
 pub struct tgproto.tl.fns.MessagesSetChatAvailableReactions {
     pub peer: tgproto.tl.enums.InputPeer
     pub available_reactions: tgproto.tl.enums.ChatReactions
-    pub reactions_limit: Option<i32>
-    pub paid_enabled: Option<bool>
+    pub reactions_limit: Option<i32> = .None
+    pub paid_enabled: Option<bool> = .None
 }
 pub fn tgproto.tl.fns.MessagesSetChatAvailableReactions.write(x: tgproto.tl.fns.MessagesSetChatAvailableReactions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x864B2581)
@@ -5518,12 +5518,12 @@ pub fn tgproto.tl.fns.MessagesSetDefaultReaction.write(x: tgproto.tl.fns.Message
 
 /// `messages.translateText` -> messages.TranslatedText
 pub struct tgproto.tl.fns.MessagesTranslateText {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
-    pub id: Option<Vec<i32>>
-    pub text: Option<Vec<tgproto.tl.enums.TextWithEntities>>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
+    pub id: Option<Vec<i32>> = .None
+    pub text: Option<Vec<tgproto.tl.enums.TextWithEntities>> = .None
     pub to_lang: str
-    pub tone: Option<str>
-    pub ref: Option<str>
+    pub tone: Option<str> = .None
+    pub ref: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesTranslateText.write(x: tgproto.tl.fns.MessagesTranslateText, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF635D2EF)
@@ -5561,8 +5561,8 @@ pub fn tgproto.tl.fns.MessagesTranslateText.write(x: tgproto.tl.fns.MessagesTran
 /// `messages.getUnreadReactions` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesGetUnreadReactions {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
+    pub top_msg_id: Option<i32> = .None
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
     pub offset_id: i32
     pub add_offset: i32
     pub limit: i32
@@ -5592,8 +5592,8 @@ pub fn tgproto.tl.fns.MessagesGetUnreadReactions.write(x: tgproto.tl.fns.Message
 /// `messages.readReactions` -> messages.AffectedHistory
 pub struct tgproto.tl.fns.MessagesReadReactions {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
-    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer>
+    pub top_msg_id: Option<i32> = .None
+    pub saved_peer_id: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesReadReactions.write(x: tgproto.tl.fns.MessagesReadReactions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9EC44F93)
@@ -5643,7 +5643,7 @@ pub fn tgproto.tl.fns.MessagesGetAttachMenuBot.write(x: tgproto.tl.fns.MessagesG
 
 /// `messages.toggleBotInAttachMenu` -> Bool
 pub struct tgproto.tl.fns.MessagesToggleBotInAttachMenu {
-    pub write_allowed: bool
+    pub write_allowed: bool = false
     pub bot: tgproto.tl.enums.InputUser
     pub enabled: bool
 }
@@ -5658,18 +5658,18 @@ pub fn tgproto.tl.fns.MessagesToggleBotInAttachMenu.write(x: tgproto.tl.fns.Mess
 
 /// `messages.requestWebView` -> WebViewResult
 pub struct tgproto.tl.fns.MessagesRequestWebView {
-    pub from_bot_menu: bool
-    pub silent: bool
-    pub compact: bool
-    pub fullscreen: bool
+    pub from_bot_menu: bool = false
+    pub silent: bool = false
+    pub compact: bool = false
+    pub fullscreen: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub bot: tgproto.tl.enums.InputUser
-    pub url: Option<str>
-    pub start_param: Option<str>
-    pub theme_params: Option<tgproto.tl.enums.DataJSON>
+    pub url: Option<str> = .None
+    pub start_param: Option<str> = .None
+    pub theme_params: Option<tgproto.tl.enums.DataJSON> = .None
     pub platform: str
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesRequestWebView.write(x: tgproto.tl.fns.MessagesRequestWebView, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x269DC2C1)
@@ -5706,12 +5706,12 @@ pub fn tgproto.tl.fns.MessagesRequestWebView.write(x: tgproto.tl.fns.MessagesReq
 
 /// `messages.prolongWebView` -> Bool
 pub struct tgproto.tl.fns.MessagesProlongWebView {
-    pub silent: bool
+    pub silent: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub bot: tgproto.tl.enums.InputUser
     pub query_id: i64
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesProlongWebView.write(x: tgproto.tl.fns.MessagesProlongWebView, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB0D81A83)
@@ -5733,14 +5733,14 @@ pub fn tgproto.tl.fns.MessagesProlongWebView.write(x: tgproto.tl.fns.MessagesPro
 
 /// `messages.requestSimpleWebView` -> WebViewResult
 pub struct tgproto.tl.fns.MessagesRequestSimpleWebView {
-    pub from_switch_webview: bool
-    pub from_side_menu: bool
-    pub compact: bool
-    pub fullscreen: bool
+    pub from_switch_webview: bool = false
+    pub from_side_menu: bool = false
+    pub compact: bool = false
+    pub fullscreen: bool = false
     pub bot: tgproto.tl.enums.InputUser
-    pub url: Option<str>
-    pub start_param: Option<str>
-    pub theme_params: Option<tgproto.tl.enums.DataJSON>
+    pub url: Option<str> = .None
+    pub start_param: Option<str> = .None
+    pub theme_params: Option<tgproto.tl.enums.DataJSON> = .None
     pub platform: str
 }
 pub fn tgproto.tl.fns.MessagesRequestSimpleWebView.write(x: tgproto.tl.fns.MessagesRequestSimpleWebView, mut out: std.bytes.Bytes) {
@@ -5924,8 +5924,8 @@ pub fn tgproto.tl.fns.MessagesGetDefaultHistoryTTL.write(x: tgproto.tl.fns.Messa
 /// `messages.sendBotRequestedPeer` -> Updates
 pub struct tgproto.tl.fns.MessagesSendBotRequestedPeer {
     pub peer: tgproto.tl.enums.InputPeer
-    pub msg_id: Option<i32>
-    pub webapp_req_id: Option<str>
+    pub msg_id: Option<i32> = .None
+    pub webapp_req_id: Option<str> = .None
     pub button_id: i32
     pub requested_peers: Vec<tgproto.tl.enums.InputPeer>
 }
@@ -5989,7 +5989,7 @@ pub fn tgproto.tl.fns.MessagesSearchCustomEmoji.write(x: tgproto.tl.fns.Messages
 
 /// `messages.togglePeerTranslations` -> Bool
 pub struct tgproto.tl.fns.MessagesTogglePeerTranslations {
-    pub disabled: bool
+    pub disabled: bool = false
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.MessagesTogglePeerTranslations.write(x: tgproto.tl.fns.MessagesTogglePeerTranslations, mut out: std.bytes.Bytes) {
@@ -6013,13 +6013,13 @@ pub fn tgproto.tl.fns.MessagesGetBotApp.write(x: tgproto.tl.fns.MessagesGetBotAp
 
 /// `messages.requestAppWebView` -> WebViewResult
 pub struct tgproto.tl.fns.MessagesRequestAppWebView {
-    pub write_allowed: bool
-    pub compact: bool
-    pub fullscreen: bool
+    pub write_allowed: bool = false
+    pub compact: bool = false
+    pub fullscreen: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub app: tgproto.tl.enums.InputBotApp
-    pub start_param: Option<str>
-    pub theme_params: Option<tgproto.tl.enums.DataJSON>
+    pub start_param: Option<str> = .None
+    pub theme_params: Option<tgproto.tl.enums.DataJSON> = .None
     pub platform: str
 }
 pub fn tgproto.tl.fns.MessagesRequestAppWebView.write(x: tgproto.tl.fns.MessagesRequestAppWebView, mut out: std.bytes.Bytes) {
@@ -6044,12 +6044,12 @@ pub fn tgproto.tl.fns.MessagesRequestAppWebView.write(x: tgproto.tl.fns.Messages
 
 /// `messages.setChatWallPaper` -> Updates
 pub struct tgproto.tl.fns.MessagesSetChatWallPaper {
-    pub for_both: bool
-    pub revert: bool
+    pub for_both: bool = false
+    pub revert: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub wallpaper: Option<tgproto.tl.enums.InputWallPaper>
-    pub settings: Option<tgproto.tl.enums.WallPaperSettings>
-    pub id: Option<i32>
+    pub wallpaper: Option<tgproto.tl.enums.InputWallPaper> = .None
+    pub settings: Option<tgproto.tl.enums.WallPaperSettings> = .None
+    pub id: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesSetChatWallPaper.write(x: tgproto.tl.fns.MessagesSetChatWallPaper, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8FFACAE1)
@@ -6074,7 +6074,7 @@ pub fn tgproto.tl.fns.MessagesSetChatWallPaper.write(x: tgproto.tl.fns.MessagesS
 
 /// `messages.searchEmojiStickerSets` -> messages.FoundStickerSets
 pub struct tgproto.tl.fns.MessagesSearchEmojiStickerSets {
-    pub exclude_featured: bool
+    pub exclude_featured: bool = false
     pub q: str
     pub hash: i64
 }
@@ -6089,8 +6089,8 @@ pub fn tgproto.tl.fns.MessagesSearchEmojiStickerSets.write(x: tgproto.tl.fns.Mes
 
 /// `messages.getSavedDialogs` -> messages.SavedDialogs
 pub struct tgproto.tl.fns.MessagesGetSavedDialogs {
-    pub exclude_pinned: bool
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub exclude_pinned: bool = false
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub offset_date: i32
     pub offset_id: i32
     pub offset_peer: tgproto.tl.enums.InputPeer
@@ -6115,7 +6115,7 @@ pub fn tgproto.tl.fns.MessagesGetSavedDialogs.write(x: tgproto.tl.fns.MessagesGe
 
 /// `messages.getSavedHistory` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesGetSavedHistory {
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub peer: tgproto.tl.enums.InputPeer
     pub offset_id: i32
     pub offset_date: i32
@@ -6145,11 +6145,11 @@ pub fn tgproto.tl.fns.MessagesGetSavedHistory.write(x: tgproto.tl.fns.MessagesGe
 
 /// `messages.deleteSavedHistory` -> messages.AffectedHistory
 pub struct tgproto.tl.fns.MessagesDeleteSavedHistory {
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub peer: tgproto.tl.enums.InputPeer
     pub max_id: i32
-    pub min_date: Option<i32>
-    pub max_date: Option<i32>
+    pub min_date: Option<i32> = .None
+    pub max_date: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesDeleteSavedHistory.write(x: tgproto.tl.fns.MessagesDeleteSavedHistory, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4DC5085F)
@@ -6180,7 +6180,7 @@ pub fn tgproto.tl.fns.MessagesGetPinnedSavedDialogs.write(x: tgproto.tl.fns.Mess
 
 /// `messages.toggleSavedDialogPin` -> Bool
 pub struct tgproto.tl.fns.MessagesToggleSavedDialogPin {
-    pub pinned: bool
+    pub pinned: bool = false
     pub peer: tgproto.tl.enums.InputDialogPeer
 }
 pub fn tgproto.tl.fns.MessagesToggleSavedDialogPin.write(x: tgproto.tl.fns.MessagesToggleSavedDialogPin, mut out: std.bytes.Bytes) {
@@ -6193,7 +6193,7 @@ pub fn tgproto.tl.fns.MessagesToggleSavedDialogPin.write(x: tgproto.tl.fns.Messa
 
 /// `messages.reorderPinnedSavedDialogs` -> Bool
 pub struct tgproto.tl.fns.MessagesReorderPinnedSavedDialogs {
-    pub force: bool
+    pub force: bool = false
     pub order: Vec<tgproto.tl.enums.InputDialogPeer>
 }
 pub fn tgproto.tl.fns.MessagesReorderPinnedSavedDialogs.write(x: tgproto.tl.fns.MessagesReorderPinnedSavedDialogs, mut out: std.bytes.Bytes) {
@@ -6209,7 +6209,7 @@ pub fn tgproto.tl.fns.MessagesReorderPinnedSavedDialogs.write(x: tgproto.tl.fns.
 
 /// `messages.getSavedReactionTags` -> messages.SavedReactionTags
 pub struct tgproto.tl.fns.MessagesGetSavedReactionTags {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub hash: i64
 }
 pub fn tgproto.tl.fns.MessagesGetSavedReactionTags.write(x: tgproto.tl.fns.MessagesGetSavedReactionTags, mut out: std.bytes.Bytes) {
@@ -6226,7 +6226,7 @@ pub fn tgproto.tl.fns.MessagesGetSavedReactionTags.write(x: tgproto.tl.fns.Messa
 /// `messages.updateSavedReactionTag` -> Bool
 pub struct tgproto.tl.fns.MessagesUpdateSavedReactionTag {
     pub reaction: tgproto.tl.enums.Reaction
-    pub title: Option<str>
+    pub title: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesUpdateSavedReactionTag.write(x: tgproto.tl.fns.MessagesUpdateSavedReactionTag, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x60297DEC)
@@ -6312,7 +6312,7 @@ pub fn tgproto.tl.fns.MessagesDeleteQuickReplyShortcut.write(x: tgproto.tl.fns.M
 /// `messages.getQuickReplyMessages` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesGetQuickReplyMessages {
     pub shortcut_id: i32
-    pub id: Option<Vec<i32>>
+    pub id: Option<Vec<i32>> = .None
     pub hash: i64
 }
 pub fn tgproto.tl.fns.MessagesGetQuickReplyMessages.write(x: tgproto.tl.fns.MessagesGetQuickReplyMessages, mut out: std.bytes.Bytes) {
@@ -6443,12 +6443,12 @@ pub fn tgproto.tl.fns.MessagesGetFactCheck.write(x: tgproto.tl.fns.MessagesGetFa
 
 /// `messages.requestMainWebView` -> WebViewResult
 pub struct tgproto.tl.fns.MessagesRequestMainWebView {
-    pub compact: bool
-    pub fullscreen: bool
+    pub compact: bool = false
+    pub fullscreen: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub bot: tgproto.tl.enums.InputUser
-    pub start_param: Option<str>
-    pub theme_params: Option<tgproto.tl.enums.DataJSON>
+    pub start_param: Option<str> = .None
+    pub theme_params: Option<tgproto.tl.enums.DataJSON> = .None
     pub platform: str
 }
 pub fn tgproto.tl.fns.MessagesRequestMainWebView.write(x: tgproto.tl.fns.MessagesRequestMainWebView, mut out: std.bytes.Bytes) {
@@ -6476,7 +6476,7 @@ pub struct tgproto.tl.fns.MessagesSendPaidReaction {
     pub msg_id: i32
     pub count: i32
     pub random_id: i64
-    pub private: Option<tgproto.tl.enums.PaidReactionPrivacy>
+    pub private: Option<tgproto.tl.enums.PaidReactionPrivacy> = .None
 }
 pub fn tgproto.tl.fns.MessagesSendPaidReaction.write(x: tgproto.tl.fns.MessagesSendPaidReaction, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x58BBCB50)
@@ -6523,8 +6523,8 @@ pub fn tgproto.tl.fns.MessagesViewSponsoredMessage.write(x: tgproto.tl.fns.Messa
 
 /// `messages.clickSponsoredMessage` -> Bool
 pub struct tgproto.tl.fns.MessagesClickSponsoredMessage {
-    pub media: bool
-    pub fullscreen: bool
+    pub media: bool = false
+    pub fullscreen: bool = false
     pub random_id: Vec<u8>
 }
 pub fn tgproto.tl.fns.MessagesClickSponsoredMessage.write(x: tgproto.tl.fns.MessagesClickSponsoredMessage, mut out: std.bytes.Bytes) {
@@ -6550,7 +6550,7 @@ pub fn tgproto.tl.fns.MessagesReportSponsoredMessage.write(x: tgproto.tl.fns.Mes
 /// `messages.getSponsoredMessages` -> messages.SponsoredMessages
 pub struct tgproto.tl.fns.MessagesGetSponsoredMessages {
     pub peer: tgproto.tl.enums.InputPeer
-    pub msg_id: Option<i32>
+    pub msg_id: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesGetSponsoredMessages.write(x: tgproto.tl.fns.MessagesGetSponsoredMessages, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x3D6CE850)
@@ -6567,7 +6567,7 @@ pub fn tgproto.tl.fns.MessagesGetSponsoredMessages.write(x: tgproto.tl.fns.Messa
 pub struct tgproto.tl.fns.MessagesSavePreparedInlineMessage {
     pub result: tgproto.tl.enums.InputBotInlineResult
     pub user_id: tgproto.tl.enums.InputUser
-    pub peer_types: Option<Vec<tgproto.tl.enums.InlineQueryPeerType>>
+    pub peer_types: Option<Vec<tgproto.tl.enums.InlineQueryPeerType>> = .None
 }
 pub fn tgproto.tl.fns.MessagesSavePreparedInlineMessage.write(x: tgproto.tl.fns.MessagesSavePreparedInlineMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF21F7F2F)
@@ -6597,7 +6597,7 @@ pub fn tgproto.tl.fns.MessagesGetPreparedInlineMessage.write(x: tgproto.tl.fns.M
 
 /// `messages.searchStickers` -> messages.FoundStickers
 pub struct tgproto.tl.fns.MessagesSearchStickers {
-    pub emojis: bool
+    pub emojis: bool = false
     pub q: str
     pub emoticon: str
     pub lang_code: Vec<str>
@@ -6623,7 +6623,7 @@ pub fn tgproto.tl.fns.MessagesSearchStickers.write(x: tgproto.tl.fns.MessagesSea
 
 /// `messages.reportMessagesDelivery` -> Bool
 pub struct tgproto.tl.fns.MessagesReportMessagesDelivery {
-    pub push: bool
+    pub push: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: Vec<i32>
 }
@@ -6641,7 +6641,7 @@ pub fn tgproto.tl.fns.MessagesReportMessagesDelivery.write(x: tgproto.tl.fns.Mes
 
 /// `messages.getSavedDialogsByID` -> messages.SavedDialogs
 pub struct tgproto.tl.fns.MessagesGetSavedDialogsByID {
-    pub parent_peer: Option<tgproto.tl.enums.InputPeer>
+    pub parent_peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub ids: Vec<tgproto.tl.enums.InputPeer>
 }
 pub fn tgproto.tl.fns.MessagesGetSavedDialogsByID.write(x: tgproto.tl.fns.MessagesGetSavedDialogsByID, mut out: std.bytes.Bytes) {
@@ -6710,11 +6710,11 @@ pub fn tgproto.tl.fns.MessagesAppendTodoList.write(x: tgproto.tl.fns.MessagesApp
 
 /// `messages.toggleSuggestedPostApproval` -> Updates
 pub struct tgproto.tl.fns.MessagesToggleSuggestedPostApproval {
-    pub reject: bool
+    pub reject: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub msg_id: i32
-    pub schedule_date: Option<i32>
-    pub reject_comment: Option<str>
+    pub schedule_date: Option<i32> = .None
+    pub reject_comment: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesToggleSuggestedPostApproval.write(x: tgproto.tl.fns.MessagesToggleSuggestedPostApproval, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8107455C)
@@ -6736,9 +6736,9 @@ pub fn tgproto.tl.fns.MessagesToggleSuggestedPostApproval.write(x: tgproto.tl.fn
 /// `messages.getForumTopics` -> messages.ForumTopics
 pub struct tgproto.tl.fns.MessagesGetForumTopics {
     pub peer: tgproto.tl.enums.InputPeer
-    pub q: Option<str>
-    pub icon_emoji_id: Option<i64>
-    pub closed: Option<bool>
+    pub q: Option<str> = .None
+    pub icon_emoji_id: Option<i64> = .None
+    pub closed: Option<bool> = .None
     pub offset_date: i32
     pub offset_id: i32
     pub offset_topic: i32
@@ -6785,10 +6785,10 @@ pub fn tgproto.tl.fns.MessagesGetForumTopicsByID.write(x: tgproto.tl.fns.Message
 pub struct tgproto.tl.fns.MessagesEditForumTopic {
     pub peer: tgproto.tl.enums.InputPeer
     pub topic_id: i32
-    pub title: Option<str>
-    pub icon_emoji_id: Option<i64>
-    pub closed: Option<bool>
-    pub hidden: Option<bool>
+    pub title: Option<str> = .None
+    pub icon_emoji_id: Option<i64> = .None
+    pub closed: Option<bool> = .None
+    pub hidden: Option<bool> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditForumTopic.write(x: tgproto.tl.fns.MessagesEditForumTopic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xCECC1134)
@@ -6829,7 +6829,7 @@ pub fn tgproto.tl.fns.MessagesUpdatePinnedForumTopic.write(x: tgproto.tl.fns.Mes
 
 /// `messages.reorderPinnedForumTopics` -> Updates
 pub struct tgproto.tl.fns.MessagesReorderPinnedForumTopics {
-    pub force: bool
+    pub force: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub order: Vec<i32>
 }
@@ -6847,13 +6847,13 @@ pub fn tgproto.tl.fns.MessagesReorderPinnedForumTopics.write(x: tgproto.tl.fns.M
 
 /// `messages.createForumTopic` -> Updates
 pub struct tgproto.tl.fns.MessagesCreateForumTopic {
-    pub title_missing: bool
+    pub title_missing: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub title: str
-    pub icon_color: Option<i32>
-    pub icon_emoji_id: Option<i64>
+    pub icon_color: Option<i32> = .None
+    pub icon_emoji_id: Option<i64> = .None
     pub random_id: i64
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesCreateForumTopic.write(x: tgproto.tl.fns.MessagesCreateForumTopic, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2F98C3D5)
@@ -6899,8 +6899,8 @@ pub fn tgproto.tl.fns.MessagesGetEmojiGameInfo.write(x: tgproto.tl.fns.MessagesG
 pub struct tgproto.tl.fns.MessagesSummarizeText {
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub to_lang: Option<str>
-    pub tone: Option<str>
+    pub to_lang: Option<str> = .None
+    pub tone: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesSummarizeText.write(x: tgproto.tl.fns.MessagesSummarizeText, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xABBBD346)
@@ -6975,11 +6975,11 @@ pub fn tgproto.tl.fns.MessagesCheckUrlAuthMatchCode.write(x: tgproto.tl.fns.Mess
 
 /// `messages.composeMessageWithAI` -> messages.ComposedMessageWithAI
 pub struct tgproto.tl.fns.MessagesComposeMessageWithAI {
-    pub proofread: bool
-    pub emojify: bool
+    pub proofread: bool = false
+    pub emojify: bool = false
     pub text: tgproto.tl.enums.TextWithEntities
-    pub translate_to_lang: Option<str>
-    pub tone: Option<tgproto.tl.enums.InputAiComposeTone>
+    pub translate_to_lang: Option<str> = .None
+    pub tone: Option<tgproto.tl.enums.InputAiComposeTone> = .None
 }
 pub fn tgproto.tl.fns.MessagesComposeMessageWithAI.write(x: tgproto.tl.fns.MessagesComposeMessageWithAI, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xDAECC589)
@@ -7052,7 +7052,7 @@ pub fn tgproto.tl.fns.MessagesDeletePollAnswer.write(x: tgproto.tl.fns.MessagesD
 /// `messages.getUnreadPollVotes` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesGetUnreadPollVotes {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
+    pub top_msg_id: Option<i32> = .None
     pub offset_id: i32
     pub add_offset: i32
     pub limit: i32
@@ -7078,7 +7078,7 @@ pub fn tgproto.tl.fns.MessagesGetUnreadPollVotes.write(x: tgproto.tl.fns.Message
 /// `messages.readPollVotes` -> messages.AffectedHistory
 pub struct tgproto.tl.fns.MessagesReadPollVotes {
     pub peer: tgproto.tl.enums.InputPeer
-    pub top_msg_id: Option<i32>
+    pub top_msg_id: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesReadPollVotes.write(x: tgproto.tl.fns.MessagesReadPollVotes, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1720B4D8)
@@ -7156,12 +7156,12 @@ pub fn tgproto.tl.fns.MessagesGetRichMessage.write(x: tgproto.tl.fns.MessagesGet
 
 /// `messages.translateRichMessage` -> messages.TranslatedRichMessage
 pub struct tgproto.tl.fns.MessagesTranslateRichMessage {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
-    pub id: Option<Vec<i32>>
-    pub text: Option<Vec<tgproto.tl.enums.InputRichMessage>>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
+    pub id: Option<Vec<i32>> = .None
+    pub text: Option<Vec<tgproto.tl.enums.InputRichMessage>> = .None
     pub to_lang: str
-    pub tone: Option<str>
-    pub ref: Option<str>
+    pub tone: Option<str> = .None
+    pub ref: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesTranslateRichMessage.write(x: tgproto.tl.fns.MessagesTranslateRichMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x0FA72139)
@@ -7198,11 +7198,11 @@ pub fn tgproto.tl.fns.MessagesTranslateRichMessage.write(x: tgproto.tl.fns.Messa
 
 /// `messages.composeRichMessageWithAI` -> messages.ComposedRichMessageWithAI
 pub struct tgproto.tl.fns.MessagesComposeRichMessageWithAI {
-    pub proofread: bool
-    pub emojify: bool
-    pub text: Option<tgproto.tl.enums.InputRichMessage>
-    pub translate_to_lang: Option<str>
-    pub tone: Option<tgproto.tl.enums.InputAiComposeTone>
+    pub proofread: bool = false
+    pub emojify: bool = false
+    pub text: Option<tgproto.tl.enums.InputRichMessage> = .None
+    pub translate_to_lang: Option<str> = .None
+    pub tone: Option<tgproto.tl.enums.InputAiComposeTone> = .None
 }
 pub fn tgproto.tl.fns.MessagesComposeRichMessageWithAI.write(x: tgproto.tl.fns.MessagesComposeRichMessageWithAI, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8D7AE6AF)
@@ -7227,7 +7227,7 @@ pub fn tgproto.tl.fns.MessagesComposeRichMessageWithAI.write(x: tgproto.tl.fns.M
 /// `messages.requestChatJoinWebView` -> WebViewResult
 pub struct tgproto.tl.fns.MessagesRequestChatJoinWebView {
     pub query_id: i64
-    pub theme_params: Option<tgproto.tl.enums.DataJSON>
+    pub theme_params: Option<tgproto.tl.enums.DataJSON> = .None
     pub platform: str
 }
 pub fn tgproto.tl.fns.MessagesRequestChatJoinWebView.write(x: tgproto.tl.fns.MessagesRequestChatJoinWebView, mut out: std.bytes.Bytes) {
@@ -7280,7 +7280,7 @@ pub fn tgproto.tl.fns.MessagesGetBotWidgetQueryAnswer.write(x: tgproto.tl.fns.Me
 /// `messages.setBotWidgetQueryAnswer` -> Bool
 pub struct tgproto.tl.fns.MessagesSetBotWidgetQueryAnswer {
     pub query_id: i64
-    pub result: Option<str>
+    pub result: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesSetBotWidgetQueryAnswer.write(x: tgproto.tl.fns.MessagesSetBotWidgetQueryAnswer, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF8CDEC6A)
@@ -7297,8 +7297,8 @@ pub fn tgproto.tl.fns.MessagesSetBotWidgetQueryAnswer.write(x: tgproto.tl.fns.Me
 pub struct tgproto.tl.fns.MessagesEditMessageWidgetData {
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub public_data: Option<str>
-    pub chat_data: Option<str>
+    pub public_data: Option<str> = .None
+    pub chat_data: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditMessageWidgetData.write(x: tgproto.tl.fns.MessagesEditMessageWidgetData, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF624BC1E)
@@ -7319,8 +7319,8 @@ pub fn tgproto.tl.fns.MessagesEditMessageWidgetData.write(x: tgproto.tl.fns.Mess
 /// `messages.editInlineBotMessageWidgetData` -> Bool
 pub struct tgproto.tl.fns.MessagesEditInlineBotMessageWidgetData {
     pub id: tgproto.tl.enums.InputBotInlineMessageID
-    pub public_data: Option<str>
-    pub chat_data: Option<str>
+    pub public_data: Option<str> = .None
+    pub chat_data: Option<str> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditInlineBotMessageWidgetData.write(x: tgproto.tl.fns.MessagesEditInlineBotMessageWidgetData, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x6396CE2B)
@@ -7341,7 +7341,7 @@ pub fn tgproto.tl.fns.MessagesEditInlineBotMessageWidgetData.write(x: tgproto.tl
 pub struct tgproto.tl.fns.MessagesEditWidgetData {
     pub widget_id: i64
     pub public_data: str
-    pub cache_time: Option<i32>
+    pub cache_time: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.MessagesEditWidgetData.write(x: tgproto.tl.fns.MessagesEditWidgetData, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xEAC343C0)
@@ -7379,7 +7379,7 @@ pub fn tgproto.tl.fns.MessagesTranscribeAudioFile.write(x: tgproto.tl.fns.Messag
 
 /// `messages.getTranscriptionLangs` -> Vector<string>
 pub struct tgproto.tl.fns.MessagesGetTranscriptionLangs {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.MessagesGetTranscriptionLangs.write(x: tgproto.tl.fns.MessagesGetTranscriptionLangs, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xBA6CD9AA)
@@ -7454,11 +7454,11 @@ pub fn tgproto.tl.fns.UpdatesGetState.write(x: tgproto.tl.fns.UpdatesGetState, m
 /// `updates.getDifference` -> updates.Difference
 pub struct tgproto.tl.fns.UpdatesGetDifference {
     pub pts: i32
-    pub pts_limit: Option<i32>
-    pub pts_total_limit: Option<i32>
+    pub pts_limit: Option<i32> = .None
+    pub pts_total_limit: Option<i32> = .None
     pub date: i32
     pub qts: i32
-    pub qts_limit: Option<i32>
+    pub qts_limit: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.UpdatesGetDifference.write(x: tgproto.tl.fns.UpdatesGetDifference, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x19C2F763)
@@ -7483,7 +7483,7 @@ pub fn tgproto.tl.fns.UpdatesGetDifference.write(x: tgproto.tl.fns.UpdatesGetDif
 
 /// `updates.getChannelDifference` -> updates.ChannelDifference
 pub struct tgproto.tl.fns.UpdatesGetChannelDifference {
-    pub force: bool
+    pub force: bool = false
     pub channel: tgproto.tl.enums.InputChannel
     pub filter: tgproto.tl.enums.ChannelMessagesFilter
     pub pts: i32
@@ -7502,8 +7502,8 @@ pub fn tgproto.tl.fns.UpdatesGetChannelDifference.write(x: tgproto.tl.fns.Update
 
 /// `photos.updateProfilePhoto` -> photos.Photo
 pub struct tgproto.tl.fns.PhotosUpdateProfilePhoto {
-    pub fallback: bool
-    pub bot: Option<tgproto.tl.enums.InputUser>
+    pub fallback: bool = false
+    pub bot: Option<tgproto.tl.enums.InputUser> = .None
     pub id: tgproto.tl.enums.InputPhoto
 }
 pub fn tgproto.tl.fns.PhotosUpdateProfilePhoto.write(x: tgproto.tl.fns.PhotosUpdateProfilePhoto, mut out: std.bytes.Bytes) {
@@ -7520,12 +7520,12 @@ pub fn tgproto.tl.fns.PhotosUpdateProfilePhoto.write(x: tgproto.tl.fns.PhotosUpd
 
 /// `photos.uploadProfilePhoto` -> photos.Photo
 pub struct tgproto.tl.fns.PhotosUploadProfilePhoto {
-    pub fallback: bool
-    pub bot: Option<tgproto.tl.enums.InputUser>
-    pub file: Option<tgproto.tl.enums.InputFile>
-    pub video: Option<tgproto.tl.enums.InputFile>
-    pub video_start_ts: Option<f64>
-    pub video_emoji_markup: Option<tgproto.tl.enums.VideoSize>
+    pub fallback: bool = false
+    pub bot: Option<tgproto.tl.enums.InputUser> = .None
+    pub file: Option<tgproto.tl.enums.InputFile> = .None
+    pub video: Option<tgproto.tl.enums.InputFile> = .None
+    pub video_start_ts: Option<f64> = .None
+    pub video_emoji_markup: Option<tgproto.tl.enums.VideoSize> = .None
 }
 pub fn tgproto.tl.fns.PhotosUploadProfilePhoto.write(x: tgproto.tl.fns.PhotosUploadProfilePhoto, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x0388A3B5)
@@ -7583,13 +7583,13 @@ pub fn tgproto.tl.fns.PhotosGetUserPhotos.write(x: tgproto.tl.fns.PhotosGetUserP
 
 /// `photos.uploadContactProfilePhoto` -> photos.Photo
 pub struct tgproto.tl.fns.PhotosUploadContactProfilePhoto {
-    pub suggest: bool
-    pub save: bool
+    pub suggest: bool = false
+    pub save: bool = false
     pub user_id: tgproto.tl.enums.InputUser
-    pub file: Option<tgproto.tl.enums.InputFile>
-    pub video: Option<tgproto.tl.enums.InputFile>
-    pub video_start_ts: Option<f64>
-    pub video_emoji_markup: Option<tgproto.tl.enums.VideoSize>
+    pub file: Option<tgproto.tl.enums.InputFile> = .None
+    pub video: Option<tgproto.tl.enums.InputFile> = .None
+    pub video_start_ts: Option<f64> = .None
+    pub video_emoji_markup: Option<tgproto.tl.enums.VideoSize> = .None
 }
 pub fn tgproto.tl.fns.PhotosUploadContactProfilePhoto.write(x: tgproto.tl.fns.PhotosUploadContactProfilePhoto, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xE14C4A71)
@@ -7631,8 +7631,8 @@ pub fn tgproto.tl.fns.UploadSaveFilePart.write(x: tgproto.tl.fns.UploadSaveFileP
 
 /// `upload.getFile` -> upload.File
 pub struct tgproto.tl.fns.UploadGetFile {
-    pub precise: bool
-    pub cdn_supported: bool
+    pub precise: bool = false
+    pub cdn_supported: bool = false
     pub location: tgproto.tl.enums.InputFileLocation
     pub offset: i64
     pub limit: i32
@@ -8051,15 +8051,15 @@ pub fn tgproto.tl.fns.ChannelsGetFullChannel.write(x: tgproto.tl.fns.ChannelsGet
 
 /// `channels.createChannel` -> Updates
 pub struct tgproto.tl.fns.ChannelsCreateChannel {
-    pub broadcast: bool
-    pub megagroup: bool
-    pub for_import: bool
-    pub forum: bool
+    pub broadcast: bool = false
+    pub megagroup: bool = false
+    pub for_import: bool = false
+    pub forum: bool = false
     pub title: str
     pub about: str
-    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint>
-    pub address: Option<str>
-    pub ttl_period: Option<i32>
+    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint> = .None
+    pub address: Option<str> = .None
+    pub ttl_period: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.ChannelsCreateChannel.write(x: tgproto.tl.fns.ChannelsCreateChannel, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x91006707)
@@ -8090,7 +8090,7 @@ pub struct tgproto.tl.fns.ChannelsEditAdmin {
     pub channel: tgproto.tl.enums.InputChannel
     pub user_id: tgproto.tl.enums.InputUser
     pub admin_rights: tgproto.tl.enums.ChatAdminRights
-    pub rank: Option<str>
+    pub rank: Option<str> = .None
 }
 pub fn tgproto.tl.fns.ChannelsEditAdmin.write(x: tgproto.tl.fns.ChannelsEditAdmin, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9A98AD68)
@@ -8151,7 +8151,7 @@ pub fn tgproto.tl.fns.ChannelsUpdateUsername.write(x: tgproto.tl.fns.ChannelsUpd
 
 /// `channels.joinChannel` -> messages.ChatInviteJoinResult
 pub struct tgproto.tl.fns.ChannelsJoinChannel {
-    pub for_news: bool
+    pub for_news: bool = false
     pub channel: tgproto.tl.enums.InputChannel
 }
 pub fn tgproto.tl.fns.ChannelsJoinChannel.write(x: tgproto.tl.fns.ChannelsJoinChannel, mut out: std.bytes.Bytes) {
@@ -8196,8 +8196,8 @@ pub fn tgproto.tl.fns.ChannelsDeleteChannel.write(x: tgproto.tl.fns.ChannelsDele
 
 /// `channels.exportMessageLink` -> ExportedMessageLink
 pub struct tgproto.tl.fns.ChannelsExportMessageLink {
-    pub grouped: bool
-    pub thread: bool
+    pub grouped: bool = false
+    pub thread: bool = false
     pub channel: tgproto.tl.enums.InputChannel
     pub id: i32
 }
@@ -8213,8 +8213,8 @@ pub fn tgproto.tl.fns.ChannelsExportMessageLink.write(x: tgproto.tl.fns.Channels
 
 /// `channels.toggleSignatures` -> Updates
 pub struct tgproto.tl.fns.ChannelsToggleSignatures {
-    pub signatures_enabled: bool
-    pub profiles_enabled: bool
+    pub signatures_enabled: bool = false
+    pub profiles_enabled: bool = false
     pub channel: tgproto.tl.enums.InputChannel
 }
 pub fn tgproto.tl.fns.ChannelsToggleSignatures.write(x: tgproto.tl.fns.ChannelsToggleSignatures, mut out: std.bytes.Bytes) {
@@ -8228,10 +8228,10 @@ pub fn tgproto.tl.fns.ChannelsToggleSignatures.write(x: tgproto.tl.fns.ChannelsT
 
 /// `channels.getAdminedPublicChannels` -> messages.Chats
 pub struct tgproto.tl.fns.ChannelsGetAdminedPublicChannels {
-    pub by_location: bool
-    pub check_limit: bool
-    pub for_personal: bool
-    pub for_community_peer: bool
+    pub by_location: bool = false
+    pub check_limit: bool = false
+    pub for_personal: bool = false
+    pub for_community_peer: bool = false
 }
 pub fn tgproto.tl.fns.ChannelsGetAdminedPublicChannels.write(x: tgproto.tl.fns.ChannelsGetAdminedPublicChannels, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF8B036AF)
@@ -8260,8 +8260,8 @@ pub fn tgproto.tl.fns.ChannelsEditBanned.write(x: tgproto.tl.fns.ChannelsEditBan
 pub struct tgproto.tl.fns.ChannelsGetAdminLog {
     pub channel: tgproto.tl.enums.InputChannel
     pub q: str
-    pub events_filter: Option<tgproto.tl.enums.ChannelAdminLogEventsFilter>
-    pub admins: Option<Vec<tgproto.tl.enums.InputUser>>
+    pub events_filter: Option<tgproto.tl.enums.ChannelAdminLogEventsFilter> = .None
+    pub admins: Option<Vec<tgproto.tl.enums.InputUser>> = .None
     pub max_id: i64
     pub min_id: i64
     pub limit: i32
@@ -8315,7 +8315,7 @@ pub fn tgproto.tl.fns.ChannelsReadMessageContents.write(x: tgproto.tl.fns.Channe
 
 /// `channels.deleteHistory` -> Updates
 pub struct tgproto.tl.fns.ChannelsDeleteHistory {
-    pub for_everyone: bool
+    pub for_everyone: bool = false
     pub channel: tgproto.tl.enums.InputChannel
     pub max_id: i32
 }
@@ -8408,8 +8408,8 @@ pub fn tgproto.tl.fns.ChannelsConvertToGigagroup.write(x: tgproto.tl.fns.Channel
 
 /// `channels.getSendAs` -> channels.SendAsPeers
 pub struct tgproto.tl.fns.ChannelsGetSendAs {
-    pub for_paid_reactions: bool
-    pub for_live_stories: bool
+    pub for_paid_reactions: bool = false
+    pub for_live_stories: bool = false
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.ChannelsGetSendAs.write(x: tgproto.tl.fns.ChannelsGetSendAs, mut out: std.bytes.Bytes) {
@@ -8445,10 +8445,10 @@ pub fn tgproto.tl.fns.ChannelsToggleJoinToSend.write(x: tgproto.tl.fns.ChannelsT
 
 /// `channels.toggleJoinRequest` -> Updates
 pub struct tgproto.tl.fns.ChannelsToggleJoinRequest {
-    pub apply_to_invites: bool
+    pub apply_to_invites: bool = false
     pub channel: tgproto.tl.enums.InputChannel
     pub enabled: bool
-    pub guard_bot: Option<tgproto.tl.enums.InputUser>
+    pub guard_bot: Option<tgproto.tl.enums.InputUser> = .None
 }
 pub fn tgproto.tl.fns.ChannelsToggleJoinRequest.write(x: tgproto.tl.fns.ChannelsToggleJoinRequest, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x0ECC2618)
@@ -8549,10 +8549,10 @@ pub fn tgproto.tl.fns.ChannelsToggleParticipantsHidden.write(x: tgproto.tl.fns.C
 
 /// `channels.updateColor` -> Updates
 pub struct tgproto.tl.fns.ChannelsUpdateColor {
-    pub for_profile: bool
+    pub for_profile: bool = false
     pub channel: tgproto.tl.enums.InputChannel
-    pub color: Option<i32>
-    pub background_emoji_id: Option<i64>
+    pub color: Option<i32> = .None
+    pub background_emoji_id: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.ChannelsUpdateColor.write(x: tgproto.tl.fns.ChannelsUpdateColor, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD8AA3671)
@@ -8583,7 +8583,7 @@ pub fn tgproto.tl.fns.ChannelsToggleViewForumAsMessages.write(x: tgproto.tl.fns.
 
 /// `channels.getChannelRecommendations` -> messages.Chats
 pub struct tgproto.tl.fns.ChannelsGetChannelRecommendations {
-    pub channel: Option<tgproto.tl.enums.InputChannel>
+    pub channel: Option<tgproto.tl.enums.InputChannel> = .None
 }
 pub fn tgproto.tl.fns.ChannelsGetChannelRecommendations.write(x: tgproto.tl.fns.ChannelsGetChannelRecommendations, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x25A71742)
@@ -8641,13 +8641,13 @@ pub fn tgproto.tl.fns.ChannelsRestrictSponsoredMessages.write(x: tgproto.tl.fns.
 
 /// `channels.searchPosts` -> messages.Messages
 pub struct tgproto.tl.fns.ChannelsSearchPosts {
-    pub hashtag: Option<str>
-    pub query: Option<str>
+    pub hashtag: Option<str> = .None
+    pub query: Option<str> = .None
     pub offset_rate: i32
     pub offset_peer: tgproto.tl.enums.InputPeer
     pub offset_id: i32
     pub limit: i32
-    pub allow_paid_stars: Option<i64>
+    pub allow_paid_stars: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.ChannelsSearchPosts.write(x: tgproto.tl.fns.ChannelsSearchPosts, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF2C4F24D)
@@ -8673,7 +8673,7 @@ pub fn tgproto.tl.fns.ChannelsSearchPosts.write(x: tgproto.tl.fns.ChannelsSearch
 
 /// `channels.updatePaidMessagesPrice` -> Updates
 pub struct tgproto.tl.fns.ChannelsUpdatePaidMessagesPrice {
-    pub broadcast_messages_allowed: bool
+    pub broadcast_messages_allowed: bool = false
     pub channel: tgproto.tl.enums.InputChannel
     pub send_paid_messages_stars: i64
 }
@@ -8710,7 +8710,7 @@ pub fn tgproto.tl.fns.ChannelsGetMessageAuthor.write(x: tgproto.tl.fns.ChannelsG
 
 /// `channels.checkSearchPostsFlood` -> SearchPostsFlood
 pub struct tgproto.tl.fns.ChannelsCheckSearchPostsFlood {
-    pub query: Option<str>
+    pub query: Option<str> = .None
 }
 pub fn tgproto.tl.fns.ChannelsCheckSearchPostsFlood.write(x: tgproto.tl.fns.ChannelsCheckSearchPostsFlood, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x22567115)
@@ -8844,13 +8844,13 @@ pub fn tgproto.tl.fns.BotsSetBotGroupDefaultAdminRights.write(x: tgproto.tl.fns.
 
 /// `bots.setBotInfo` -> Bool
 pub struct tgproto.tl.fns.BotsSetBotInfo {
-    pub bot: Option<tgproto.tl.enums.InputUser>
+    pub bot: Option<tgproto.tl.enums.InputUser> = .None
     pub lang_code: str
-    pub name: Option<str>
-    pub about: Option<str>
-    pub description: Option<str>
-    pub description_photo: Option<tgproto.tl.enums.InputPhoto>
-    pub description_document: Option<tgproto.tl.enums.InputDocument>
+    pub name: Option<str> = .None
+    pub about: Option<str> = .None
+    pub description: Option<str> = .None
+    pub description_photo: Option<tgproto.tl.enums.InputPhoto> = .None
+    pub description_document: Option<tgproto.tl.enums.InputDocument> = .None
 }
 pub fn tgproto.tl.fns.BotsSetBotInfo.write(x: tgproto.tl.fns.BotsSetBotInfo, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB8DC973E)
@@ -8885,7 +8885,7 @@ pub fn tgproto.tl.fns.BotsSetBotInfo.write(x: tgproto.tl.fns.BotsSetBotInfo, mut
 
 /// `bots.getBotInfo` -> bots.BotInfo
 pub struct tgproto.tl.fns.BotsGetBotInfo {
-    pub bot: Option<tgproto.tl.enums.InputUser>
+    pub bot: Option<tgproto.tl.enums.InputUser> = .None
     pub lang_code: str
 }
 pub fn tgproto.tl.fns.BotsGetBotInfo.write(x: tgproto.tl.fns.BotsGetBotInfo, mut out: std.bytes.Bytes) {
@@ -9094,7 +9094,7 @@ pub fn tgproto.tl.fns.BotsGetAdminedBots.write(x: tgproto.tl.fns.BotsGetAdminedB
 pub struct tgproto.tl.fns.BotsUpdateStarRefProgram {
     pub bot: tgproto.tl.enums.InputUser
     pub commission_permille: i32
-    pub duration_months: Option<i32>
+    pub duration_months: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.BotsUpdateStarRefProgram.write(x: tgproto.tl.fns.BotsUpdateStarRefProgram, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x778B5AB3)
@@ -9110,10 +9110,10 @@ pub fn tgproto.tl.fns.BotsUpdateStarRefProgram.write(x: tgproto.tl.fns.BotsUpdat
 
 /// `bots.setCustomVerification` -> Bool
 pub struct tgproto.tl.fns.BotsSetCustomVerification {
-    pub enabled: bool
-    pub bot: Option<tgproto.tl.enums.InputUser>
+    pub enabled: bool = false
+    pub bot: Option<tgproto.tl.enums.InputUser> = .None
     pub peer: tgproto.tl.enums.InputPeer
-    pub custom_description: Option<tgproto.tl.enums.TextWithEntities>
+    pub custom_description: Option<tgproto.tl.enums.TextWithEntities> = .None
 }
 pub fn tgproto.tl.fns.BotsSetCustomVerification.write(x: tgproto.tl.fns.BotsSetCustomVerification, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF4946757)
@@ -9142,7 +9142,7 @@ pub fn tgproto.tl.fns.BotsGetBotRecommendations.write(x: tgproto.tl.fns.BotsGetB
 
 /// `bots.checkUsername` -> Bool
 pub struct tgproto.tl.fns.BotsCheckUsername {
-    pub additional: bool
+    pub additional: bool = false
     pub username: str
 }
 pub fn tgproto.tl.fns.BotsCheckUsername.write(x: tgproto.tl.fns.BotsCheckUsername, mut out: std.bytes.Bytes) {
@@ -9155,7 +9155,7 @@ pub fn tgproto.tl.fns.BotsCheckUsername.write(x: tgproto.tl.fns.BotsCheckUsernam
 
 /// `bots.createBot` -> User
 pub struct tgproto.tl.fns.BotsCreateBot {
-    pub via_deeplink: bool
+    pub via_deeplink: bool = false
     pub name: str
     pub username: str
     pub manager_id: tgproto.tl.enums.InputUser
@@ -9214,9 +9214,9 @@ pub fn tgproto.tl.fns.BotsGetAccessSettings.write(x: tgproto.tl.fns.BotsGetAcces
 
 /// `bots.editAccessSettings` -> Bool
 pub struct tgproto.tl.fns.BotsEditAccessSettings {
-    pub restricted: bool
+    pub restricted: bool = false
     pub bot: tgproto.tl.enums.InputUser
-    pub add_users: Option<Vec<tgproto.tl.enums.InputUser>>
+    pub add_users: Option<Vec<tgproto.tl.enums.InputUser>> = .None
 }
 pub fn tgproto.tl.fns.BotsEditAccessSettings.write(x: tgproto.tl.fns.BotsEditAccessSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x31813CD8)
@@ -9268,22 +9268,22 @@ pub fn tgproto.tl.fns.BotsRemoveUsername.write(x: tgproto.tl.fns.BotsRemoveUsern
 
 /// `bots.setBotSettings` -> User
 pub struct tgproto.tl.fns.BotsSetBotSettings {
-    pub bot: Option<tgproto.tl.enums.InputUser>
-    pub inline_mode: Option<bool>
-    pub inline_placeholder: Option<str>
-    pub inline_geo: Option<bool>
-    pub inline_feedback: Option<i32>
-    pub nochats: Option<bool>
-    pub chat_history: Option<bool>
-    pub business: Option<bool>
-    pub can_manage_bots: Option<bool>
-    pub guestchat: Option<bool>
-    pub guard: Option<bool>
-    pub forum_view: Option<bool>
-    pub forum_can_manage_topics: Option<bool>
-    pub forum_sidebar: Option<bool>
-    pub bot_to_bot_communication_mode: Option<bool>
-    pub callback_mode: Option<str>
+    pub bot: Option<tgproto.tl.enums.InputUser> = .None
+    pub inline_mode: Option<bool> = .None
+    pub inline_placeholder: Option<str> = .None
+    pub inline_geo: Option<bool> = .None
+    pub inline_feedback: Option<i32> = .None
+    pub nochats: Option<bool> = .None
+    pub chat_history: Option<bool> = .None
+    pub business: Option<bool> = .None
+    pub can_manage_bots: Option<bool> = .None
+    pub guestchat: Option<bool> = .None
+    pub guard: Option<bool> = .None
+    pub forum_view: Option<bool> = .None
+    pub forum_can_manage_topics: Option<bool> = .None
+    pub forum_sidebar: Option<bool> = .None
+    pub bot_to_bot_communication_mode: Option<bool> = .None
+    pub callback_mode: Option<str> = .None
 }
 pub fn tgproto.tl.fns.BotsSetBotSettings.write(x: tgproto.tl.fns.BotsSetBotSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x7CC0C0CA)
@@ -9370,7 +9370,7 @@ pub fn tgproto.tl.fns.BotsGetProfileWidgetQueryAnswer.write(x: tgproto.tl.fns.Bo
 
 /// `bots.editProfileWidgetData` -> Bool
 pub struct tgproto.tl.fns.BotsEditProfileWidgetData {
-    pub cache_time: Option<i32>
+    pub cache_time: Option<i32> = .None
     pub public_data: str
 }
 pub fn tgproto.tl.fns.BotsEditProfileWidgetData.write(x: tgproto.tl.fns.BotsEditProfileWidgetData, mut out: std.bytes.Bytes) {
@@ -9409,7 +9409,7 @@ pub fn tgproto.tl.fns.BotsGetProfileWidgetPublicData.write(x: tgproto.tl.fns.Bot
 /// `payments.getPaymentForm` -> payments.PaymentForm
 pub struct tgproto.tl.fns.PaymentsGetPaymentForm {
     pub invoice: tgproto.tl.enums.InputInvoice
-    pub theme_params: Option<tgproto.tl.enums.DataJSON>
+    pub theme_params: Option<tgproto.tl.enums.DataJSON> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetPaymentForm.write(x: tgproto.tl.fns.PaymentsGetPaymentForm, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x37148DBB)
@@ -9435,7 +9435,7 @@ pub fn tgproto.tl.fns.PaymentsGetPaymentReceipt.write(x: tgproto.tl.fns.Payments
 
 /// `payments.validateRequestedInfo` -> payments.ValidatedRequestedInfo
 pub struct tgproto.tl.fns.PaymentsValidateRequestedInfo {
-    pub save: bool
+    pub save: bool = false
     pub invoice: tgproto.tl.enums.InputInvoice
     pub info: tgproto.tl.enums.PaymentRequestedInfo
 }
@@ -9452,10 +9452,10 @@ pub fn tgproto.tl.fns.PaymentsValidateRequestedInfo.write(x: tgproto.tl.fns.Paym
 pub struct tgproto.tl.fns.PaymentsSendPaymentForm {
     pub form_id: i64
     pub invoice: tgproto.tl.enums.InputInvoice
-    pub requested_info_id: Option<str>
-    pub shipping_option_id: Option<str>
+    pub requested_info_id: Option<str> = .None
+    pub shipping_option_id: Option<str> = .None
     pub credentials: tgproto.tl.enums.InputPaymentCredentials
-    pub tip_amount: Option<i64>
+    pub tip_amount: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.PaymentsSendPaymentForm.write(x: tgproto.tl.fns.PaymentsSendPaymentForm, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2D03522F)
@@ -9487,8 +9487,8 @@ pub fn tgproto.tl.fns.PaymentsGetSavedInfo.write(x: tgproto.tl.fns.PaymentsGetSa
 
 /// `payments.clearSavedInfo` -> Bool
 pub struct tgproto.tl.fns.PaymentsClearSavedInfo {
-    pub credentials: bool
-    pub info: bool
+    pub credentials: bool = false
+    pub info: bool = false
 }
 pub fn tgproto.tl.fns.PaymentsClearSavedInfo.write(x: tgproto.tl.fns.PaymentsClearSavedInfo, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD83D70C1)
@@ -9540,7 +9540,7 @@ pub fn tgproto.tl.fns.PaymentsAssignPlayMarketTransaction.write(x: tgproto.tl.fn
 
 /// `payments.getPremiumGiftCodeOptions` -> Vector<PremiumGiftCodeOption>
 pub struct tgproto.tl.fns.PaymentsGetPremiumGiftCodeOptions {
-    pub boost_peer: Option<tgproto.tl.enums.InputPeer>
+    pub boost_peer: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetPremiumGiftCodeOptions.write(x: tgproto.tl.fns.PaymentsGetPremiumGiftCodeOptions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2757BA54)
@@ -9603,7 +9603,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarsTopupOptions.write(x: tgproto.tl.fns.Payme
 
 /// `payments.getStarsStatus` -> payments.StarsStatus
 pub struct tgproto.tl.fns.PaymentsGetStarsStatus {
-    pub ton: bool
+    pub ton: bool = false
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.PaymentsGetStarsStatus.write(x: tgproto.tl.fns.PaymentsGetStarsStatus, mut out: std.bytes.Bytes) {
@@ -9616,11 +9616,11 @@ pub fn tgproto.tl.fns.PaymentsGetStarsStatus.write(x: tgproto.tl.fns.PaymentsGet
 
 /// `payments.getStarsTransactions` -> payments.StarsStatus
 pub struct tgproto.tl.fns.PaymentsGetStarsTransactions {
-    pub inbound: bool
-    pub outbound: bool
-    pub ascending: bool
-    pub ton: bool
-    pub subscription_id: Option<str>
+    pub inbound: bool = false
+    pub outbound: bool = false
+    pub ascending: bool = false
+    pub ton: bool = false
+    pub subscription_id: Option<str> = .None
     pub peer: tgproto.tl.enums.InputPeer
     pub offset: str
     pub limit: i32
@@ -9666,8 +9666,8 @@ pub fn tgproto.tl.fns.PaymentsRefundStarsCharge.write(x: tgproto.tl.fns.Payments
 
 /// `payments.getStarsRevenueStats` -> payments.StarsRevenueStats
 pub struct tgproto.tl.fns.PaymentsGetStarsRevenueStats {
-    pub dark: bool
-    pub ton: bool
+    pub dark: bool = false
+    pub ton: bool = false
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.PaymentsGetStarsRevenueStats.write(x: tgproto.tl.fns.PaymentsGetStarsRevenueStats, mut out: std.bytes.Bytes) {
@@ -9681,9 +9681,9 @@ pub fn tgproto.tl.fns.PaymentsGetStarsRevenueStats.write(x: tgproto.tl.fns.Payme
 
 /// `payments.getStarsRevenueWithdrawalUrl` -> payments.StarsRevenueWithdrawalUrl
 pub struct tgproto.tl.fns.PaymentsGetStarsRevenueWithdrawalUrl {
-    pub ton: bool
+    pub ton: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub amount: Option<i64>
+    pub amount: Option<i64> = .None
     pub password: tgproto.tl.enums.InputCheckPasswordSRP
 }
 pub fn tgproto.tl.fns.PaymentsGetStarsRevenueWithdrawalUrl.write(x: tgproto.tl.fns.PaymentsGetStarsRevenueWithdrawalUrl, mut out: std.bytes.Bytes) {
@@ -9710,7 +9710,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarsRevenueAdsAccountUrl.write(x: tgproto.tl.f
 
 /// `payments.getStarsTransactionsByID` -> payments.StarsStatus
 pub struct tgproto.tl.fns.PaymentsGetStarsTransactionsByID {
-    pub ton: bool
+    pub ton: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: Vec<tgproto.tl.enums.InputStarsTransaction>
 }
@@ -9728,7 +9728,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarsTransactionsByID.write(x: tgproto.tl.fns.P
 
 /// `payments.getStarsGiftOptions` -> Vector<StarsGiftOption>
 pub struct tgproto.tl.fns.PaymentsGetStarsGiftOptions {
-    pub user_id: Option<tgproto.tl.enums.InputUser>
+    pub user_id: Option<tgproto.tl.enums.InputUser> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetStarsGiftOptions.write(x: tgproto.tl.fns.PaymentsGetStarsGiftOptions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD3C96BC8)
@@ -9742,7 +9742,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarsGiftOptions.write(x: tgproto.tl.fns.Paymen
 
 /// `payments.getStarsSubscriptions` -> payments.StarsStatus
 pub struct tgproto.tl.fns.PaymentsGetStarsSubscriptions {
-    pub missing_balance: bool
+    pub missing_balance: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub offset: str
 }
@@ -9759,7 +9759,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarsSubscriptions.write(x: tgproto.tl.fns.Paym
 pub struct tgproto.tl.fns.PaymentsChangeStarsSubscription {
     pub peer: tgproto.tl.enums.InputPeer
     pub subscription_id: str
-    pub canceled: Option<bool>
+    pub canceled: Option<bool> = .None
 }
 pub fn tgproto.tl.fns.PaymentsChangeStarsSubscription.write(x: tgproto.tl.fns.PaymentsChangeStarsSubscription, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xC7770878)
@@ -9802,7 +9802,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarGifts.write(x: tgproto.tl.fns.PaymentsGetSt
 
 /// `payments.saveStarGift` -> Bool
 pub struct tgproto.tl.fns.PaymentsSaveStarGift {
-    pub unsave: bool
+    pub unsave: bool = false
     pub stargift: tgproto.tl.enums.InputSavedStarGift
 }
 pub fn tgproto.tl.fns.PaymentsSaveStarGift.write(x: tgproto.tl.fns.PaymentsSaveStarGift, mut out: std.bytes.Bytes) {
@@ -9824,7 +9824,7 @@ pub fn tgproto.tl.fns.PaymentsConvertStarGift.write(x: tgproto.tl.fns.PaymentsCo
 
 /// `payments.botCancelStarsSubscription` -> Bool
 pub struct tgproto.tl.fns.PaymentsBotCancelStarsSubscription {
-    pub restore: bool
+    pub restore: bool = false
     pub user_id: tgproto.tl.enums.InputUser
     pub charge_id: str
 }
@@ -9840,8 +9840,8 @@ pub fn tgproto.tl.fns.PaymentsBotCancelStarsSubscription.write(x: tgproto.tl.fns
 /// `payments.getConnectedStarRefBots` -> payments.ConnectedStarRefBots
 pub struct tgproto.tl.fns.PaymentsGetConnectedStarRefBots {
     pub peer: tgproto.tl.enums.InputPeer
-    pub offset_date: Option<i32>
-    pub offset_link: Option<str>
+    pub offset_date: Option<i32> = .None
+    pub offset_link: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.PaymentsGetConnectedStarRefBots.write(x: tgproto.tl.fns.PaymentsGetConnectedStarRefBots, mut out: std.bytes.Bytes) {
@@ -9873,8 +9873,8 @@ pub fn tgproto.tl.fns.PaymentsGetConnectedStarRefBot.write(x: tgproto.tl.fns.Pay
 
 /// `payments.getSuggestedStarRefBots` -> payments.SuggestedStarRefBots
 pub struct tgproto.tl.fns.PaymentsGetSuggestedStarRefBots {
-    pub order_by_revenue: bool
-    pub order_by_date: bool
+    pub order_by_revenue: bool = false
+    pub order_by_date: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub offset: str
     pub limit: i32
@@ -9903,7 +9903,7 @@ pub fn tgproto.tl.fns.PaymentsConnectStarRefBot.write(x: tgproto.tl.fns.Payments
 
 /// `payments.editConnectedStarRefBot` -> payments.ConnectedStarRefBots
 pub struct tgproto.tl.fns.PaymentsEditConnectedStarRefBot {
-    pub revoked: bool
+    pub revoked: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub link: str
 }
@@ -9927,7 +9927,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarGiftUpgradePreview.write(x: tgproto.tl.fns.
 
 /// `payments.upgradeStarGift` -> Updates
 pub struct tgproto.tl.fns.PaymentsUpgradeStarGift {
-    pub keep_original_details: bool
+    pub keep_original_details: bool = false
     pub stargift: tgproto.tl.enums.InputSavedStarGift
 }
 pub fn tgproto.tl.fns.PaymentsUpgradeStarGift.write(x: tgproto.tl.fns.PaymentsUpgradeStarGift, mut out: std.bytes.Bytes) {
@@ -9960,17 +9960,17 @@ pub fn tgproto.tl.fns.PaymentsGetUniqueStarGift.write(x: tgproto.tl.fns.Payments
 
 /// `payments.getSavedStarGifts` -> payments.SavedStarGifts
 pub struct tgproto.tl.fns.PaymentsGetSavedStarGifts {
-    pub exclude_unsaved: bool
-    pub exclude_saved: bool
-    pub exclude_unlimited: bool
-    pub exclude_unique: bool
-    pub sort_by_value: bool
-    pub exclude_upgradable: bool
-    pub exclude_unupgradable: bool
-    pub peer_color_available: bool
-    pub exclude_hosted: bool
+    pub exclude_unsaved: bool = false
+    pub exclude_saved: bool = false
+    pub exclude_unlimited: bool = false
+    pub exclude_unique: bool = false
+    pub sort_by_value: bool = false
+    pub exclude_upgradable: bool = false
+    pub exclude_unupgradable: bool = false
+    pub peer_color_available: bool = false
+    pub exclude_hosted: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub collection_id: Option<i32>
+    pub collection_id: Option<i32> = .None
     pub offset: str
     pub limit: i32
 }
@@ -10023,7 +10023,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarGiftWithdrawalUrl.write(x: tgproto.tl.fns.P
 
 /// `payments.toggleChatStarGiftNotifications` -> Bool
 pub struct tgproto.tl.fns.PaymentsToggleChatStarGiftNotifications {
-    pub enabled: bool
+    pub enabled: bool = false
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.PaymentsToggleChatStarGiftNotifications.write(x: tgproto.tl.fns.PaymentsToggleChatStarGiftNotifications, mut out: std.bytes.Bytes) {
@@ -10059,15 +10059,15 @@ pub fn tgproto.tl.fns.PaymentsCanPurchaseStore.write(x: tgproto.tl.fns.PaymentsC
 
 /// `payments.getResaleStarGifts` -> payments.ResaleStarGifts
 pub struct tgproto.tl.fns.PaymentsGetResaleStarGifts {
-    pub sort_by_price: bool
-    pub sort_by_num: bool
-    pub for_craft: bool
-    pub stars_only: bool
-    pub ton_only: bool
-    pub fragment_only: bool
-    pub attributes_hash: Option<i64>
+    pub sort_by_price: bool = false
+    pub sort_by_num: bool = false
+    pub for_craft: bool = false
+    pub stars_only: bool = false
+    pub ton_only: bool = false
+    pub fragment_only: bool = false
+    pub attributes_hash: Option<i64> = .None
     pub gift_id: i64
-    pub attributes: Option<Vec<tgproto.tl.enums.StarGiftAttributeId>>
+    pub attributes: Option<Vec<tgproto.tl.enums.StarGiftAttributeId>> = .None
     pub offset: str
     pub limit: i32
 }
@@ -10128,10 +10128,10 @@ pub fn tgproto.tl.fns.PaymentsCreateStarGiftCollection.write(x: tgproto.tl.fns.P
 pub struct tgproto.tl.fns.PaymentsUpdateStarGiftCollection {
     pub peer: tgproto.tl.enums.InputPeer
     pub collection_id: i32
-    pub title: Option<str>
-    pub delete_stargift: Option<Vec<tgproto.tl.enums.InputSavedStarGift>>
-    pub add_stargift: Option<Vec<tgproto.tl.enums.InputSavedStarGift>>
-    pub order: Option<Vec<tgproto.tl.enums.InputSavedStarGift>>
+    pub title: Option<str> = .None
+    pub delete_stargift: Option<Vec<tgproto.tl.enums.InputSavedStarGift>> = .None
+    pub add_stargift: Option<Vec<tgproto.tl.enums.InputSavedStarGift>> = .None
+    pub order: Option<Vec<tgproto.tl.enums.InputSavedStarGift>> = .None
 }
 pub fn tgproto.tl.fns.PaymentsUpdateStarGiftCollection.write(x: tgproto.tl.fns.PaymentsUpdateStarGiftCollection, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4FDDBEE7)
@@ -10251,7 +10251,7 @@ pub fn tgproto.tl.fns.PaymentsGetStarGiftActiveAuctions.write(x: tgproto.tl.fns.
 
 /// `payments.resolveStarGiftOffer` -> Updates
 pub struct tgproto.tl.fns.PaymentsResolveStarGiftOffer {
-    pub decline: bool
+    pub decline: bool = false
     pub offer_msg_id: i32
 }
 pub fn tgproto.tl.fns.PaymentsResolveStarGiftOffer.write(x: tgproto.tl.fns.PaymentsResolveStarGiftOffer, mut out: std.bytes.Bytes) {
@@ -10269,7 +10269,7 @@ pub struct tgproto.tl.fns.PaymentsSendStarGiftOffer {
     pub price: tgproto.tl.enums.StarsAmount
     pub duration: i32
     pub random_id: i64
-    pub allow_paid_stars: Option<i64>
+    pub allow_paid_stars: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.PaymentsSendStarGiftOffer.write(x: tgproto.tl.fns.PaymentsSendStarGiftOffer, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8FB86B41)
@@ -10329,7 +10329,7 @@ pub fn tgproto.tl.fns.PaymentsGetCurrencyRates.write(x: tgproto.tl.fns.PaymentsG
 
 /// `payments.getOnrampProviders` -> Vector<OnrampProviderInfo>
 pub struct tgproto.tl.fns.PaymentsGetOnrampProviders {
-    pub crypto_currency: Option<str>
+    pub crypto_currency: Option<str> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetOnrampProviders.write(x: tgproto.tl.fns.PaymentsGetOnrampProviders, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x3F3E00DC)
@@ -10356,7 +10356,7 @@ pub fn tgproto.tl.fns.PaymentsGetOnrampBaseCurrencies.write(x: tgproto.tl.fns.Pa
 pub struct tgproto.tl.fns.PaymentsGetOnrampAvailability {
     pub provider: str
     pub crypto_currency: str
-    pub base_currency: Option<str>
+    pub base_currency: Option<str> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetOnrampAvailability.write(x: tgproto.tl.fns.PaymentsGetOnrampAvailability, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2EC29951)
@@ -10375,7 +10375,7 @@ pub struct tgproto.tl.fns.PaymentsGetOnrampLimits {
     pub provider: str
     pub crypto_currency: str
     pub base_currency: str
-    pub payment_method: Option<str>
+    pub payment_method: Option<str> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetOnrampLimits.write(x: tgproto.tl.fns.PaymentsGetOnrampLimits, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x80E851FD)
@@ -10395,9 +10395,9 @@ pub struct tgproto.tl.fns.PaymentsGetOnrampQuote {
     pub provider: str
     pub crypto_currency: str
     pub base_currency: str
-    pub base_amount: Option<str>
-    pub crypto_amount: Option<str>
-    pub payment_method: Option<str>
+    pub base_amount: Option<str> = .None
+    pub crypto_amount: Option<str> = .None
+    pub payment_method: Option<str> = .None
 }
 pub fn tgproto.tl.fns.PaymentsGetOnrampQuote.write(x: tgproto.tl.fns.PaymentsGetOnrampQuote, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xE06645FA)
@@ -10425,14 +10425,14 @@ pub struct tgproto.tl.fns.PaymentsCreateOnrampSession {
     pub provider: str
     pub crypto_currency: str
     pub address: str
-    pub payment_method: Option<str>
-    pub base_currency: Option<str>
-    pub base_amount: Option<str>
-    pub memo: Option<str>
-    pub theme: Option<str>
-    pub success_return_url: Option<str>
-    pub fail_return_url: Option<str>
-    pub crypto_amount: Option<str>
+    pub payment_method: Option<str> = .None
+    pub base_currency: Option<str> = .None
+    pub base_amount: Option<str> = .None
+    pub memo: Option<str> = .None
+    pub theme: Option<str> = .None
+    pub success_return_url: Option<str> = .None
+    pub fail_return_url: Option<str> = .None
+    pub crypto_amount: Option<str> = .None
 }
 pub fn tgproto.tl.fns.PaymentsCreateOnrampSession.write(x: tgproto.tl.fns.PaymentsCreateOnrampSession, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA2197CF6)
@@ -10477,7 +10477,7 @@ pub fn tgproto.tl.fns.PaymentsCreateOnrampSession.write(x: tgproto.tl.fns.Paymen
 
 /// `payments.withdrawStarGift` -> Bool
 pub struct tgproto.tl.fns.PaymentsWithdrawStarGift {
-    pub keep_on_profile: bool
+    pub keep_on_profile: bool = false
     pub stargift: tgproto.tl.enums.InputSavedStarGift
     pub tmp_password: Vec<u8>
 }
@@ -10492,7 +10492,7 @@ pub fn tgproto.tl.fns.PaymentsWithdrawStarGift.write(x: tgproto.tl.fns.PaymentsW
 
 /// `payments.depositStarGift` -> payments.StarGiftDepositPayload
 pub struct tgproto.tl.fns.PaymentsDepositStarGift {
-    pub hide_sender: bool
+    pub hide_sender: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub slug: str
 }
@@ -10507,7 +10507,7 @@ pub fn tgproto.tl.fns.PaymentsDepositStarGift.write(x: tgproto.tl.fns.PaymentsDe
 
 /// `payments.displayStarGift` -> Bool
 pub struct tgproto.tl.fns.PaymentsDisplayStarGift {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub slug: str
 }
 pub fn tgproto.tl.fns.PaymentsDisplayStarGift.write(x: tgproto.tl.fns.PaymentsDisplayStarGift, mut out: std.bytes.Bytes) {
@@ -10532,9 +10532,9 @@ pub fn tgproto.tl.fns.PaymentsDeleteStarGift.write(x: tgproto.tl.fns.PaymentsDel
 
 /// `payments.withdrawStarsRevenueToWallet` -> Bool
 pub struct tgproto.tl.fns.PaymentsWithdrawStarsRevenueToWallet {
-    pub ton: bool
+    pub ton: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub amount: Option<i64>
+    pub amount: Option<i64> = .None
     pub tmp_password: Vec<u8>
 }
 pub fn tgproto.tl.fns.PaymentsWithdrawStarsRevenueToWallet.write(x: tgproto.tl.fns.PaymentsWithdrawStarsRevenueToWallet, mut out: std.bytes.Bytes) {
@@ -10552,11 +10552,11 @@ pub fn tgproto.tl.fns.PaymentsWithdrawStarsRevenueToWallet.write(x: tgproto.tl.f
 
 /// `payments.buyStarGiftOnchain` -> payments.StarGiftOnchainSalePayload
 pub struct tgproto.tl.fns.PaymentsBuyStarGiftOnchain {
-    pub show_name: bool
+    pub show_name: bool = false
     pub slug: str
     pub expected_amount: i64
-    pub peer: Option<tgproto.tl.enums.InputPeer>
-    pub message: Option<tgproto.tl.enums.TextWithEntities>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
+    pub message: Option<tgproto.tl.enums.TextWithEntities> = .None
 }
 pub fn tgproto.tl.fns.PaymentsBuyStarGiftOnchain.write(x: tgproto.tl.fns.PaymentsBuyStarGiftOnchain, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x5C76A369)
@@ -10639,15 +10639,15 @@ pub fn tgproto.tl.fns.PaymentsCancelStarGiftOnchainOffer.write(x: tgproto.tl.fns
 
 /// `payments.getResaleStarGiftsMerged` -> payments.ResaleStarGifts
 pub struct tgproto.tl.fns.PaymentsGetResaleStarGiftsMerged {
-    pub sort_by_price: bool
-    pub sort_by_num: bool
-    pub sort_desc: bool
-    pub stars_only: bool
-    pub ton_only: bool
-    pub attributes_hash: Option<i64>
+    pub sort_by_price: bool = false
+    pub sort_by_num: bool = false
+    pub sort_desc: bool = false
+    pub stars_only: bool = false
+    pub ton_only: bool = false
+    pub attributes_hash: Option<i64> = .None
     pub gift_ids: Vec<i64>
-    pub attributes: Option<Vec<tgproto.tl.enums.StarGiftAttributeId>>
-    pub query: Option<str>
+    pub attributes: Option<Vec<tgproto.tl.enums.StarGiftAttributeId>> = .None
+    pub query: Option<str> = .None
     pub offset: str
     pub limit: i32
 }
@@ -10685,10 +10685,10 @@ pub fn tgproto.tl.fns.PaymentsGetResaleStarGiftsMerged.write(x: tgproto.tl.fns.P
 
 /// `payments.getUnlistedStarGifts` -> payments.UnlistedStarGifts
 pub struct tgproto.tl.fns.PaymentsGetUnlistedStarGifts {
-    pub offerable: bool
+    pub offerable: bool = false
     pub gift_ids: Vec<i64>
-    pub attributes: Option<Vec<tgproto.tl.enums.StarGiftAttributeId>>
-    pub gift_num: Option<i32>
+    pub attributes: Option<Vec<tgproto.tl.enums.StarGiftAttributeId>> = .None
+    pub gift_num: Option<i32> = .None
     pub offset: str
     pub limit: i32
 }
@@ -10718,15 +10718,15 @@ pub fn tgproto.tl.fns.PaymentsGetUnlistedStarGifts.write(x: tgproto.tl.fns.Payme
 
 /// `stickers.createStickerSet` -> messages.StickerSet
 pub struct tgproto.tl.fns.StickersCreateStickerSet {
-    pub masks: bool
-    pub emojis: bool
-    pub text_color: bool
+    pub masks: bool = false
+    pub emojis: bool = false
+    pub text_color: bool = false
     pub user_id: tgproto.tl.enums.InputUser
     pub title: str
     pub short_name: str
-    pub thumb: Option<tgproto.tl.enums.InputDocument>
+    pub thumb: Option<tgproto.tl.enums.InputDocument> = .None
     pub stickers: Vec<tgproto.tl.enums.InputStickerSetItem>
-    pub software: Option<str>
+    pub software: Option<str> = .None
 }
 pub fn tgproto.tl.fns.StickersCreateStickerSet.write(x: tgproto.tl.fns.StickersCreateStickerSet, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9021AB67)
@@ -10786,8 +10786,8 @@ pub fn tgproto.tl.fns.StickersAddStickerToSet.write(x: tgproto.tl.fns.StickersAd
 /// `stickers.setStickerSetThumb` -> messages.StickerSet
 pub struct tgproto.tl.fns.StickersSetStickerSetThumb {
     pub stickerset: tgproto.tl.enums.InputStickerSet
-    pub thumb: Option<tgproto.tl.enums.InputDocument>
-    pub thumb_document_id: Option<i64>
+    pub thumb: Option<tgproto.tl.enums.InputDocument> = .None
+    pub thumb_document_id: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.StickersSetStickerSetThumb.write(x: tgproto.tl.fns.StickersSetStickerSetThumb, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA76A5392)
@@ -10825,9 +10825,9 @@ pub fn tgproto.tl.fns.StickersSuggestShortName.write(x: tgproto.tl.fns.StickersS
 /// `stickers.changeSticker` -> messages.StickerSet
 pub struct tgproto.tl.fns.StickersChangeSticker {
     pub sticker: tgproto.tl.enums.InputDocument
-    pub emoji: Option<str>
-    pub mask_coords: Option<tgproto.tl.enums.MaskCoords>
-    pub keywords: Option<str>
+    pub emoji: Option<str> = .None
+    pub mask_coords: Option<tgproto.tl.enums.MaskCoords> = .None
+    pub keywords: Option<str> = .None
 }
 pub fn tgproto.tl.fns.StickersChangeSticker.write(x: tgproto.tl.fns.StickersChangeSticker, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF5537EBC)
@@ -10888,7 +10888,7 @@ pub fn tgproto.tl.fns.PhoneGetCallConfig.write(x: tgproto.tl.fns.PhoneGetCallCon
 
 /// `phone.requestCall` -> phone.PhoneCall
 pub struct tgproto.tl.fns.PhoneRequestCall {
-    pub video: bool
+    pub video: bool = false
     pub user_id: tgproto.tl.enums.InputUser
     pub random_id: i32
     pub g_a_hash: Vec<u8>
@@ -10944,7 +10944,7 @@ pub fn tgproto.tl.fns.PhoneReceivedCall.write(x: tgproto.tl.fns.PhoneReceivedCal
 
 /// `phone.discardCall` -> Updates
 pub struct tgproto.tl.fns.PhoneDiscardCall {
-    pub video: bool
+    pub video: bool = false
     pub peer: tgproto.tl.enums.InputPhoneCall
     pub duration: i32
     pub reason: tgproto.tl.enums.PhoneCallDiscardReason
@@ -10963,7 +10963,7 @@ pub fn tgproto.tl.fns.PhoneDiscardCall.write(x: tgproto.tl.fns.PhoneDiscardCall,
 
 /// `phone.setCallRating` -> Updates
 pub struct tgproto.tl.fns.PhoneSetCallRating {
-    pub user_initiative: bool
+    pub user_initiative: bool = false
     pub peer: tgproto.tl.enums.InputPhoneCall
     pub rating: i32
     pub comment: str
@@ -11002,11 +11002,11 @@ pub fn tgproto.tl.fns.PhoneSendSignalingData.write(x: tgproto.tl.fns.PhoneSendSi
 
 /// `phone.createGroupCall` -> Updates
 pub struct tgproto.tl.fns.PhoneCreateGroupCall {
-    pub rtmp_stream: bool
+    pub rtmp_stream: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub random_id: i32
-    pub title: Option<str>
-    pub schedule_date: Option<i32>
+    pub title: Option<str> = .None
+    pub schedule_date: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.PhoneCreateGroupCall.write(x: tgproto.tl.fns.PhoneCreateGroupCall, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x48CDC6D8)
@@ -11027,13 +11027,13 @@ pub fn tgproto.tl.fns.PhoneCreateGroupCall.write(x: tgproto.tl.fns.PhoneCreateGr
 
 /// `phone.joinGroupCall` -> Updates
 pub struct tgproto.tl.fns.PhoneJoinGroupCall {
-    pub muted: bool
-    pub video_stopped: bool
+    pub muted: bool = false
+    pub video_stopped: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
     pub join_as: tgproto.tl.enums.InputPeer
-    pub invite_hash: Option<str>
-    pub public_key: Option<[u8; 32]>
-    pub block: Option<Vec<u8>>
+    pub invite_hash: Option<str> = .None
+    pub public_key: Option<[u8; 32]> = .None
+    pub block: Option<Vec<u8>> = .None
     pub params: tgproto.tl.enums.DataJSON
 }
 pub fn tgproto.tl.fns.PhoneJoinGroupCall.write(x: tgproto.tl.fns.PhoneJoinGroupCall, mut out: std.bytes.Bytes) {
@@ -11095,11 +11095,11 @@ pub fn tgproto.tl.fns.PhoneDiscardGroupCall.write(x: tgproto.tl.fns.PhoneDiscard
 
 /// `phone.toggleGroupCallSettings` -> Updates
 pub struct tgproto.tl.fns.PhoneToggleGroupCallSettings {
-    pub reset_invite_hash: bool
+    pub reset_invite_hash: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
-    pub join_muted: Option<bool>
-    pub messages_enabled: Option<bool>
-    pub send_paid_messages_stars: Option<i64>
+    pub join_muted: Option<bool> = .None
+    pub messages_enabled: Option<bool> = .None
+    pub send_paid_messages_stars: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.PhoneToggleGroupCallSettings.write(x: tgproto.tl.fns.PhoneToggleGroupCallSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x974392F2)
@@ -11171,11 +11171,11 @@ pub fn tgproto.tl.fns.PhoneCheckGroupCall.write(x: tgproto.tl.fns.PhoneCheckGrou
 
 /// `phone.toggleGroupCallRecord` -> Updates
 pub struct tgproto.tl.fns.PhoneToggleGroupCallRecord {
-    pub start: bool
-    pub video: bool
+    pub start: bool = false
+    pub video: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
-    pub title: Option<str>
-    pub video_portrait: Option<bool>
+    pub title: Option<str> = .None
+    pub video_portrait: Option<bool> = .None
 }
 pub fn tgproto.tl.fns.PhoneToggleGroupCallRecord.write(x: tgproto.tl.fns.PhoneToggleGroupCallRecord, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF128C708)
@@ -11198,12 +11198,12 @@ pub fn tgproto.tl.fns.PhoneToggleGroupCallRecord.write(x: tgproto.tl.fns.PhoneTo
 pub struct tgproto.tl.fns.PhoneEditGroupCallParticipant {
     pub call: tgproto.tl.enums.InputGroupCall
     pub participant: tgproto.tl.enums.InputPeer
-    pub muted: Option<bool>
-    pub volume: Option<i32>
-    pub raise_hand: Option<bool>
-    pub video_stopped: Option<bool>
-    pub video_paused: Option<bool>
-    pub presentation_paused: Option<bool>
+    pub muted: Option<bool> = .None
+    pub volume: Option<i32> = .None
+    pub raise_hand: Option<bool> = .None
+    pub video_stopped: Option<bool> = .None
+    pub video_paused: Option<bool> = .None
+    pub presentation_paused: Option<bool> = .None
 }
 pub fn tgproto.tl.fns.PhoneEditGroupCallParticipant.write(x: tgproto.tl.fns.PhoneEditGroupCallParticipant, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA5273ABF)
@@ -11259,7 +11259,7 @@ pub fn tgproto.tl.fns.PhoneGetGroupCallJoinAs.write(x: tgproto.tl.fns.PhoneGetGr
 
 /// `phone.exportGroupCallInvite` -> phone.ExportedGroupCallInvite
 pub struct tgproto.tl.fns.PhoneExportGroupCallInvite {
-    pub can_self_unmute: bool
+    pub can_self_unmute: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
 }
 pub fn tgproto.tl.fns.PhoneExportGroupCallInvite.write(x: tgproto.tl.fns.PhoneExportGroupCallInvite, mut out: std.bytes.Bytes) {
@@ -11332,7 +11332,7 @@ pub fn tgproto.tl.fns.PhoneGetGroupCallStreamChannels.write(x: tgproto.tl.fns.Ph
 
 /// `phone.getGroupCallStreamRtmpUrl` -> phone.GroupCallStreamRtmpUrl
 pub struct tgproto.tl.fns.PhoneGetGroupCallStreamRtmpUrl {
-    pub live_story: bool
+    pub live_story: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub revoke: bool
 }
@@ -11358,13 +11358,13 @@ pub fn tgproto.tl.fns.PhoneSaveCallLog.write(x: tgproto.tl.fns.PhoneSaveCallLog,
 
 /// `phone.createConferenceCall` -> Updates
 pub struct tgproto.tl.fns.PhoneCreateConferenceCall {
-    pub muted: bool
-    pub video_stopped: bool
-    pub join: bool
+    pub muted: bool = false
+    pub video_stopped: bool = false
+    pub join: bool = false
     pub random_id: i32
-    pub public_key: Option<[u8; 32]>
-    pub block: Option<Vec<u8>>
-    pub params: Option<tgproto.tl.enums.DataJSON>
+    pub public_key: Option<[u8; 32]> = .None
+    pub block: Option<Vec<u8>> = .None
+    pub params: Option<tgproto.tl.enums.DataJSON> = .None
 }
 pub fn tgproto.tl.fns.PhoneCreateConferenceCall.write(x: tgproto.tl.fns.PhoneCreateConferenceCall, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x7D0444BB)
@@ -11390,8 +11390,8 @@ pub fn tgproto.tl.fns.PhoneCreateConferenceCall.write(x: tgproto.tl.fns.PhoneCre
 
 /// `phone.deleteConferenceCallParticipants` -> Updates
 pub struct tgproto.tl.fns.PhoneDeleteConferenceCallParticipants {
-    pub only_left: bool
-    pub kick: bool
+    pub only_left: bool = false
+    pub kick: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
     pub ids: Vec<i64>
     pub block: Vec<u8>
@@ -11423,7 +11423,7 @@ pub fn tgproto.tl.fns.PhoneSendConferenceCallBroadcast.write(x: tgproto.tl.fns.P
 
 /// `phone.inviteConferenceCallParticipant` -> Updates
 pub struct tgproto.tl.fns.PhoneInviteConferenceCallParticipant {
-    pub video: bool
+    pub video: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
     pub user_id: tgproto.tl.enums.InputUser
 }
@@ -11465,8 +11465,8 @@ pub struct tgproto.tl.fns.PhoneSendGroupCallMessage {
     pub call: tgproto.tl.enums.InputGroupCall
     pub random_id: i64
     pub message: tgproto.tl.enums.TextWithEntities
-    pub allow_paid_stars: Option<i64>
-    pub send_as: Option<tgproto.tl.enums.InputPeer>
+    pub allow_paid_stars: Option<i64> = .None
+    pub send_as: Option<tgproto.tl.enums.InputPeer> = .None
 }
 pub fn tgproto.tl.fns.PhoneSendGroupCallMessage.write(x: tgproto.tl.fns.PhoneSendGroupCallMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xB1D11410)
@@ -11498,7 +11498,7 @@ pub fn tgproto.tl.fns.PhoneSendGroupCallEncryptedMessage.write(x: tgproto.tl.fns
 
 /// `phone.deleteGroupCallMessages` -> Updates
 pub struct tgproto.tl.fns.PhoneDeleteGroupCallMessages {
-    pub report_spam: bool
+    pub report_spam: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
     pub messages: Vec<i32>
 }
@@ -11516,7 +11516,7 @@ pub fn tgproto.tl.fns.PhoneDeleteGroupCallMessages.write(x: tgproto.tl.fns.Phone
 
 /// `phone.deleteGroupCallParticipantMessages` -> Updates
 pub struct tgproto.tl.fns.PhoneDeleteGroupCallParticipantMessages {
-    pub report_spam: bool
+    pub report_spam: bool = false
     pub call: tgproto.tl.enums.InputGroupCall
     pub participant: tgproto.tl.enums.InputPeer
 }
@@ -11623,7 +11623,7 @@ pub fn tgproto.tl.fns.FoldersEditPeerFolders.write(x: tgproto.tl.fns.FoldersEdit
 
 /// `stats.getBroadcastStats` -> stats.BroadcastStats
 pub struct tgproto.tl.fns.StatsGetBroadcastStats {
-    pub dark: bool
+    pub dark: bool = false
     pub channel: tgproto.tl.enums.InputChannel
 }
 pub fn tgproto.tl.fns.StatsGetBroadcastStats.write(x: tgproto.tl.fns.StatsGetBroadcastStats, mut out: std.bytes.Bytes) {
@@ -11637,7 +11637,7 @@ pub fn tgproto.tl.fns.StatsGetBroadcastStats.write(x: tgproto.tl.fns.StatsGetBro
 /// `stats.loadAsyncGraph` -> StatsGraph
 pub struct tgproto.tl.fns.StatsLoadAsyncGraph {
     pub token: str
-    pub x: Option<i64>
+    pub x: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.StatsLoadAsyncGraph.write(x: tgproto.tl.fns.StatsLoadAsyncGraph, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x621D5FA0)
@@ -11652,7 +11652,7 @@ pub fn tgproto.tl.fns.StatsLoadAsyncGraph.write(x: tgproto.tl.fns.StatsLoadAsync
 
 /// `stats.getMegagroupStats` -> stats.MegagroupStats
 pub struct tgproto.tl.fns.StatsGetMegagroupStats {
-    pub dark: bool
+    pub dark: bool = false
     pub channel: tgproto.tl.enums.InputChannel
 }
 pub fn tgproto.tl.fns.StatsGetMegagroupStats.write(x: tgproto.tl.fns.StatsGetMegagroupStats, mut out: std.bytes.Bytes) {
@@ -11680,7 +11680,7 @@ pub fn tgproto.tl.fns.StatsGetMessagePublicForwards.write(x: tgproto.tl.fns.Stat
 
 /// `stats.getMessageStats` -> stats.MessageStats
 pub struct tgproto.tl.fns.StatsGetMessageStats {
-    pub dark: bool
+    pub dark: bool = false
     pub channel: tgproto.tl.enums.InputChannel
     pub msg_id: i32
 }
@@ -11695,7 +11695,7 @@ pub fn tgproto.tl.fns.StatsGetMessageStats.write(x: tgproto.tl.fns.StatsGetMessa
 
 /// `stats.getStoryStats` -> stats.StoryStats
 pub struct tgproto.tl.fns.StatsGetStoryStats {
-    pub dark: bool
+    pub dark: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
 }
@@ -11725,7 +11725,7 @@ pub fn tgproto.tl.fns.StatsGetStoryPublicForwards.write(x: tgproto.tl.fns.StatsG
 
 /// `stats.getPollStats` -> stats.PollStats
 pub struct tgproto.tl.fns.StatsGetPollStats {
-    pub dark: bool
+    pub dark: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub msg_id: i32
 }
@@ -11769,8 +11769,8 @@ pub fn tgproto.tl.fns.ChatlistsDeleteExportedInvite.write(x: tgproto.tl.fns.Chat
 pub struct tgproto.tl.fns.ChatlistsEditExportedInvite {
     pub chatlist: tgproto.tl.enums.InputChatlist
     pub slug: str
-    pub title: Option<str>
-    pub peers: Option<Vec<tgproto.tl.enums.InputPeer>>
+    pub title: Option<str> = .None
+    pub peers: Option<Vec<tgproto.tl.enums.InputPeer>> = .None
 }
 pub fn tgproto.tl.fns.ChatlistsEditExportedInvite.write(x: tgproto.tl.fns.ChatlistsEditExportedInvite, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x653DB63D)
@@ -11889,21 +11889,21 @@ pub fn tgproto.tl.fns.StoriesCanSendStory.write(x: tgproto.tl.fns.StoriesCanSend
 
 /// `stories.sendStory` -> Updates
 pub struct tgproto.tl.fns.StoriesSendStory {
-    pub pinned: bool
-    pub noforwards: bool
-    pub fwd_modified: bool
+    pub pinned: bool = false
+    pub noforwards: bool = false
+    pub fwd_modified: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub media: tgproto.tl.enums.InputMedia
-    pub media_areas: Option<Vec<tgproto.tl.enums.MediaArea>>
-    pub caption: Option<str>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
+    pub media_areas: Option<Vec<tgproto.tl.enums.MediaArea>> = .None
+    pub caption: Option<str> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
     pub privacy_rules: Vec<tgproto.tl.enums.InputPrivacyRule>
     pub random_id: i64
-    pub period: Option<i32>
-    pub fwd_from_id: Option<tgproto.tl.enums.InputPeer>
-    pub fwd_from_story: Option<i32>
-    pub albums: Option<Vec<i32>>
-    pub music: Option<tgproto.tl.enums.InputDocument>
+    pub period: Option<i32> = .None
+    pub fwd_from_id: Option<tgproto.tl.enums.InputPeer> = .None
+    pub fwd_from_story: Option<i32> = .None
+    pub albums: Option<Vec<i32>> = .None
+    pub music: Option<tgproto.tl.enums.InputDocument> = .None
 }
 pub fn tgproto.tl.fns.StoriesSendStory.write(x: tgproto.tl.fns.StoriesSendStory, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8F9E6898)
@@ -11966,12 +11966,12 @@ pub fn tgproto.tl.fns.StoriesSendStory.write(x: tgproto.tl.fns.StoriesSendStory,
 pub struct tgproto.tl.fns.StoriesEditStory {
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub media: Option<tgproto.tl.enums.InputMedia>
-    pub media_areas: Option<Vec<tgproto.tl.enums.MediaArea>>
-    pub caption: Option<str>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub privacy_rules: Option<Vec<tgproto.tl.enums.InputPrivacyRule>>
-    pub music: Option<tgproto.tl.enums.InputDocument>
+    pub media: Option<tgproto.tl.enums.InputMedia> = .None
+    pub media_areas: Option<Vec<tgproto.tl.enums.MediaArea>> = .None
+    pub caption: Option<str> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub privacy_rules: Option<Vec<tgproto.tl.enums.InputPrivacyRule>> = .None
+    pub music: Option<tgproto.tl.enums.InputDocument> = .None
 }
 pub fn tgproto.tl.fns.StoriesEditStory.write(x: tgproto.tl.fns.StoriesEditStory, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2C63A72B)
@@ -12046,9 +12046,9 @@ pub fn tgproto.tl.fns.StoriesTogglePinned.write(x: tgproto.tl.fns.StoriesToggleP
 
 /// `stories.getAllStories` -> stories.AllStories
 pub struct tgproto.tl.fns.StoriesGetAllStories {
-    pub next: bool
-    pub hidden: bool
-    pub state: Option<str>
+    pub next: bool = false
+    pub hidden: bool = false
+    pub state: Option<str> = .None
 }
 pub fn tgproto.tl.fns.StoriesGetAllStories.write(x: tgproto.tl.fns.StoriesGetAllStories, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xEEB0D625)
@@ -12138,11 +12138,11 @@ pub fn tgproto.tl.fns.StoriesIncrementStoryViews.write(x: tgproto.tl.fns.Stories
 
 /// `stories.getStoryViewsList` -> stories.StoryViewsList
 pub struct tgproto.tl.fns.StoriesGetStoryViewsList {
-    pub just_contacts: bool
-    pub reactions_first: bool
-    pub forwards_first: bool
+    pub just_contacts: bool = false
+    pub reactions_first: bool = false
+    pub forwards_first: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub q: Option<str>
+    pub q: Option<str> = .None
     pub id: i32
     pub offset: str
     pub limit: i32
@@ -12209,8 +12209,8 @@ pub fn tgproto.tl.fns.StoriesReport.write(x: tgproto.tl.fns.StoriesReport, mut o
 
 /// `stories.activateStealthMode` -> Updates
 pub struct tgproto.tl.fns.StoriesActivateStealthMode {
-    pub past: bool
-    pub future: bool
+    pub past: bool = false
+    pub future: bool = false
 }
 pub fn tgproto.tl.fns.StoriesActivateStealthMode.write(x: tgproto.tl.fns.StoriesActivateStealthMode, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x57BBD166)
@@ -12222,7 +12222,7 @@ pub fn tgproto.tl.fns.StoriesActivateStealthMode.write(x: tgproto.tl.fns.Stories
 
 /// `stories.sendReaction` -> Updates
 pub struct tgproto.tl.fns.StoriesSendReaction {
-    pub add_to_recent: bool
+    pub add_to_recent: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub story_id: i32
     pub reaction: tgproto.tl.enums.Reaction
@@ -12285,11 +12285,11 @@ pub fn tgproto.tl.fns.StoriesTogglePeerStoriesHidden.write(x: tgproto.tl.fns.Sto
 
 /// `stories.getStoryReactionsList` -> stories.StoryReactionsList
 pub struct tgproto.tl.fns.StoriesGetStoryReactionsList {
-    pub forwards_first: bool
+    pub forwards_first: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub reaction: Option<tgproto.tl.enums.Reaction>
-    pub offset: Option<str>
+    pub reaction: Option<tgproto.tl.enums.Reaction> = .None
+    pub offset: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.StoriesGetStoryReactionsList.write(x: tgproto.tl.fns.StoriesGetStoryReactionsList, mut out: std.bytes.Bytes) {
@@ -12326,9 +12326,9 @@ pub fn tgproto.tl.fns.StoriesTogglePinnedToTop.write(x: tgproto.tl.fns.StoriesTo
 
 /// `stories.searchPosts` -> stories.FoundStories
 pub struct tgproto.tl.fns.StoriesSearchPosts {
-    pub hashtag: Option<str>
-    pub area: Option<tgproto.tl.enums.MediaArea>
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub hashtag: Option<str> = .None
+    pub area: Option<tgproto.tl.enums.MediaArea> = .None
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub offset: str
     pub limit: i32
 }
@@ -12372,10 +12372,10 @@ pub fn tgproto.tl.fns.StoriesCreateAlbum.write(x: tgproto.tl.fns.StoriesCreateAl
 pub struct tgproto.tl.fns.StoriesUpdateAlbum {
     pub peer: tgproto.tl.enums.InputPeer
     pub album_id: i32
-    pub title: Option<str>
-    pub delete_stories: Option<Vec<i32>>
-    pub add_stories: Option<Vec<i32>>
-    pub order: Option<Vec<i32>>
+    pub title: Option<str> = .None
+    pub delete_stories: Option<Vec<i32>> = .None
+    pub add_stories: Option<Vec<i32>> = .None
+    pub order: Option<Vec<i32>> = .None
 }
 pub fn tgproto.tl.fns.StoriesUpdateAlbum.write(x: tgproto.tl.fns.StoriesUpdateAlbum, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x5E5259B6)
@@ -12463,16 +12463,16 @@ pub fn tgproto.tl.fns.StoriesGetAlbumStories.write(x: tgproto.tl.fns.StoriesGetA
 
 /// `stories.startLive` -> Updates
 pub struct tgproto.tl.fns.StoriesStartLive {
-    pub pinned: bool
-    pub noforwards: bool
-    pub rtmp_stream: bool
+    pub pinned: bool = false
+    pub noforwards: bool = false
+    pub rtmp_stream: bool = false
     pub peer: tgproto.tl.enums.InputPeer
-    pub caption: Option<str>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
+    pub caption: Option<str> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
     pub privacy_rules: Vec<tgproto.tl.enums.InputPrivacyRule>
     pub random_id: i64
-    pub messages_enabled: Option<bool>
-    pub send_paid_messages_stars: Option<i64>
+    pub messages_enabled: Option<bool> = .None
+    pub send_paid_messages_stars: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.StoriesStartLive.write(x: tgproto.tl.fns.StoriesStartLive, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD069CCDE)
@@ -12510,7 +12510,7 @@ pub fn tgproto.tl.fns.StoriesStartLive.write(x: tgproto.tl.fns.StoriesStartLive,
 
 /// `premium.getBoostsList` -> premium.BoostsList
 pub struct tgproto.tl.fns.PremiumGetBoostsList {
-    pub gifts: bool
+    pub gifts: bool = false
     pub peer: tgproto.tl.enums.InputPeer
     pub offset: str
     pub limit: i32
@@ -12534,7 +12534,7 @@ pub fn tgproto.tl.fns.PremiumGetMyBoosts.write(x: tgproto.tl.fns.PremiumGetMyBoo
 
 /// `premium.applyBoost` -> premium.MyBoosts
 pub struct tgproto.tl.fns.PremiumApplyBoost {
-    pub slots: Option<Vec<i32>>
+    pub slots: Option<Vec<i32>> = .None
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.PremiumApplyBoost.write(x: tgproto.tl.fns.PremiumApplyBoost, mut out: std.bytes.Bytes) {
@@ -12594,7 +12594,7 @@ pub fn tgproto.tl.fns.SmsjobsLeave.write(x: tgproto.tl.fns.SmsjobsLeave, mut out
 
 /// `smsjobs.updateSettings` -> Bool
 pub struct tgproto.tl.fns.SmsjobsUpdateSettings {
-    pub allow_international: bool
+    pub allow_international: bool = false
 }
 pub fn tgproto.tl.fns.SmsjobsUpdateSettings.write(x: tgproto.tl.fns.SmsjobsUpdateSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x093FA0BF)
@@ -12622,7 +12622,7 @@ pub fn tgproto.tl.fns.SmsjobsGetSmsJob.write(x: tgproto.tl.fns.SmsjobsGetSmsJob,
 /// `smsjobs.finishJob` -> Bool
 pub struct tgproto.tl.fns.SmsjobsFinishJob {
     pub job_id: str
-    pub error: Option<str>
+    pub error: Option<str> = .None
 }
 pub fn tgproto.tl.fns.SmsjobsFinishJob.write(x: tgproto.tl.fns.SmsjobsFinishJob, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4F1EBF24)
@@ -12646,7 +12646,7 @@ pub fn tgproto.tl.fns.FragmentGetCollectibleInfo.write(x: tgproto.tl.fns.Fragmen
 
 /// `fragment.assignUsername` -> fragment.AssignUsernameResult
 pub struct tgproto.tl.fns.FragmentAssignUsername {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub username: str
 }
 pub fn tgproto.tl.fns.FragmentAssignUsername.write(x: tgproto.tl.fns.FragmentAssignUsername, mut out: std.bytes.Bytes) {
@@ -12662,7 +12662,7 @@ pub fn tgproto.tl.fns.FragmentAssignUsername.write(x: tgproto.tl.fns.FragmentAss
 
 /// `aicompose.createTone` -> AiComposeTone
 pub struct tgproto.tl.fns.AicomposeCreateTone {
-    pub display_author: bool
+    pub display_author: bool = false
     pub emoji_id: i64
     pub title: str
     pub prompt: str
@@ -12680,10 +12680,10 @@ pub fn tgproto.tl.fns.AicomposeCreateTone.write(x: tgproto.tl.fns.AicomposeCreat
 /// `aicompose.updateTone` -> AiComposeTone
 pub struct tgproto.tl.fns.AicomposeUpdateTone {
     pub tone: tgproto.tl.enums.InputAiComposeTone
-    pub display_author: Option<bool>
-    pub emoji_id: Option<i64>
-    pub title: Option<str>
-    pub prompt: Option<str>
+    pub display_author: Option<bool> = .None
+    pub emoji_id: Option<i64> = .None
+    pub title: Option<str> = .None
+    pub prompt: Option<str> = .None
 }
 pub fn tgproto.tl.fns.AicomposeUpdateTone.write(x: tgproto.tl.fns.AicomposeUpdateTone, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x903BCF59)
@@ -12760,7 +12760,7 @@ pub fn tgproto.tl.fns.AicomposeGetToneExample.write(x: tgproto.tl.fns.AicomposeG
 /// `aicompose.setChatStyle` -> Bool
 pub struct tgproto.tl.fns.AicomposeSetChatStyle {
     pub peer: tgproto.tl.enums.InputPeer
-    pub style: Option<tgproto.tl.enums.InputAiComposeStyle>
+    pub style: Option<tgproto.tl.enums.InputAiComposeStyle> = .None
 }
 pub fn tgproto.tl.fns.AicomposeSetChatStyle.write(x: tgproto.tl.fns.AicomposeSetChatStyle, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x5D9939C0)
@@ -12775,9 +12775,9 @@ pub fn tgproto.tl.fns.AicomposeSetChatStyle.write(x: tgproto.tl.fns.AicomposeSet
 
 /// `communities.create` -> Updates
 pub struct tgproto.tl.fns.CommunitiesCreate {
-    pub hidden: bool
+    pub hidden: bool = false
     pub title: str
-    pub about: Option<str>
+    pub about: Option<str> = .None
     pub peer: tgproto.tl.enums.InputPeer
 }
 pub fn tgproto.tl.fns.CommunitiesCreate.write(x: tgproto.tl.fns.CommunitiesCreate, mut out: std.bytes.Bytes) {
@@ -12795,9 +12795,9 @@ pub fn tgproto.tl.fns.CommunitiesCreate.write(x: tgproto.tl.fns.CommunitiesCreat
 
 /// `communities.togglePeerLink` -> Bool
 pub struct tgproto.tl.fns.CommunitiesTogglePeerLink {
-    pub visible: bool
-    pub hidden: bool
-    pub deleted: bool
+    pub visible: bool = false
+    pub hidden: bool = false
+    pub deleted: bool = false
     pub community: tgproto.tl.enums.InputChannel
     pub peer: tgproto.tl.enums.InputPeer
 }
@@ -12821,7 +12821,7 @@ pub fn tgproto.tl.fns.CommunitiesGetJoinedCommunities.write(x: tgproto.tl.fns.Co
 
 /// `communities.toggleCommunityCollapsedInDialogs` -> Updates
 pub struct tgproto.tl.fns.CommunitiesToggleCommunityCollapsedInDialogs {
-    pub collapsed: bool
+    pub collapsed: bool = false
     pub community: tgproto.tl.enums.InputChannel
 }
 pub fn tgproto.tl.fns.CommunitiesToggleCommunityCollapsedInDialogs.write(x: tgproto.tl.fns.CommunitiesToggleCommunityCollapsedInDialogs, mut out: std.bytes.Bytes) {
@@ -12847,7 +12847,7 @@ pub fn tgproto.tl.fns.CommunitiesGetPeerLinkRequests.write(x: tgproto.tl.fns.Com
 
 /// `communities.togglePeerLinkRequestApproval` -> Bool
 pub struct tgproto.tl.fns.CommunitiesTogglePeerLinkRequestApproval {
-    pub reject: bool
+    pub reject: bool = false
     pub community: tgproto.tl.enums.InputChannel
     pub peer: tgproto.tl.enums.InputPeer
 }
@@ -12862,7 +12862,7 @@ pub fn tgproto.tl.fns.CommunitiesTogglePeerLinkRequestApproval.write(x: tgproto.
 
 /// `communities.toggleAllPeerLinkRequestApproval` -> Bool
 pub struct tgproto.tl.fns.CommunitiesToggleAllPeerLinkRequestApproval {
-    pub reject: bool
+    pub reject: bool = false
     pub community: tgproto.tl.enums.InputChannel
 }
 pub fn tgproto.tl.fns.CommunitiesToggleAllPeerLinkRequestApproval.write(x: tgproto.tl.fns.CommunitiesToggleAllPeerLinkRequestApproval, mut out: std.bytes.Bytes) {
@@ -12875,7 +12875,7 @@ pub fn tgproto.tl.fns.CommunitiesToggleAllPeerLinkRequestApproval.write(x: tgpro
 
 /// `communities.toggleParticipantBanned` -> Bool
 pub struct tgproto.tl.fns.CommunitiesToggleParticipantBanned {
-    pub unban: bool
+    pub unban: bool = false
     pub community: tgproto.tl.enums.InputChannel
     pub participant: tgproto.tl.enums.InputPeer
 }
@@ -12901,22 +12901,22 @@ pub fn tgproto.tl.fns.CommunitiesGetParticipantJoinedChats.write(x: tgproto.tl.f
 
 /// `ephemeral.sendMessage` -> Updates
 pub struct tgproto.tl.fns.EphemeralSendMessage {
-    pub invert_media: bool
-    pub welcome: bool
-    pub anchor: bool
-    pub noforwards: bool
-    pub transcribed: bool
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub invert_media: bool = false
+    pub welcome: bool = false
+    pub anchor: bool = false
+    pub noforwards: bool = false
+    pub transcribed: bool = false
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub receiver_id: tgproto.tl.enums.InputUser
-    pub query_id: Option<i64>
+    pub query_id: Option<i64> = .None
     pub message: str
-    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub media: Option<tgproto.tl.enums.InputMedia>
-    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup>
-    pub rich_message: Option<tgproto.tl.enums.InputRichMessage>
+    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub media: Option<tgproto.tl.enums.InputMedia> = .None
+    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup> = .None
+    pub rich_message: Option<tgproto.tl.enums.InputRichMessage> = .None
     pub random_id: i64
-    pub reply_to: Option<tgproto.tl.enums.InputReplyTo>
+    pub reply_to: Option<tgproto.tl.enums.InputReplyTo> = .None
 }
 pub fn tgproto.tl.fns.EphemeralSendMessage.write(x: tgproto.tl.fns.EphemeralSendMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF3D2C453)
@@ -12972,7 +12972,7 @@ pub fn tgproto.tl.fns.EphemeralSendMessage.write(x: tgproto.tl.fns.EphemeralSend
 
 /// `ephemeral.deleteMessage` -> Bool
 pub struct tgproto.tl.fns.EphemeralDeleteMessage {
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub receiver_id: tgproto.tl.enums.InputUser
     pub id: i32
 }
@@ -13007,7 +13007,7 @@ pub fn tgproto.tl.fns.EphemeralReportMessage.write(x: tgproto.tl.fns.EphemeralRe
 pub struct tgproto.tl.fns.EphemeralGetCallbackAnswer {
     pub peer: tgproto.tl.enums.InputPeer
     pub id: i32
-    pub data: Option<Vec<u8>>
+    pub data: Option<Vec<u8>> = .None
 }
 pub fn tgproto.tl.fns.EphemeralGetCallbackAnswer.write(x: tgproto.tl.fns.EphemeralGetCallbackAnswer, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x3FA464C8)
@@ -13023,18 +13023,18 @@ pub fn tgproto.tl.fns.EphemeralGetCallbackAnswer.write(x: tgproto.tl.fns.Ephemer
 
 /// `ephemeral.editMessage` -> Updates
 pub struct tgproto.tl.fns.EphemeralEditMessage {
-    pub invert_media: bool
-    pub welcome: bool
-    pub transcribed: bool
-    pub peer: Option<tgproto.tl.enums.InputPeer>
+    pub invert_media: bool = false
+    pub welcome: bool = false
+    pub transcribed: bool = false
+    pub peer: Option<tgproto.tl.enums.InputPeer> = .None
     pub receiver_id: tgproto.tl.enums.InputUser
     pub id: i32
-    pub message: Option<str>
-    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>>
-    pub media: Option<tgproto.tl.enums.InputMedia>
-    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>>
-    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup>
-    pub rich_message: Option<tgproto.tl.enums.InputRichMessage>
+    pub message: Option<str> = .None
+    pub transcription_timestamps: Option<Vec<tgproto.tl.enums.TranscriptionTimestamp>> = .None
+    pub media: Option<tgproto.tl.enums.InputMedia> = .None
+    pub entities: Option<Vec<tgproto.tl.enums.MessageEntity>> = .None
+    pub reply_markup: Option<tgproto.tl.enums.ReplyMarkup> = .None
+    pub rich_message: Option<tgproto.tl.enums.InputRichMessage> = .None
 }
 pub fn tgproto.tl.fns.EphemeralEditMessage.write(x: tgproto.tl.fns.EphemeralEditMessage, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x22BAE135)
@@ -13114,10 +13114,10 @@ pub fn tgproto.tl.fns.EphemeralGetWelcomeMessages.write(x: tgproto.tl.fns.Epheme
 
 /// `toncenter.performApiRequest` -> toncenter.ApiResponse
 pub struct tgproto.tl.fns.ToncenterPerformApiRequest {
-    pub post: bool
+    pub post: bool = false
     pub endpoint: str
-    pub query: Option<str>
-    pub payload: Option<str>
+    pub query: Option<str> = .None
+    pub payload: Option<str> = .None
 }
 pub fn tgproto.tl.fns.ToncenterPerformApiRequest.write(x: tgproto.tl.fns.ToncenterPerformApiRequest, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8D7BDD61)
@@ -13151,7 +13151,7 @@ pub fn tgproto.tl.fns.WalletGetState.write(x: tgproto.tl.fns.WalletGetState, mut
 
 /// `wallet.getUserAddresses` -> wallet.UserAddresses
 pub struct tgproto.tl.fns.WalletGetUserAddresses {
-    pub force: bool
+    pub force: bool = false
     pub id: Vec<tgproto.tl.enums.InputUser>
     pub addresses: Vec<str>
 }
@@ -13172,8 +13172,8 @@ pub fn tgproto.tl.fns.WalletGetUserAddresses.write(x: tgproto.tl.fns.WalletGetUs
 
 /// `wallet.getTransactions` -> wallet.Transactions
 pub struct tgproto.tl.fns.WalletGetTransactions {
-    pub inbound: bool
-    pub outbound: bool
+    pub inbound: bool = false
+    pub outbound: bool = false
     pub offset: str
     pub limit: i32
 }
@@ -13213,7 +13213,7 @@ pub fn tgproto.tl.fns.WalletGetTransactionsByMsgHash.write(x: tgproto.tl.fns.Wal
 
 /// `wallet.exportSecretPhrase` -> wallet.SecretPhraseParts
 pub struct tgproto.tl.fns.WalletExportSecretPhrase {
-    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP>
+    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP> = .None
 }
 pub fn tgproto.tl.fns.WalletExportSecretPhrase.write(x: tgproto.tl.fns.WalletExportSecretPhrase, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x9077C9AC)
@@ -13239,7 +13239,7 @@ pub fn tgproto.tl.fns.WalletFetchEncryptedSecretPhrasePart.write(x: tgproto.tl.f
 /// `wallet.replaceWallet` -> WalletState
 pub struct tgproto.tl.fns.WalletReplaceWallet {
     pub wallet: tgproto.tl.enums.InputWalletReplacement
-    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP>
+    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP> = .None
 }
 pub fn tgproto.tl.fns.WalletReplaceWallet.write(x: tgproto.tl.fns.WalletReplaceWallet, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD8C72EEC)
@@ -13254,9 +13254,9 @@ pub fn tgproto.tl.fns.WalletReplaceWallet.write(x: tgproto.tl.fns.WalletReplaceW
 
 /// `wallet.disableBackup` -> WalletState
 pub struct tgproto.tl.fns.WalletDisableBackup {
-    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP>
-    pub new_public_key: Option<Vec<u8>>
-    pub proof: Option<tgproto.tl.enums.WalletOwnershipProof>
+    pub password: Option<tgproto.tl.enums.InputCheckPasswordSRP> = .None
+    pub new_public_key: Option<Vec<u8>> = .None
+    pub proof: Option<tgproto.tl.enums.WalletOwnershipProof> = .None
 }
 pub fn tgproto.tl.fns.WalletDisableBackup.write(x: tgproto.tl.fns.WalletDisableBackup, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x0B0BF0DA)
@@ -13286,8 +13286,8 @@ pub fn tgproto.tl.fns.WalletGetBackupHolderDcs.write(x: tgproto.tl.fns.WalletGet
 /// `wallet.enableBackup` -> WalletState
 pub struct tgproto.tl.fns.WalletEnableBackup {
     pub parts: Vec<Vec<u8>>
-    pub new_public_key: Option<Vec<u8>>
-    pub proof: Option<tgproto.tl.enums.WalletOwnershipProof>
+    pub new_public_key: Option<Vec<u8>> = .None
+    pub proof: Option<tgproto.tl.enums.WalletOwnershipProof> = .None
 }
 pub fn tgproto.tl.fns.WalletEnableBackup.write(x: tgproto.tl.fns.WalletEnableBackup, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4500C525)
@@ -13317,7 +13317,7 @@ pub fn tgproto.tl.fns.WalletGetProofChallenge.write(x: tgproto.tl.fns.WalletGetP
 /// `wallet.sendTransfer` -> Updates
 pub struct tgproto.tl.fns.WalletSendTransfer {
     pub data_normal: Vec<u8>
-    pub data_gasless: Option<Vec<u8>>
+    pub data_gasless: Option<Vec<u8>> = .None
     pub user_id: tgproto.tl.enums.InputUser
     pub random_id: i64
 }
@@ -13383,11 +13383,11 @@ pub fn tgproto.tl.fns.WalletTonConnectRegisterKey.write(x: tgproto.tl.fns.Wallet
 
 /// `wallet.tonConnectSubmitConnectResult` -> Bool
 pub struct tgproto.tl.fns.WalletTonConnectSubmitConnectResult {
-    pub error: bool
+    pub error: bool = false
     pub session_id: i64
     pub challenge_answer: Vec<u8>
     pub body: Vec<u8>
-    pub trace_id: Option<str>
+    pub trace_id: Option<str> = .None
 }
 pub fn tgproto.tl.fns.WalletTonConnectSubmitConnectResult.write(x: tgproto.tl.fns.WalletTonConnectSubmitConnectResult, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xC2C00779)
@@ -13405,8 +13405,8 @@ pub fn tgproto.tl.fns.WalletTonConnectSubmitConnectResult.write(x: tgproto.tl.fn
 
 /// `wallet.tonConnectGetPending` -> wallet.TonConnectPending
 pub struct tgproto.tl.fns.WalletTonConnectGetPending {
-    pub dapp_client_id: Option<str>
-    pub session_id: Option<i64>
+    pub dapp_client_id: Option<str> = .None
+    pub session_id: Option<i64> = .None
 }
 pub fn tgproto.tl.fns.WalletTonConnectGetPending.write(x: tgproto.tl.fns.WalletTonConnectGetPending, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x11AEE065)
@@ -13424,11 +13424,11 @@ pub fn tgproto.tl.fns.WalletTonConnectGetPending.write(x: tgproto.tl.fns.WalletT
 
 /// `wallet.tonConnectClaimRequest` -> Bool
 pub struct tgproto.tl.fns.WalletTonConnectClaimRequest {
-    pub declined: bool
+    pub declined: bool = false
     pub session_id: i64
     pub msg_id: i32
     pub app_request_id: str
-    pub challenge_answer: Option<Vec<u8>>
+    pub challenge_answer: Option<Vec<u8>> = .None
 }
 pub fn tgproto.tl.fns.WalletTonConnectClaimRequest.write(x: tgproto.tl.fns.WalletTonConnectClaimRequest, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x66B57B41)
@@ -13449,7 +13449,7 @@ pub struct tgproto.tl.fns.WalletTonConnectSubmitResponse {
     pub session_id: i64
     pub msg_id: i32
     pub body: Vec<u8>
-    pub trace_id: Option<str>
+    pub trace_id: Option<str> = .None
 }
 pub fn tgproto.tl.fns.WalletTonConnectSubmitResponse.write(x: tgproto.tl.fns.WalletTonConnectSubmitResponse, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xFAC67D3C)
@@ -13476,7 +13476,7 @@ pub fn tgproto.tl.fns.WalletTonConnectNextEventId.write(x: tgproto.tl.fns.Wallet
 /// `wallet.tonConnectCloseSession` -> Bool
 pub struct tgproto.tl.fns.WalletTonConnectCloseSession {
     pub session_id: i64
-    pub body: Option<Vec<u8>>
+    pub body: Option<Vec<u8>> = .None
 }
 pub fn tgproto.tl.fns.WalletTonConnectCloseSession.write(x: tgproto.tl.fns.WalletTonConnectCloseSession, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xD63F61CE)
@@ -13499,7 +13499,7 @@ pub fn tgproto.tl.fns.WalletTonConnectGetSessions.write(x: tgproto.tl.fns.Wallet
 /// `wallet.setCardStickers` -> wallet.Card
 pub struct tgproto.tl.fns.WalletSetCardStickers {
     pub stickers: Vec<tgproto.tl.enums.InputWalletCardSticker>
-    pub bg_nft_address: Option<str>
+    pub bg_nft_address: Option<str> = .None
 }
 pub fn tgproto.tl.fns.WalletSetCardStickers.write(x: tgproto.tl.fns.WalletSetCardStickers, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x068509AC)
@@ -13524,7 +13524,7 @@ pub fn tgproto.tl.fns.WalletGetStakingInfo.write(x: tgproto.tl.fns.WalletGetStak
 
 /// `wallet.stake` -> wallet.StakingPrepared
 pub struct tgproto.tl.fns.WalletStake {
-    pub stake_all: bool
+    pub stake_all: bool = false
     pub amount: i64
 }
 pub fn tgproto.tl.fns.WalletStake.write(x: tgproto.tl.fns.WalletStake, mut out: std.bytes.Bytes) {
@@ -13537,7 +13537,7 @@ pub fn tgproto.tl.fns.WalletStake.write(x: tgproto.tl.fns.WalletStake, mut out: 
 
 /// `wallet.unstake` -> wallet.StakingPrepared
 pub struct tgproto.tl.fns.WalletUnstake {
-    pub withdraw_all: bool
+    pub withdraw_all: bool = false
     pub amount: i64
 }
 pub fn tgproto.tl.fns.WalletUnstake.write(x: tgproto.tl.fns.WalletUnstake, mut out: std.bytes.Bytes) {
@@ -13550,14 +13550,14 @@ pub fn tgproto.tl.fns.WalletUnstake.write(x: tgproto.tl.fns.WalletUnstake, mut o
 
 /// `feed.getFeed` -> feed.FeedMessages
 pub struct tgproto.tl.fns.FeedGetFeed {
-    pub offset_to_max_read: bool
+    pub offset_to_max_read: bool = false
     pub filter_id: i32
-    pub settings: Option<tgproto.tl.enums.FeedSourcesSettings>
-    pub offset_position: Option<tgproto.tl.enums.FeedPosition>
+    pub settings: Option<tgproto.tl.enums.FeedSourcesSettings> = .None
+    pub offset_position: Option<tgproto.tl.enums.FeedPosition> = .None
     pub add_offset: i32
     pub limit: i32
-    pub max_position: Option<tgproto.tl.enums.FeedPosition>
-    pub min_position: Option<tgproto.tl.enums.FeedPosition>
+    pub max_position: Option<tgproto.tl.enums.FeedPosition> = .None
+    pub min_position: Option<tgproto.tl.enums.FeedPosition> = .None
     pub hash: i64
 }
 pub fn tgproto.tl.fns.FeedGetFeed.write(x: tgproto.tl.fns.FeedGetFeed, mut out: std.bytes.Bytes) {
@@ -13600,8 +13600,8 @@ pub fn tgproto.tl.fns.FeedReadFeed.write(x: tgproto.tl.fns.FeedReadFeed, mut out
 
 /// `feed.getForYou` -> feed.ForYouFeed
 pub struct tgproto.tl.fns.FeedGetForYou {
-    pub refresh: bool
-    pub query: Option<str>
+    pub refresh: bool = false
+    pub query: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.FeedGetForYou.write(x: tgproto.tl.fns.FeedGetForYou, mut out: std.bytes.Bytes) {
@@ -13661,7 +13661,7 @@ pub fn tgproto.tl.fns.FeedDislikePost.write(x: tgproto.tl.fns.FeedDislikePost, m
 
 /// `feed.getSponsoredMessages` -> messages.SponsoredMessages
 pub struct tgproto.tl.fns.FeedGetSponsoredMessages {
-    pub for_you: bool
+    pub for_you: bool = false
 }
 pub fn tgproto.tl.fns.FeedGetSponsoredMessages.write(x: tgproto.tl.fns.FeedGetSponsoredMessages, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x87AF16D4)
@@ -13697,8 +13697,8 @@ pub fn tgproto.tl.fns.FeedSetExpandedView.write(x: tgproto.tl.fns.FeedSetExpande
 
 /// `feed.setForYouSettings` -> FeedSettings
 pub struct tgproto.tl.fns.FeedSetForYouSettings {
-    pub translate_to_lang: Option<str>
-    pub do_not_translate_langs: Option<Vec<str>>
+    pub translate_to_lang: Option<str> = .None
+    pub do_not_translate_langs: Option<Vec<str>> = .None
 }
 pub fn tgproto.tl.fns.FeedSetForYouSettings.write(x: tgproto.tl.fns.FeedSetForYouSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xDE270467)
@@ -13733,7 +13733,7 @@ pub fn tgproto.tl.fns.FeedTranslatePosts.write(x: tgproto.tl.fns.FeedTranslatePo
 
 /// `feed.getHiddenChannels` -> feed.HiddenChannels
 pub struct tgproto.tl.fns.FeedGetHiddenChannels {
-    pub query: Option<str>
+    pub query: Option<str> = .None
     pub offset: str
     pub limit: i32
 }
@@ -13779,8 +13779,8 @@ pub fn tgproto.tl.fns.AgentGetSettings.write(x: tgproto.tl.fns.AgentGetSettings,
 /// `agent.getModels` -> agent.Models
 pub struct tgproto.tl.fns.AgentGetModels {
     pub provider: str
-    pub query: Option<str>
-    pub offset: Option<str>
+    pub query: Option<str> = .None
+    pub offset: Option<str> = .None
     pub limit: i32
 }
 pub fn tgproto.tl.fns.AgentGetModels.write(x: tgproto.tl.fns.AgentGetModels, mut out: std.bytes.Bytes) {

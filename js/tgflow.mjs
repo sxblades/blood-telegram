@@ -1,0 +1,83 @@
+// Sign-in and the first features on top of tgclient.mjs. All TL is built and read in Blood
+// (tg_req_*, tg_parse_*, tg_srp_*, tg_dialogs_text); this file only sequences the calls.
+import { connect } from './tgclient.mjs';
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+const rnd = (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
+const DC_NAMES = { 1: 'pluto', 2: 'venus', 3: 'aurora', 4: 'vesta', 5: 'flora' };
+export const dcUrl = (dc, test = false) => `wss://${DC_NAMES[dc]}.web.telegram.org/${test ? 'apiws_test' : 'apiws'}`;
+
+function build(core, fn, ...args) {
+  const o = core.out(1 << 16);
+  const n = fn(...args, ...o);
+  if (n < 0) { core.release(); throw new Error('build failed'); }
+  const v = core.get(o, n); core.release(); return v;
+}
+function text(core, fn, data) {
+  const o = core.out(Math.max(1 << 16, data.length * 2));
+  const n = fn(...core.put(data), ...o, ...core.errBuf);
+  if (n < 0) { core.release(); throw new Error(core.errText()); }
+  const v = dec.decode(core.get(o, n)); core.release(); return v;
+}
+
+export function initWrap(core, apiId, query) {
+  const { e, put } = core;
+  return build(core, (o0, o1) => e.tg_wrap_init(apiId, ...put(enc.encode('blood-telegram')), ...put(enc.encode('WebAssembly')), ...put(enc.encode('0.1')), ...put(enc.encode('en')), ...put(query), o0, o1));
+}
+
+/// Opens a session on `dc` (reusing a saved auth key when given) and sends the first request through initConnection.
+export async function openDc({ core, WebSocket, dc, apiId, authKey = null, urlFor = dcUrl, extraPrime, log }) {
+  const s = await connect({ core, WebSocket, url: urlFor(dc), dc, authKey, extraPrime, log });
+  const cfg = await s.invoke(initWrap(core, apiId, build(core, (a, b) => core.e.tg_req_get_config(a, b))));
+  log?.(`initConnection ok on DC${dc} (config ${cfg.length} bytes)`);
+  return { s, dc };
+}
+
+const migrateTo = (err) => { const m = /^(PHONE|USER|NETWORK)_MIGRATE_(\d+)$/.exec(err.message); return m ? Number(m[2]) : 0; };
+
+/// Interactive sign-in. ask(kind) returns the phone, the code or the 2FA password, typed by the user.
+export async function login({ core, WebSocket, apiId, apiHash, ask, dc = 2, urlFor, extraPrime, log = () => {} }) {
+  const { e, put } = core;
+  const phone = (await ask('phone')).replace(/[^\d+]/g, '');
+  let conn = await openDc({ core, WebSocket, dc, apiId, urlFor, extraPrime, log });
+  let sent;
+  for (let hop = 0; ; hop++) {
+    try { sent = text(core, e.tg_parse_sent_code, await conn.s.invoke(build(core, (a, b) => e.tg_req_send_code(...put(enc.encode(phone)), apiId, ...put(enc.encode(apiHash)), a, b)))); break; }
+    catch (err) { const to = migrateTo(err); if (!to || hop > 2) throw err; log(`account lives on DC${to}, moving there`); conn.s.close(); conn = await openDc({ core, WebSocket, dc: to, apiId, urlFor, extraPrime, log }); }
+  }
+  if (sent === 'authorized') return { ...conn, user: 'already authorized' };
+  const [, hash, how] = sent.split('\t');
+  log(`code sent via ${how}`);
+  const code = (await ask('code', how)).trim();
+  let auth;
+  try { auth = await conn.s.invoke(build(core, (a, b) => e.tg_req_sign_in(...put(enc.encode(phone)), ...put(enc.encode(hash)), ...put(enc.encode(code)), a, b))); }
+  catch (err) {
+    if (err.message !== 'SESSION_PASSWORD_NEEDED') throw err;
+    const pw = await conn.s.invoke(build(core, (a, b) => e.tg_req_get_password(a, b)));
+    const password = await ask('password');
+    const o = core.out(2048);
+    const n = e.tg_srp_check_password(...put(pw), ...put(enc.encode(password)), ...put(rnd(256)), ...o, ...core.errBuf);
+    if (n < 0) { core.release(); throw new Error('2FA: ' + core.errText()); }
+    const req = core.get(o, n); core.release();
+    auth = await conn.s.invoke(req);
+  }
+  const who = text(core, e.tg_parse_authorization, auth);
+  if (who === 'sign_up_required') throw new Error('this phone has no Telegram account');
+  return { ...conn, user: who };
+}
+
+export async function dialogs(core, s, limit = 20) {
+  const res = await s.invoke(build(core, (a, b) => core.e.tg_req_get_dialogs(limit, a, b)));
+  return text(core, core.e.tg_dialogs_text, res).split('\n').filter(Boolean).map((l) => {
+    const [kind, id, accessHash, title, unread, last] = l.split('\t');
+    return { kind, id: BigInt(id), accessHash: BigInt(accessHash), title, unread: Number(unread), last };
+  });
+}
+
+/// kind: 'self' | 'user' | 'chat' | 'channel'
+export async function sendText(core, s, { kind = 'self', id = 0n, accessHash = 0n }, message) {
+  const k = { self: 0, user: 1, chat: 2, channel: 3 }[kind];
+  const rid = new DataView(rnd(8).buffer).getBigInt64(0, true);
+  const { e, put } = core;
+  return s.invoke(build(core, (a, b) => e.tg_req_send_message(k, BigInt(id), BigInt(accessHash), ...put(enc.encode(message)), rid, a, b)));
+}

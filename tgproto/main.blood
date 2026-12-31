@@ -46,18 +46,6 @@ pub fn tg_encrypt_message(auth_key: [u8], inner: [u8], pad_source: [u8], mut out
 }
 
 
-/// Decodes a messages.Dialogs answer; returns how many dialogs it holds (< 0 on bad data).
-@export("tg_dialogs_count")
-pub fn tg_dialogs_count(data: [u8]) -> i32 {
-    let r = tgproto.tl.Reader.new(data)
-    let res = try tgproto.tl.enums.MessagesDialogs.read(mut r)
-    let .Ok(v) = res else { return -1 }
-    match v {
-        .MessagesDialogs(x) => x.dialogs.len().to_i64().to_i32()
-        .MessagesDialogsSlice(x) => x.dialogs.len().to_i64().to_i32()
-        .MessagesDialogsNotModified(_) => 0
-    }
-}
 
 // ---------- handshake ABI ----------
 
@@ -253,6 +241,64 @@ pub fn tg_session_flush_acks(h: u64, now_ms: i64, random: [u8], mut out: [u8]) -
     if leftover.is_some() { return -5 }
     let .Ok(p) = res else { return -1 }
     put_out(p, mut out)
+}
+
+// ---------- API builders/readers ABI (strings are UTF-8 slices) ----------
+
+priv fn put_api_err(e: ApiError, mut err: [u8]) -> i32 { put_err(HsError { what: e.what.clone() }, mut err) }
+priv fn utf8(b: [u8]) -> str { std.text.from_utf8_slice(b) ?? "" }
+
+@export("tg_wrap_init")
+pub fn tg_wrap_init(api_id: i32, device: [u8], system: [u8], app_version: [u8], lang: [u8], query: [u8], mut out: [u8]) -> i32 {
+    put_out(wrap_init(api_id, utf8(device), utf8(system), utf8(app_version), utf8(lang), query), mut out)
+}
+
+@export("tg_req_get_config")
+pub fn tg_req_get_config(mut out: [u8]) -> i32 { put_out(req_get_config(), mut out) }
+
+@export("tg_req_send_code")
+pub fn tg_req_send_code(phone: [u8], api_id: i32, api_hash: [u8], mut out: [u8]) -> i32 {
+    put_out(req_send_code(utf8(phone), api_id, utf8(api_hash)), mut out)
+}
+
+@export("tg_parse_sent_code")
+pub fn tg_parse_sent_code(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = parse_sent_code(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_sign_in")
+pub fn tg_req_sign_in(phone: [u8], hash: [u8], code: [u8], mut out: [u8]) -> i32 {
+    put_out(req_sign_in(utf8(phone), utf8(hash), utf8(code)), mut out)
+}
+
+@export("tg_parse_authorization")
+pub fn tg_parse_authorization(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = parse_authorization(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_get_password")
+pub fn tg_req_get_password(mut out: [u8]) -> i32 { put_out(req_get_password(), mut out) }
+
+@export("tg_srp_check_password")
+pub fn tg_srp_check_password(account_password: [u8], password: [u8], a_random: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let v = srp_check_password(account_password, utf8(password), a_random) catch { e => return put_api_err(e, mut err) }
+    put_out(v, mut out)
+}
+
+@export("tg_req_get_dialogs")
+pub fn tg_req_get_dialogs(limit: i32, mut out: [u8]) -> i32 { put_out(req_get_dialogs(limit), mut out) }
+
+@export("tg_dialogs_text")
+pub fn tg_dialogs_text(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = dialogs_text(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_send_message")
+pub fn tg_req_send_message(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, mut out: [u8]) -> i32 {
+    put_out(req_send_message(kind, id, access_hash, utf8(text), random_id), mut out)
 }
 
 pub fn main() -> u8 {

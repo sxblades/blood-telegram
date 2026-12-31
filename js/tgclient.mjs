@@ -18,7 +18,7 @@ export async function loadCore(wasmBytes) {
   return { e, mem, put, out, keep, get, release, errBuf, errText };
 }
 
-export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), log = () => {} }) {
+export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, log = () => {} }) {
   const { e, put, out, keep, get, release, errBuf, errText, mem } = core;
   const ws = new WebSocket(url, 'binary');
   ws.binaryType = 'arraybuffer';
@@ -52,8 +52,10 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
   const msgId = () => { let id = (BigInt(Date.now()) << 32n) / 1000n & ~3n; if (id <= lastId) id = lastId + 4n; lastId = id; return id; };
   const ok = (n, what) => { if (n < 0) throw new Error(what + ': ' + errText()); return n; };
 
-  // ---------- auth key ----------
+  // ---------- auth key (skipped when a saved one is given; salt 0 is fixed by bad_server_salt) ----------
   const t0 = performance.now();
+  let authKey, salt = 0n;
+  if (savedKey) { authKey = Uint8Array.from(savedKey); } else {
   const nonce = getRandom(16), newNonce = getRandom(32);
   let o = out(64);
   send(get(o, e.tg_hs_req_pq(...put(nonce), msgId(), ...o))); release();
@@ -71,10 +73,11 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
   const gen = await recv();
   const saltB = out(8);
   ok(e.tg_hs_check(...put(gen), ...put(nonce), ...put(serverNonce), ...put(newNonce), ...put(get(ak, 256)), ...saltB, ...errBuf), 'dh_gen');
-  let salt = new DataView(get(saltB, 8).buffer).getBigUint64(0, true); release();
-  const authKey = get(ak, 256);
+  salt = new DataView(get(saltB, 8).buffer).getBigUint64(0, true); release();
+  authKey = get(ak, 256);
+  }
   const handshakeMs = performance.now() - t0;
-  log(`auth key ready in ${handshakeMs.toFixed(0)} ms`);
+  log(savedKey ? 'using the saved auth key' : `auth key ready in ${handshakeMs.toFixed(0)} ms`);
 
   // ---------- encrypted session (state lives in Blood: tg_session_*) ----------
   const sessionId = new DataView(getRandom(8).buffer).getBigUint64(0, true);

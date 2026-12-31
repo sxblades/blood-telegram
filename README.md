@@ -2,7 +2,7 @@
 
 Prototype of a Telegram web client whose protocol core is written in Blood and compiled to WebAssembly.
 
-Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live run is `node js/live_ping.mjs`.
+Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live ping works against DC2 (user's run: auth key 1970 ms, ping 48 ms); sign-in, 2FA, dialogs and sending pass against the fake DC.
 
 ## Layout
 - `tgproto/` — Blood package (Blood 0.0.28)
@@ -14,6 +14,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
   - `keys.blood` — Telegram's RSA keys and DH prime from tdesktop
   - `transport.blood` — obfuscated2 (AES-256-CTR) and intermediate framing for WebSockets, server message decryption
   - `session.blood` — encrypted session: msg_id/seq_no, salts, acks, msg_container, rpc_result, gzip_packed, bad_server_salt/bad_msg resends, new_session_created, pong; kept in a std.hot box behind a handle
+  - `api.blood` — initConnection, sendCode/signIn, 2FA (SRP-2048 with PBKDF2-SHA512), dialogs list, sendMessage
   - `main.blood` — `@export` ABI for the host (crypto, handshake, transport, session encrypt/decrypt)
   - `tl/runtime.blood` — TL reader/writer; `tl/gen_*.blood` — generated from `schema/` by `tlgen` (1868 constructors, 736 types, 936 functions)
 - `tlgen/` — TL schema parser + Blood code generator, written in Blood (checks every id against CRC32)
@@ -22,6 +23,9 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_crypto.mjs` — cross-check of the WASM core against Node's OpenSSL
 - `js/tgclient.mjs` — the thin host: WebSocket, randomness, clock; everything else calls into the WASM
 - `js/fake_dc.mjs` + `js/check_client.mjs` — offline end-to-end test of tgclient.mjs against a fake DC
+- `js/tgflow.mjs` — sign-in sequence (DC migration, code, 2FA), dialogs, send text
+- `js/tg.mjs` — CLI for your own machine: `TG_API_ID=… TG_API_HASH=… node js/tg.mjs login`, then `dialogs`, `send-saved "text"`
+- `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
@@ -30,12 +34,16 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 ```sh
 cd tgproto && blood test
 blood build --target wasm32-unknown-unknown --emit cdylib -o "$PWD/../tgproto.wasm"   # -o must be absolute
-cd .. && node js/check_crypto.mjs tgproto.wasm && node js/mock_dc.mjs tgproto.wasm && node js/check_client.mjs tgproto.wasm
+cd .. && node js/check_crypto.mjs tgproto.wasm && node js/mock_dc.mjs tgproto.wasm && node js/check_client.mjs tgproto.wasm \
+  && node js/check_srp.mjs tgproto.wasm && node js/check_login.mjs tgproto.wasm
 node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
 ```
 
 ## Next
-1. Login (phone + code from the user), dialogs, send text; UI shell
-2. Benchmarks against Telegram Web A
+1. First live sign-in on your machine (`js/tg.mjs login`)
+2. Web UI shell on top of tgflow.mjs (chat list, history, composer), updates handling
+3. Benchmarks against Telegram Web A
+
+The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 
 License note: this code is original. If code from Web A (telegram-tt) or Web K (tweb) is copied, the result must be GPL-3.0.

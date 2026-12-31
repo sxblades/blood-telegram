@@ -2,6 +2,7 @@
 // Server side of obfuscated2 + intermediate framing, the auth key handshake and ping, all in Node/OpenSSL.
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 
 const rnd = (n) => crypto.randomBytes(n);
 const sha1 = (...b) => crypto.createHash('sha1').update(Buffer.concat(b)).digest();
@@ -33,8 +34,64 @@ export class FakeDC {
     this.N = Buffer.from(jwk.n, 'base64url'); this.E = Buffer.from(jwk.e, 'base64url'); this.D = toBig(Buffer.from(jwk.d, 'base64url'));
     this.fp = sha1(tlBytes(this.N), tlBytes(this.E)).readBigInt64LE(12);
     this.P = crypto.getDiffieHellman('modp14').getPrime();
+    this.goodPrime = Buffer.from(fs.readFileSync(new URL('../tgproto/keys.blood', import.meta.url), 'utf8').match(/GOOD_DH_PRIME: str = "([0-9a-f]+)"/)[1], 'hex');
     this.keyBlob = Buffer.concat([this.N, Buffer.from([this.E.length]), this.E]);
-    this.log = [];
+    this.log = []; this.keys = new Map(); this.salts = new Map(); this.authKeyDc = new Map();
+    this.homeDc = 4; this.code = '12345'; this.password = 'hunter2'; this.sent = [];
+  }
+  // Answers to API requests (after unwrapping invokeWithLayer/initConnection).
+  answer(body) {
+    let id = body.readUInt32LE(0);
+    if (id === 0xda9b0d0d) { body = body.subarray(8); id = body.readUInt32LE(0); }
+    if (id === 0xc1cd5ea9) { const r = new R(body); r.u32(); const flags = r.u32(); this.apiId = r.u32(); for (let i = 0; i < 6; i++) r.bytes(); if (flags & 3) throw new Error('unexpected initConnection flags'); body = body.subarray(r.o); id = body.readUInt32LE(0); this.log.push('initConnection'); }
+    const r = new R(body); r.u32();
+    switch (id) {
+      case 0xc4f9186b: return { result: Buffer.concat([u32(0x997275b5), Buffer.from('config')]) };
+      case 0xa677244f: { // auth.sendCode
+        if (this.dcId !== this.homeDc) { this.log.push('PHONE_MIGRATE'); return { error: [303, 'PHONE_MIGRATE_' + this.homeDc] }; }
+        this.phone = r.bytes().toString(); this.log.push('sendCode');
+        return { result: Buffer.concat([u32(0x5e002502), u32(0), u32(0x3dbb5986), u32(5), tlBytes(Buffer.from('HASH42'))]) }; }
+      case 0x8d52a951: { // auth.signIn
+        r.u32(); r.bytes(); const hash = r.bytes().toString(), code = r.bytes().toString(); this.log.push('signIn');
+        if (hash !== 'HASH42') return { error: [400, 'PHONE_CODE_HASH_INVALID'] };
+        if (code !== this.code) return { error: [400, 'PHONE_CODE_INVALID'] };
+        return { error: [401, 'SESSION_PASSWORD_NEEDED'] }; }
+      case 0x548a30f5: return { result: this.passwordAnswer() };
+      case 0xd18b4d16: { // auth.checkPassword
+        r.u32(); const srpId = r.i64(), A = r.bytes(), M1 = r.bytes(); this.log.push('checkPassword');
+        if (!this.checkSrp(srpId, A, M1)) return { error: [400, 'PASSWORD_HASH_INVALID'] };
+        const user = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2 | (1 << 10)), u32(0), i64(777000n), i64(31337n), tlBytes(Buffer.from('Ada'))]);
+        return { result: Buffer.concat([u32(0x2ea2c0d4), u32(0), user]) }; }
+      case 0xa0f4cb4f: { // messages.getDialogs
+        this.log.push('getDialogs');
+        const user = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(42n), i64(99n), tlBytes(Buffer.from('Grace'))]);
+        const dialog = Buffer.concat([u32(0xfc89f7f3), u32(0), u32(0x59511722), i64(42n), u32(7), u32(0), u32(0), u32(2), u32(0), u32(0), u32(0), u32(0x99622c0c), u32(0)]);
+        const message = Buffer.concat([u32(0xf901a47e), u32(0), u32(0), u32(7), u32(0x59511722), i64(42n), u32(1767150000), tlBytes(Buffer.from('Привет из Blood'))]);
+        return { result: Buffer.concat([u32(0x2dfdd993), u32(0), u32(0x1cb5c415), u32(1), dialog, u32(0x1cb5c415), u32(1), message, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }
+      case 0xfef48f62: { // messages.sendMessage
+        r.u32(); const peer = r.u32(); const text = r.bytes().toString(); this.sent.push([peer, text]); this.log.push('sendMessage');
+        return { result: Buffer.concat([u32(0x9015e101), u32(2), u32(8), u32(1), u32(1), u32(1767150001)]) }; }
+    }
+    throw new Error('fake DC: unexpected request 0x' + id.toString(16));
+  }
+  passwordAnswer() {
+    const P = this.goodPrime, p = toBig(P), g = 3n;
+    this.salt1 = rnd(40); this.salt2 = rnd(16);
+    const ph1 = sha256(this.salt2, sha256(this.salt1, Buffer.from(this.password), this.salt1), this.salt2);
+    this.x = toBig(sha256(this.salt2, crypto.pbkdf2Sync(ph1, this.salt1, 100000, 64, 'sha512'), this.salt2));
+    this.v = powmod(g, this.x, p); this.k = toBig(sha256(P, fromBig(g, 256)));
+    this.b = toBig(rnd(256)) % p; this.B = (this.k * this.v + powmod(g, this.b, p)) % p; this.srpId = 0x0102030405060708n;
+    const algo = Buffer.concat([u32(0x3a912d4a), tlBytes(this.salt1), tlBytes(this.salt2), u32(3), tlBytes(P)]);
+    return Buffer.concat([u32(0x957b50fb), u32(1 << 2), algo, tlBytes(fromBig(this.B, 256)), i64(this.srpId), algo, u32(0x004a8537), tlBytes(rnd(8))]);
+  }
+  checkSrp(srpId, A, M1) {
+    const P = this.goodPrime, p = toBig(P), g = 3n, gPad = fromBig(g, 256), Bb = fromBig(this.B, 256);
+    if (srpId !== this.srpId) return false;
+    const u = toBig(sha256(A, Bb));
+    const S = powmod(toBig(A) * powmod(this.v, u, p) % p, this.b, p);
+    const hp = sha256(P), hg = sha256(gPad);
+    const want = sha256(Buffer.from(hp.map((c, i) => c ^ hg[i])), sha256(this.salt1), sha256(this.salt2), A, Bb, sha256(fromBig(S, 256)));
+    return want.equals(Buffer.from(M1));
   }
   // Returns a WebSocket class bound to this DC.
   socketClass() {
@@ -82,43 +139,45 @@ export class FakeDC {
         return plain(Buffer.concat([u32(0xd0e8075c), this.nonce, this.serverNonce, tlBytes(ige(ans, this.tk, this.tiv, false))])); }
       if (id === 0xf5045f1f) { r.raw(32); const cdh = ige(Buffer.from(r.bytes()), this.tk, this.tiv, true); const rc = new R(cdh.subarray(20)); rc.u32(); rc.raw(32); rc.i64(); const gB = rc.bytes();
         this.authKey = fromBig(powmod(toBig(gB), this.a, toBig(this.P)), 256);
+        this.keys.set(sha1(this.authKey).readBigUInt64LE(12), this.authKey);
+        this.authKeyDc.set(this.authKey.toString('hex'), this.dcId);
         const nh1 = sha1(this.newNonce, Buffer.from([1]), sha1(this.authKey).subarray(0, 8)).subarray(4, 20);
-        this.salt = xor(this.newNonce.subarray(0, 8), this.serverNonce.subarray(0, 8)); this.log.push('set_client_DH_params');
+        this.log.push('set_client_DH_params');
         return plain(Buffer.concat([u32(0x3bcbf734), this.nonce, this.serverNonce, nh1])); }
       throw new Error('unexpected plain message ' + id.toString(16));
     }
     // encrypted client message (x = 0)
-    const ak = this.authKey, mk = pkt.subarray(8, 24);
+    const ak = this.keys.get(pkt.readBigUInt64LE(0));
+    if (!ak) throw new Error('unknown auth key');
+    const mk = pkt.subarray(8, 24);
     const A = sha256(mk, ak.subarray(0, 36)), B = sha256(ak.subarray(40, 76), mk);
     const dec = ige(pkt.subarray(24), Buffer.concat([A.subarray(0, 8), B.subarray(8, 24), A.subarray(24, 32)]), Buffer.concat([B.subarray(0, 8), A.subarray(8, 24), B.subarray(24, 32)]), true);
     if (!sha256(ak.subarray(88, 120), dec).subarray(8, 24).equals(mk)) throw new Error('client msg_key');
     const clientSalt = dec.subarray(0, 8), sessionId = dec.subarray(8, 16), outerId = dec.readBigInt64LE(16), len = dec.readUInt32LE(28);
     let body = dec.subarray(32, 32 + len), reqMsgId = outerId;
-    // Unwrap a client container (acks + request).
     if (body.readUInt32LE(0) === 0x73f1f8dc) { const n = body.readUInt32LE(4); let off = 8, found = null;
       for (let i = 0; i < n; i++) { const id = body.readBigInt64LE(off), l = body.readUInt32LE(off + 12), b = body.subarray(off + 16, off + 16 + l); off += 16 + l;
         if (b.readUInt32LE(0) === 0x62d6b459) this.log.push('acks'); else { found = b; reqMsgId = id; } }
       body = found; }
     const item = (b, s) => Buffer.concat([i64(((BigInt(Date.now()) << 32n) / 1000n) | (serverMsgId++ << 2n) | 1n), u32(s), u32(b.length), b]);
+    if (!this.salts.has(ak)) this.salts.set(ak, rnd(8));
+    const salt = this.salts.get(ak);
     let container;
-    if (!this.saltFixed) {
-      // First encrypted message: tell the client its salt is wrong.
-      this.saltFixed = true; const newSalt = rnd(8); this.badSalt = Buffer.from(clientSalt); this.salt = newSalt; this.log.push('bad_server_salt');
-      container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xedab447b), i64(reqMsgId), u32(1), u32(48), newSalt]), 2)]);
-    } else if (!clientSalt.equals(this.salt)) { throw new Error('client kept the old salt');
+    if (!clientSalt.equals(salt)) {
+      this.log.push('bad_server_salt');
+      container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xedab447b), i64(reqMsgId), u32(1), u32(48), salt]), 2)]);
     } else if (body.readUInt32LE(0) === 0x7abe77ec) {
       const pingId = body.readBigInt64LE(4); this.log.push('ping');
-      const nsc = Buffer.concat([u32(0x9ec20908), i64(reqMsgId), i64(0x1234n), this.salt]);
+      const nsc = Buffer.concat([u32(0x9ec20908), i64(reqMsgId), i64(0x1234n), salt]);
       const pong = Buffer.concat([u32(0x347773c5), i64(reqMsgId), i64(pingId)]);
       container = Buffer.concat([u32(0x73f1f8dc), u32(2), item(nsc, 1), item(pong, 2)]);
     } else {
-      // Any other request: rpc_result with a gzip_packed answer echoing the request.
-      this.log.push('rpc 0x' + body.readUInt32LE(0).toString(16));
-      const answer = Buffer.concat([u32(0x997275b5), Buffer.from(body)]);
-      const gz = Buffer.concat([u32(0x3072cfa1), tlBytes(zlib.gzipSync(answer))]);
-      container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xf35c6d01), i64(reqMsgId), gz]), 3)]);
+      const ans = this.answer(body);
+      const payload = ans.error ? Buffer.concat([u32(0x2144ca19), u32(ans.error[0]), tlBytes(Buffer.from(ans.error[1]))])
+        : Buffer.concat([u32(0x3072cfa1), tlBytes(zlib.gzipSync(ans.result))]);
+      container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xf35c6d01), i64(reqMsgId), payload]), 3)]);
     }
-    let plainText = Buffer.concat([this.salt, sessionId, i64(((BigInt(Date.now()) << 32n) / 1000n) | 1n), u32(3), u32(container.length), container]);
+    let plainText = Buffer.concat([salt, sessionId, i64(((BigInt(Date.now()) << 32n) / 1000n) | 1n), u32(3), u32(container.length), container]);
     plainText = Buffer.concat([plainText, rnd(12 + (16 - (plainText.length + 12) % 16) % 16)]);
     const smk = sha256(ak.subarray(96, 128), plainText).subarray(8, 24);
     const SA = sha256(smk, ak.subarray(8, 44)), SB = sha256(ak.subarray(48, 84), smk);
