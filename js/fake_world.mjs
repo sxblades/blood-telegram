@@ -583,6 +583,14 @@ export class FakeWorld {
         if (!/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(q.username)) throw { error: [400, 'USERNAME_INVALID'] };
         return [...this.users.values()].some((u) => !u.self && u.username?.toLowerCase() === q.username.toLowerCase()) ? { _: 'boolFalse' } : ok;
       }
+      case 'channels.checkUsername': case 'channels.updateUsername': {
+        const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))), low = q.username.toLowerCase();
+        if (q.username && !/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(q.username)) return { error: [400, 'USERNAME_INVALID'] };
+        const taken = [...this.users.values()].some((u) => u.username?.toLowerCase() === low) || [...this.channels].some(([id, x]) => id !== c && x !== c && x.username?.toLowerCase() === low);
+        if (q._ === 'channels.checkUsername') return taken ? { _: 'boolFalse' } : ok;
+        if (taken && q.username) return { error: [400, 'USERNAME_OCCUPIED'] };
+        c.username = q.username || undefined; return ok;
+      }
       case 'account.updateUsername': {
         if ([...this.users.values()].some((u) => !u.self && u.username?.toLowerCase() === q.username.toLowerCase())) throw { error: [400, 'USERNAME_OCCUPIED'] };
         this.users.get(SELF).username = q.username || undefined; return this.userTL(SELF);

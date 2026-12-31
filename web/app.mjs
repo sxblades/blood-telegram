@@ -1515,15 +1515,31 @@ function adminSheet(chat, m, isAdmin, bits, rank) {
 }
 function editChatInfo(k, about) {
   const p = peer(k);
+  const pub = k[0] === 'h' && p.admin;
   const sheet = modal(`<h3>${t('editChat')}</h3><input id="ec-title" value="${esc(p.name)}"><textarea id="ec-about" rows="3" placeholder="${t('description')}">${esc(about || '')}</textarea>
+    ${pub ? `<label class="item"><span class="k">${t(p.broadcast ? 'channelType' : 'groupType')}<small>${t('publicLinkNote')}</small></span></label><div style="display:flex;align-items:center;gap:4px;padding:0 16px">t.me/<input id="ec-user" value="${esc(p.username || '')}" placeholder="${t('privateChat')}" maxlength="32"></div><small id="ec-user-s" class="muted" style="padding:0 16px"></small>` : ''}
     <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
   sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  const ui0 = sheet.querySelector('#ec-user'), us = sheet.querySelector('#ec-user-s');
+  let userOk = true, ut;
+  if (ui0) ui0.oninput = () => {
+    clearTimeout(ut); const v = ui0.value.trim(); userOk = !v || v === (p.username || '');
+    us.textContent = !v ? t('privateNote') : v === (p.username || '') ? '' : t('checking');
+    if (!v || v === (p.username || '')) return;
+    ut = setTimeout(async () => {
+      try { userOk = await tg.checkChatUsername(core, s, p, v); if (ui0.value.trim() === v) us.textContent = userOk ? t('usernameFree', v) : t('usernameTaken'); }
+      catch (err) { userOk = false; if (ui0.value.trim() === v) us.textContent = /INVALID/.test(err.message) ? t('usernameInvalid') : friendly(err.message); }
+    }, 300);
+  };
   sheet.querySelector('[data-x="ok"]').onclick = async () => {
     const title = sheet.querySelector('#ec-title').value.trim(), ab = sheet.querySelector('#ec-about').value.trim(); if (!title) return;
+    const un = ui0 ? ui0.value.trim() : (p.username || '');
+    if (ui0 && un !== (p.username || '') && !userOk) { toast(us.textContent || t('usernameTaken')); return; }
     $('modal').hidden = true;
     try {
       if (title !== p.name) applyEvents(await tg.editTitle(core, s, p, title));
       if (ab !== (about || '')) await tg.editAbout(core, s, p, ab);
+      if (ui0 && un !== (p.username || '')) { await tg.setChatUsername(core, s, p, un); p.username = un; }
       p.name = title; renderChats(); if (st.open === k) renderHead(); showInfo();
     } catch (err) { toast(err.message); }
   };

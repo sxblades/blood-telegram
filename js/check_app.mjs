@@ -1360,5 +1360,29 @@ click($('ctx').querySelector('[data-a="readAll"]'));
 await until('folder read', () => !world.dialogs.get('c9').unread && !world.dialogs.get('h400').unread && !T.app.st.dialogs.get('c9').unread);
 check('every chat in the folder is read, others stay unread', world.dialogs.get('u42').unread === 1 && T.app.st.dialogs.get('u42').unread === 1);
 
+// a supergroup's public link: checked as it is typed, saved, then made private again
+await T.app.openChat('h400', { topic: 1 }); T.app.st.peers.get('h400').admin = true; T.app.showInfo();
+await until('edit chat', () => $('adm-edit'));
+click($('adm-edit'));
+await until('public link field', () => $('ec-user'));
+$('ec-user').value = 'grace_h'; $('ec-user').dispatchEvent(new w.Event('input'));
+await until('taken', () => $('ec-user-s').textContent === 'This username is taken');
+click($('modal').querySelector('[data-x="ok"]'));
+check('a taken link is not saved', !$('modal').hidden && !world.channels.get(400n).username);
+$('ec-user').value = 'blood_dev'; $('ec-user').dispatchEvent(new w.Event('input'));
+await until('free', () => $('ec-user-s').textContent === '@blood_dev is available');
+click($('modal').querySelector('[data-x="ok"]'));
+await until('public link saved', () => world.channels.get(400n).username === 'blood_dev' && T.app.st.peers.get('h400').username === 'blood_dev');
+check('make a supergroup public with a link', true);
+await until('edit chat 2', () => $('adm-edit'));
+click($('adm-edit'));
+await until('public link field 2', () => $('ec-user')?.value === 'blood_dev');
+$('ec-user').value = ''; $('ec-user').dispatchEvent(new w.Event('input'));
+check('an empty link says the chat will be private', $('ec-user-s').textContent.includes('private'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('private again', () => !world.channels.get(400n).username && !T.app.st.peers.get('h400').username);
+check('make it private again', !T.app.st.peers.get('h400').username);
+$('info').hidden = true;
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

@@ -464,6 +464,14 @@ export async function checkUsername(core, s, name) {
   const r = await s.invoke(build(core, (a, b) => core.e.tg_req_check_username(...putStr(core, name), a, b)));
   return new DataView(r.buffer, r.byteOffset, 4).getUint32(0, true) === 0x997275b5;
 }
+/// The same for a channel or supergroup's public link.
+export async function checkChatUsername(core, s, peer, name) {
+  const r = await s.invoke(build(core, (a, b) => core.e.tg_req_check_chat_username(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, name), a, b)));
+  return new DataView(r.buffer, r.byteOffset, 4).getUint32(0, true) === 0x997275b5;
+}
+export async function setChatUsername(core, s, peer, name) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_update_chat_username(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, name), a, b)));
+}
 export async function setUsername(core, s, name) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_update_username(...putStr(core, name), a, b)));
 }

@@ -2143,3 +2143,18 @@ pub fn req_set_discussion(id: i64, access_hash: i64, group_id: i64, group_hash: 
     tgproto.tl.fns.ChannelsSetDiscussionGroup { broadcast: input_channel(id, access_hash), group }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- a channel's or supergroup's public link ----------
+
+pub fn req_check_chat_username(id: i64, access_hash: i64, name: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsCheckUsername { channel: input_channel(id, access_hash), username: name.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+/// Sets the public link t.me/<name>; an empty name makes the chat private.
+pub fn req_update_chat_username(id: i64, access_hash: i64, name: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsUpdateUsername { channel: input_channel(id, access_hash), username: name.clone() }.write(mut b)
+    vec_of(move b)
+}
