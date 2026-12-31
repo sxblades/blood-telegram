@@ -213,6 +213,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .fab.new { right: 16px; bottom: 44px; left: auto; background: var(--accent); color: #fff; font-size: 20px; z-index: 5; position: absolute; }
 #new-menu { bottom: 96px; right: 16px; }
 #attach-menu { bottom: 62px; right: 60px; }
+#msgs .unread-sep { list-style: none; text-align: center; margin: 8px -12px; padding: 4px; background: var(--side); opacity: .9; font-size: 13px; color: var(--muted); }
 .dl-btn { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; font-size: 22px; display: grid; place-items: center; line-height: 1; }
 .dl-btn small { font-size: 10px; display: block; }
 .photo, .video { position: relative; }

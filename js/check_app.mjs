@@ -69,6 +69,7 @@ click(row('Grace'));
 await until('history', () => bubbles().length === 4);
 check('own messages on the right, also the one sent without the out flag', bubbles().map((b) => b.classList.contains('out')).join() === 'true,false,true,false');
 check('date separators', $$('#msgs .day').length >= 1);
+check('"Unread messages" sits above the first unread message', $('msgs').querySelector('.unread-sep')?.textContent === 'Непрочитанные сообщения' && $('msgs').querySelector('.unread-sep').nextElementSibling?.classList.contains('msg') && !$('msgs').querySelector('.unread-sep').nextElementSibling.classList.contains('out'));
 await until('photo', () => $('msgs').querySelector('.photo img'), 30000);
 check('photo from DC2 shows', $('msgs').querySelector('.photo img').src.startsWith('blob:') && dc.log.includes('importAuthorization'));
 await until('read', () => world.dialogs.get('u42').unread === 0);

@@ -303,6 +303,7 @@ function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on
 // ---------- opening a chat ----------
 async function openChat(k, { around = 0, topic = 0 } = {}) {
   closePopups();
+  if (st.open !== k) st.unreadFrom = 0;
   st.topic = topic || null;
   if (peer(k)?.forum && !st.topic) return showTopics(k);
   if (st.open && st.open !== k && !st.edit) saveDraft(st.open, $('text').value);
@@ -337,7 +338,11 @@ async function openChat(k, { around = 0, topic = 0 } = {}) {
     for (const m of res.messages) c.byId.set(m.id, m);
     c.all = res.messages.length < 50; c.detached = !!around; c.loaded = true;
   }
+  // "Unread messages" sits above the first message I haven't read, and the chat opens there.
+  const dd = st.dialogs.get(k);
+  st.unreadFrom = !around && dd?.unread ? (sorted(k).find((m) => !m.out && m.id > dd.read_inbox_max_id)?.id || 0) : 0;
   renderMessages(true);
+  if (st.unreadFrom) $('msgs').querySelector('.unread-sep')?.scrollIntoView?.({ block: 'start' });
   if (around) jumpTo(around); else markRead();
   if (canWrite(k)) $('text').focus();
 }
@@ -383,6 +388,7 @@ function renderMessages(toBottom = false) {
     if (group && group.length > 1 && group.at(-1) !== m) return;
     const day = ui.dayKey(m.date);
     if (day !== lastDay) { html += `<li class="day">${esc(ui.dayLabel(m.date))}</li>`; lastDay = day; }
+    if (st.unreadFrom && (m.id === st.unreadFrom || (group && group[0].id === st.unreadFrom))) html += `<li class="unread-sep"><span>${t('unreadMessages')}</span></li>`;
     const next = list[i + 1];
     const last = !next || next.from !== m.from || next.out !== m.out || next.service || ui.dayKey(next.date) !== day || next.date - m.date > 300;
     const prev = list[i - 1];
