@@ -350,7 +350,7 @@ export class FakeWorld {
           (d.sched ||= []).push(m);
           return { _: 'updates', updates: [{ _: 'updateNewScheduledMessage', message: this.msgTL(peer, m) }], users: [], chats: [], date: this.now(), seq: 0 };
         }
-        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id, ...(q.reply_to.reply_to_peer_id ? { replyPeer: this.keyOf(q.reply_to.reply_to_peer_id) } : {}), ...(q.reply_to.quote_text ? { quote: q.reply_to.quote_text, quoteOffset: q.reply_to.quote_offset } : {}) } : {}) };
+        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.send_as ? { from: this.keyOf(q.send_as) } : {}), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id, ...(q.reply_to.reply_to_peer_id ? { replyPeer: this.keyOf(q.reply_to.reply_to_peer_id) } : {}), ...(q.reply_to.quote_text ? { quote: q.reply_to.quote_text, quoteOffset: q.reply_to.quote_offset } : {}) } : {}) };
         if (peer === 'h400' && m.reply) {
           // In a forum a reply lands in the replied message's topic; replying to a topic's first message starts there.
           const to = d.msgs.find((x) => x.id === m.reply), root = to?.service?._ === 'messageActionTopicCreate';
@@ -458,6 +458,11 @@ export class FakeWorld {
         });
         return { _: 'updates', updates: ups, ...this.related([to, from], d.msgs.map((m) => [to, m])), date: this.now(), seq: 0 };
       }
+      case 'channels.getSendAs': {
+        const k = this.keyOf(q.peer), list = k === 'h200' ? ['u' + SELF, 'h100'] : ['u' + SELF];
+        return { _: 'channels.sendAsPeers', peers: list.map((x) => ({ _: 'sendAsPeer', peer: peerTL(x) })), chats: list.filter((x) => x[0] === 'h').map((x) => this.chatTL(x)), users: [this.userTL(SELF)] };
+      }
+      case 'messages.saveDefaultSendAs': { (this.defaultSendAs ||= {})[this.keyOf(q.peer)] = this.keyOf(q.send_as); return ok; }
       case 'messages.getMessageReactionsList': {
         const k = this.keyOf(q.peer), m = this.findMsg(k, q.id), want = q.reaction?.emoticon;
         const list = (m?.reactors || []).filter(([, e]) => !want || e === want).slice(0, q.limit);

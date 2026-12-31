@@ -1646,6 +1646,24 @@ check('contacts by name are alphabetical', ctNames.join() === [...ctNames].sort(
 click($('settings').querySelector('[data-sort="seen"]'));
 $('settings').hidden = true;
 
+// send as: in a group where I run a channel, the avatar next to the field picks who writes, and the message goes as that channel
+await T.app.openChat('h200');
+await until('send-as button', () => !$('send-as').hidden);
+click($('send-as'));
+await until('send-as list', () => $$('#send-as-pop [data-as]').length === 2);
+click($('send-as-pop').querySelector('[data-as="h100"]'));
+await until('saved send-as', () => world.defaultSendAs?.h200 === 'h100');
+$('text').value = 'от имени канала'; submit($('composer'));
+await until('sent as the channel', () => world.dialogs.get('h200').msgs.at(-1)?.text === 'от имени канала');
+check('a message in the group goes as the chosen channel', world.dialogs.get('h200').msgs.at(-1).from === 'h100');
+click($('send-as'));
+await until('send-as list 2', () => $$('#send-as-pop [data-as]').length === 2);
+click($('send-as-pop').querySelector('[data-as="u1000"]'));
+await until('back to me', () => world.defaultSendAs.h200 === 'u1000');
+check('and back to my own account', true);
+await T.app.openChat('u42');
+check('a private chat has no send-as button', $('send-as').hidden);
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();

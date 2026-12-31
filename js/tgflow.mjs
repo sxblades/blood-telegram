@@ -111,9 +111,11 @@ export function events(core, data) {
 /// entities: [{ type, offset, length, url? }] in UTF-16 units, as Telegram counts them.
 /// quote: { text, offset } — the part of the replied message to quote.
 /// silent: the others get it without sound; noPreview: no link preview.
-export async function sendText(core, s, peer, message, { replyTo = 0, entities = [], quote = null, replyPeer = null, silent = false, noPreview = false } = {}) {
+export async function sendText(core, s, peer, message, { replyTo = 0, entities = [], quote = null, replyPeer = null, silent = false, noPreview = false, sendAs = null } = {}) {
   const rid = randomId(), ents = entities.length ? JSON.stringify(entities) : '';
-  const res = replyPeer && replyTo
+  const res = sendAs
+    ? await s.invoke(build(core, (a, b) => core.e.tg_req_send_as(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), (silent ? 1 : 0) | (noPreview ? 2 : 0), ...peerArgs(sendAs), a, b)))
+    : replyPeer && replyTo
     ? await s.invoke(build(core, (a, b) => core.e.tg_req_send_reply_in(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), ...peerArgs(replyPeer), a, b)))
     : quote?.text && replyTo
     ? await s.invoke(build(core, (a, b) => core.e.tg_req_send_quoted(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), ...putStr(core, quote.text), quote.offset || 0, a, b)))
@@ -374,6 +376,14 @@ export async function searchMembers(core, s, peer, q, limit = 50) {
 /// Who reacted to a message: { count, reactors: [{peer, emoji, date, my}], peers, next }; emoji narrows it to one reaction.
 export async function reactors(core, s, peer, msgId, { emoji = '', offset = '', limit = 100 } = {}) {
   return json(core, core.e.tg_reactors_json, await s.invoke(build(core, (a, b) => core.e.tg_req_reactors(...peerArgs(peer), msgId, ...putStr(core, emoji), ...putStr(core, offset), limit, a, b))));
+}
+
+/// Who I can write as in a group: { keys, roles ('premium' where Premium is needed), peers }.
+export async function sendAsList(core, s, peer) {
+  return json(core, core.e.tg_send_as_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_send_as(...peerArgs(peer), a, b))));
+}
+export async function saveSendAs(core, s, peer, as) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_save_send_as(...peerArgs(peer), ...peerArgs(as), a, b)));
 }
 
 /// Installed sticker sets: [{ id, access_hash, title, count }]; stickerSet() adds { stickers }.

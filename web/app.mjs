@@ -466,6 +466,7 @@ async function openChat(k, { around = 0, topic = 0, saved = '' } = {}) {
   loadScheduled(k);
   loadPinned(k);
   loadPeerBar(k);
+  loadSendAs(k);
   st.open = k; st.reply = null; st.replyPeer = null; st.edit = null; st.selected = null; showBar(); $('select-bar').hidden = true; $('msgs').classList.remove('selecting');
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
@@ -926,6 +927,31 @@ function showPinnedList() {
   };
 }
 
+/// "Send as": in a supergroup where I can also write as a channel I run, an avatar left of the field picks who writes.
+async function loadSendAs(k) {
+  const btn = $('send-as'); btn.hidden = true; $('send-as-pop').hidden = true;
+  const p = peer(k); if (k[0] !== 'h' || p?.broadcast || !canWrite(k)) return;
+  try {
+    const r = st.sendAsCache?.[k] || await tg.sendAsList(core, s, p); addPeers(r.peers);
+    (st.sendAsCache ||= {})[k] = r;
+    if (st.open !== k || r.keys.length < 2) return;
+    if (!(st.sendAs ||= {})[k]) { const f = await tg.fullChat(core, s, p).catch(() => null); st.sendAs[k] = f?.send_as || st.me; }
+    if (st.open !== k) return;
+    const draw = () => { btn.innerHTML = avatar(st.sendAs[k], 'small'); fillAvatars(btn); btn.title = nameOf(st.sendAs[k]); };
+    draw(); btn.hidden = false;
+    btn.onclick = () => {
+      const pop = $('send-as-pop');
+      pop.innerHTML = `<div class="set-title">${t('sendAsTitle')}</div>` + r.keys.map((x, i) => `<button data-as="${esc(x)}" ${r.roles[i] === 'premium' ? 'disabled' : ''}>${avatar(x, 'small')}<span>${esc(x === st.me ? nameOf(st.me) : nameOf(x))}<small>${x === st.me ? t('personalAccount') : r.roles[i] === 'premium' ? 'Premium' : esc(ui.statusText(peer(x)))}</small></span>${st.sendAs[k] === x ? ' ✓' : ''}</button>`).join('');
+      fillAvatars(pop); pop.hidden = false;
+      for (const b of pop.querySelectorAll('[data-as]')) b.onclick = async () => {
+        pop.hidden = true; const x = b.dataset.as, before = st.sendAs[k];
+        st.sendAs[k] = x; draw();
+        try { await tg.saveSendAs(core, s, p, x === st.me ? { is_self: true } : peer(x)); } catch (err) { st.sendAs[k] = before; draw(); toast(friendly(err)); }
+      };
+    };
+  } catch {}
+}
+
 /// The bar over a chat with someone new: Report spam, Add contact, Block, ✕.
 function loadPeerBar(k) {
   $('peer-bar').hidden = true;
@@ -1091,7 +1117,7 @@ function onShortcut(e) {
   }
 }
 
-function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'sticker-menu', 'new-menu', 'mention-pop', 'attach-menu', 'fmt-bar']) $(id).hidden = true; }
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'sticker-menu', 'send-as-pop', 'new-menu', 'mention-pop', 'attach-menu', 'fmt-bar']) $(id).hidden = true; }
 
 // ---------- formatting the selected text ----------
 // The composer writes Markdown (**bold**, __italic__, ~~strike~~, `code`, ||spoiler||, [text](url));
@@ -1337,9 +1363,10 @@ async function send({ silent = false } = {}) {
   const replyTo = replyTarget(), quote = st.reply ? st.quote : null, replyPeer = st.reply && st.replyPeer && st.replyPeer !== k ? peer(st.replyPeer) : null;
   st.reply = null; st.quote = null; st.replyPeer = null; showBar();
   try {
-    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote, replyPeer, silent, noPreview });
+    const as = st.sendAs?.[k] && st.sendAs[k] !== st.me ? peer(st.sendAs[k]) : null;
+    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote, replyPeer, silent, noPreview, sendAs: as });
     const sent = res.events.find((e) => e.kind === 'sent');
-    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, reply_peer: replyPeer?.key || '', quote: quote?.text || '', reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
+    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: as ? as.key : st.me, text, entities, reply_to: replyTo, reply_peer: replyPeer?.key || '', quote: quote?.text || '', reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
     applyEvents(res);
     tg.typing(core, s, p, true).catch(() => {});
   } catch (err) { toast(err.message); $('text').value = raw; }
