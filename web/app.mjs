@@ -295,7 +295,26 @@ function renderFolders() {
     const n = [...st.dialogs.values()].filter((d) => d.folder === 0 && inFilter(d, f.id) && d.unread && !d.muted).length;
     return `<button data-f="${f.id}" class="${st.filter === f.id ? 'on' : ''}">${esc(f.title)}${n ? `<span class="n">${n}</span>` : ''}</button>`;
   }).join('');
-  for (const b of el.children) b.onclick = () => { st.filter = Number(b.dataset.f); renderFolders(); renderChats(); };
+  for (const b of el.children) {
+    b.onclick = () => { st.filter = Number(b.dataset.f); renderFolders(); renderChats(); };
+    b.oncontextmenu = (e) => { e.preventDefault(); folderMenu(e, (d) => d.folder === 0 && inFilter(d, Number(b.dataset.f)), Number(b.dataset.f)); };
+  }
+}
+/// Right-click on a folder tab (or the archive's ⋯): mark every chat in it read, or edit the folder.
+function folderMenu(e, pick, fid = 0) {
+  const ctx = $('ctx');
+  ctx.innerHTML = `<button data-a="readAll">✓ ${t('markAllRead')}</button>${fid ? `<button data-a="editFolder">✎ ${t('editFolder')}</button>` : ''}`;
+  ctx.hidden = false; ctx.style.left = Math.max(0, (e.clientX || 10)) + 'px'; ctx.style.top = Math.max(0, (e.clientY || 10)) + 'px';
+  ctx.querySelector('[data-a="readAll"]').onclick = () => { closePopups(); markAllRead(pick); };
+  const ed = ctx.querySelector('[data-a="editFolder"]');
+  if (ed) ed.onclick = () => { closePopups(); st.editFilter = structuredClone(st.filters.find((f) => f.id === fid)); for (const w of ['include', 'exclude', 'pinned']) st.editFilter[w] = st.editFilter[w].map((k) => k === 'self' ? st.me : k); showSettings('folder'); };
+}
+async function markAllRead(pick) {
+  const list = [...st.dialogs.entries()].filter(([, d]) => pick(d) && (d.unread || d.mentions || d.unread_mark));
+  for (const [k, d] of list) {
+    try { await tg.readHistory(core, s, peer(k) || { is_self: true }, d.top_message); d.unread = 0; d.mentions = 0; d.unread_mark = false; } catch (err) { toast(err.message); break; }
+  }
+  renderChats(); renderFolders();
 }
 function inFilter(d, id) {
   if (!id) return true;
@@ -339,7 +358,7 @@ function renderChats() {
   const total = [...st.dialogs.values()].filter((d) => !d.muted).reduce((n, d) => n + d.unread, 0);
   document.title = (total ? `(${total}) ` : '') + 'Telegram on Blood';
 }
-function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on; renderChats(); }
+function showArchive(on) { st.folder = on ? 1 : 0; $('archive-bar').hidden = !on; renderChats(); renderFolders(); }
 
 // ---------- opening a chat ----------
 async function openChat(k, { around = 0, topic = 0 } = {}) {
@@ -2527,6 +2546,7 @@ function wire() {
   };
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
   $('archive-gear').onclick = () => archiveSettings();
+  $('archive-bar').oncontextmenu = (e) => { e.preventDefault(); folderMenu(e, (d) => d.folder === 1); };
   let deb; $('search').oninput = (e) => { clearTimeout(deb); deb = setTimeout(() => runSearch(e.target.value.trim()), 250); };
   $('search-back').onclick = () => { $('search').value = ''; runSearch('', { close: true }); };
   $('topic-back').onclick = () => { if (st.open) showTopics(st.open); };

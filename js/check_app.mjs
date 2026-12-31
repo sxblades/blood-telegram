@@ -1351,5 +1351,14 @@ await until('unlinked', () => !world.channels.get(100n).linked && $('adm-disc')?
 check('unlink the discussion group', !$('info-linked'));
 world.channels.get(100n).creator = false; T.app.st.peers.get('h100').admin = false; $('info').hidden = true;
 
+// Mark all as read from a folder tab's menu: only that folder's chats
+for (const [k, n] of [['c9', 3], ['h400', 2], ['u42', 1]]) { T.app.st.dialogs.get(k).unread = n; world.dialogs.get(k).unread = n; }
+const workTab = $$('#folders [data-f]').find((b) => b.dataset.f === '2');
+workTab.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }));
+check('a folder tab has Mark all as read and Edit folder', $('ctx').querySelector('[data-a="readAll"]') && $('ctx').querySelector('[data-a="editFolder"]'));
+click($('ctx').querySelector('[data-a="readAll"]'));
+await until('folder read', () => !world.dialogs.get('c9').unread && !world.dialogs.get('h400').unread && !T.app.st.dialogs.get('c9').unread);
+check('every chat in the folder is read, others stay unread', world.dialogs.get('u42').unread === 1 && T.app.st.dialogs.get('u42').unread === 1);
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);
