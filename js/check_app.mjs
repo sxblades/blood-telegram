@@ -1300,5 +1300,22 @@ pick(saved);
 await until('chats after import', () => shown($('main')) && $$('#chats .row').length > 3);
 check('imported session opens the chats with no code and no new handshake', dc.log.filter((x) => x === 'req_pq_multi').length === hs);
 
+// clear history: a private chat for both sides, a supergroup for everyone; the chats stay in the list
+row('Linus').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+check('the chat menu has Clear history', $('ctx').querySelector('[data-a="clearHistory"]'));
+click($('ctx').querySelector('[data-a="clearHistory"]'));
+await until('clear sheet', () => !$('modal').hidden && $('clear-both'));
+$('clear-both').checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('cleared', () => world.cleared === 1 && !world.dialogs.get('u43').msgs.length);
+check('clear a private chat for both sides, and it stays in the list', world.lastRevoke === true && row('Linus'));
+await T.app.openChat('u43');
+check('the cleared chat opens empty', !bubbles().length);
+row('Blood Dev').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+click($('ctx').querySelector('[data-a="clearHistory"]'));
+await until('clear sheet 2', () => !$('modal').hidden && $('clear-all'));
+$('clear-all').checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('supergroup cleared', () => world.cleared === 2);
+check('clear a supergroup for everyone, as its admin', world.lastRevoke === true && row('Blood Dev'));
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

@@ -379,6 +379,15 @@ export async function archiveChat(core, s, peer, archived) {
 export async function markUnread(core, s, peer, unread) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_mark_unread(...peerArgs(peer), unread ? 1 : 0, a, b)));
 }
+/// Clears a chat's history and keeps the chat (revoke: for the other side too, or for all members in a supergroup I run).
+export async function clearHistory(core, s, peer, { revoke = false, maxId = 0 } = {}) {
+  for (let i = 0; i < 50; i++) {
+    const res = await s.invoke(build(core, (a, b) => core.e.tg_req_clear_history(...peerArgs(peer), maxId, revoke ? 1 : 0, a, b)));
+    if (peer.kind === 'channel') return;
+    const off = core.e.tg_affected_offset(...core.put(res)); core.release();
+    if (off <= 0) return;
+  }
+}
 /// Private chats: clears the history (for both sides when revoke). Groups and channels: leaves them.
 export async function deleteChat(core, s, peer, revoke = false) {
   if (peer.kind === 'user') await s.invoke(build(core, (a, b) => core.e.tg_req_delete_history(...peerArgs(peer), revoke ? 1 : 0, a, b)));

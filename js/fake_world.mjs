@@ -586,7 +586,12 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.markDialogUnread': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); d.unread = q.unread ? Math.max(1, d.unread) : 0; d.unreadMark = !!q.unread; return ok; }
-      case 'messages.deleteHistory': { const k = this.keyOf(q.peer); this.dialogs.delete(k); this.lastRevoke = q.revoke; return { _: 'messages.affectedHistory', pts: 1, pts_count: 1, offset: 0 }; }
+      case 'messages.deleteHistory': {
+        const k = this.keyOf(q.peer); this.lastRevoke = q.revoke;
+        if (q.just_clear) { const d = this.dialogs.get(k); if (d) { d.msgs = []; d.unread = 0; } this.cleared = (this.cleared || 0) + 1; return { _: 'messages.affectedHistory', pts: 1, pts_count: 1, offset: 0 }; }
+        this.dialogs.delete(k); return { _: 'messages.affectedHistory', pts: 1, pts_count: 1, offset: 0 };
+      }
+      case 'channels.deleteHistory': { const k = this.keyOf(q.channel), d = this.dialogs.get(k); if (d) d.msgs = d.msgs.filter((m) => m.id > q.max_id); this.lastRevoke = !!q.for_everyone; this.cleared = (this.cleared || 0) + 1; return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'channels.leaveChannel': { this.dialogs.delete(this.keyOf(q.channel)); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'messages.deleteChatUser': if (q.user_id._ === 'inputUser') { const c = this.chats.get(q.chat_id); c.users = (c.users || [SELF, 42n, 43n]).filter((u) => u !== q.user_id.user_id); return this.chatUpdates('c' + q.chat_id); } { this.dialogs.delete('c' + q.chat_id); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'messages.getSavedGifs': return { _: 'messages.savedGifs', hash: 0n, gifs: (this.savedGifIds ||= [4002n]).map((id) => this.docX(id, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]).document) };

@@ -2101,3 +2101,14 @@ pub fn req_add_contact_user(user_id: i64, user_hash: i64, first: str, last: str,
     tgproto.tl.fns.ContactsAddContact { add_phone_privacy_exception: share, id, first_name: first.clone(), last_name: last.clone(), phone: phone.clone() }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- clearing a chat's history ----------
+
+/// Clears the history and keeps the chat: private chats and basic groups (revoke: for both sides in a
+/// private chat), supergroups up to max_id (for_everyone: an admin clears it for all members).
+pub fn req_clear_history(kind: u32, id: i64, access_hash: i64, max_id: i32, revoke: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if kind == 3 { tgproto.tl.fns.ChannelsDeleteHistory { for_everyone: revoke, channel: input_channel(id, access_hash), max_id }.write(mut b) }
+    else { tgproto.tl.fns.MessagesDeleteHistory { just_clear: true, revoke, peer: input_peer(kind, id, access_hash), max_id: 0 }.write(mut b) }
+    vec_of(move b)
+}

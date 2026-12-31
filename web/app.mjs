@@ -1979,6 +1979,7 @@ function chatCtx(k, x, y) {
     [d.unread ? 'markRead' : 'markUnread', '✓', async () => { if (d.unread) { await tg.readHistory(core, s, p, d.top_message); d.unread = 0; d.mentions = 0; } else { await tg.markUnread(core, s, p, true); d.unread = Math.max(1, d.unread); } }],
     ...(k !== st.me ? [[d.muted ? 'unmute' : 'mute', '🔔', () => d.muted ? setMuted(k, false) : muteMenu(k, Number(ctx.style.left.replace('px', '')) || 10, Number(ctx.style.top.replace('px', '')) || 10)]] : []),
     ...(k !== st.me ? [[d.folder === 1 ? 'fromArchive' : 'toArchive', '🗄', async () => { await tg.archiveChat(core, s, p, d.folder !== 1); d.folder = d.folder === 1 ? 0 : 1; st.folderCount[1] = [...st.dialogs.values()].filter((z) => z.folder === 1).length; }]] : []),
+    ...(peer(k)?.broadcast ? [] : [['clearHistory', '🧹', () => confirmClearHistory(k)]]),
     [k[0] === 'u' ? 'deleteChat' : 'leave', '🗑', () => confirmDeleteChat(k)],
   ];
   const ctx = $('ctx');
@@ -1989,6 +1990,25 @@ function chatCtx(k, x, y) {
     closePopups();
     const item = items.find(([a]) => a === b.dataset.a);
     try { await item[2](); renderChats(); } catch (err) { toast(err.message); }
+  };
+}
+/// Clears a chat but keeps it in the list; in a private chat optionally for the other side too, in a supergroup I run for everyone.
+function confirmClearHistory(k) {
+  const p = peer(k) || { is_self: true }, d = st.dialogs.get(k);
+  const both = k[0] === 'u' && k !== st.me, all = k[0] === 'h' && p.admin;
+  const sheet = modal(`<h3>${t('clearHistory')}: ${esc(nameOf(k))}</h3><p>${t('clearHistoryNote')}</p>
+    ${both ? `<label class="item"><input type="checkbox" id="clear-both" class="switch"> ${t('alsoFor')} ${esc(nameOf(k))}</label>` : ''}${all ? `<label class="item"><input type="checkbox" id="clear-all" class="switch"> ${t('clearForAll')}</label>` : ''}
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('clearHistory')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const revoke = !!(sheet.querySelector('#clear-both')?.checked || sheet.querySelector('#clear-all')?.checked); $('modal').hidden = true;
+    try {
+      await tg.clearHistory(core, s, p, { revoke, maxId: d?.top_message || 0 });
+      const c = cache(k); c.byId.clear(); c.all = true;
+      if (d) { d.top = null; d.unread = 0; d.mentions = 0; }
+      if (st.open === k) renderMessages(true);
+      renderChats();
+    } catch (err) { toast(err.message); }
   };
 }
 function confirmDeleteChat(k) {
