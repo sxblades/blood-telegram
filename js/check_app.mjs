@@ -47,9 +47,16 @@ check('chat list shows Grace', $('chats').textContent.includes('Grace'));
 check('session saved locally', JSON.parse(w.localStorage.getItem('blood-telegram:session')).dc === 4);
 
 $('chats').children[0].dispatchEvent(new w.Event('click'));
-await until('history', () => $('msgs').querySelectorAll('li:not(.muted)').length === 2);
+await until('history', () => $('msgs').querySelectorAll('li:not(.muted)').length === 4);
 const items = [...$('msgs').children];
-check('history oldest first, own message on the right', items[0].className === '' && items[1].className === 'out');
+check('history oldest first; own messages on the right, also one sent from another device without the out flag',
+  items.map((li) => li.className).join(',') === 'out,,out,' && items[0].textContent.startsWith('с другого устройства'));
+await until('photo', () => $('msgs').querySelector('.photo img'), 30000);
+const img = $('msgs').querySelector('.photo img');
+const got = Buffer.from(await (await fetch(img.src)).arrayBuffer());
+check('photo from DC2 shows as an image with the right bytes', img.src.startsWith('blob:') && got.equals(dc.photo) && dc.log.includes('importAuthorization'));
+check('photo caption stays under the picture', items[3].textContent.includes('смотри'));
+check('DC2 key kept for the next visit', Object.keys(JSON.parse(w.localStorage.getItem('blood-telegram:media-keys'))).join() === '2');
 
 $('text').value = 'Пишу из браузера'; submit($('composer'));
 await until('send', () => dc.sent.length === 1);
@@ -71,7 +78,7 @@ check('reload reuses the saved key (no new handshake, no new code)', dc.log.filt
 
 const saved = w.localStorage.getItem('blood-telegram:session');
 $('logout').dispatchEvent(new w.Event('click'));
-check('log out forgets the session', w.localStorage.getItem('blood-telegram:session') === null && reloaded === 1);
+check('log out forgets the session and the file keys', w.localStorage.getItem('blood-telegram:session') === null && w.localStorage.getItem('blood-telegram:media-keys') === null && reloaded === 1);
 
 // Import the session.json that js/tg.mjs login writes (same shape) on a fresh page: no code, no new handshake.
 for (const id of ['chats', 'msgs', 'login-log']) $(id).textContent = '';

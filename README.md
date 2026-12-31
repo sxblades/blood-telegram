@@ -28,9 +28,9 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
-- `web/app.html` + `app.mjs` + `app.css` — the web client: sign-in (your own api_id/api_hash, phone, code, 2FA), chat list, history, sending, incoming messages live; the session stays in this browser's localStorage
+- `web/app.html` + `app.mjs` + `app.css` — the web client: sign-in (your own api_id/api_hash, phone, code, 2FA) or session import, chat list, history (own messages on the right, photos from any DC, other media as a type/size label), sending, incoming messages live; the session stays in this browser's localStorage
 - `js/check_app.mjs` — offline test of the web client in jsdom against the fake DC (sign-in, chats, history, send, pushed message, reload, log out)
-- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip (see bench/README.md)
+- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.19 MB (371 KB gzip) (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
 ## Build and check
@@ -54,8 +54,9 @@ The page asks for your own api_id and api_hash (my.telegram.org → API developm
 Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/session.json` under "Import session.json" on the sign-in screen: no code needed. The browser then uses the same auth key as the CLI. "log out" on the page only forgets it in that browser; the session stays active on Telegram's side.
 
 ## Next
-1. Older history on scroll, media placeholders → thumbnails, read marks, reconnect after network loss
-2. Move the remaining JS glue (session loop, tgflow) into Blood where it pays off
+1. Older history on scroll, document downloads, read marks, reconnect after network loss
+2. Bring the core size back down (photo/document decoding added about 90 KB gzip)
+3. Move the remaining JS glue (session loop, tgflow) into Blood where it pays off
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 

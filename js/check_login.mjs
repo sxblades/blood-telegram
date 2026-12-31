@@ -4,7 +4,7 @@
 // Usage: node check_login.mjs tgproto.wasm
 import fs from 'node:fs';
 import { loadCore } from './tgclient.mjs';
-import { login, openDc, dialogs, sendText, history, newMessages, peerKey, serviceMessages, loginCode } from './tgflow.mjs';
+import { login, openDc, dialogs, sendText, history, newMessages, peerKey, serviceMessages, loginCode, mediaLoader } from './tgflow.mjs';
 import { FakeDC } from './fake_dc.mjs';
 
 const dc = new FakeDC();
@@ -25,7 +25,21 @@ const { s } = await openDc({ core, ...opts, dc: r.dc, apiId: 12345, authKey: sav
 const list = await dialogs(core, s);
 console.log('dialogs:', list.map((d) => `${d.title}: ${d.last} (${d.unread} unread)`).join('; '));
 const hist = await history(core, s, list[0]);
-console.log('history:', hist.map((m) => `${m.out ? 'me' : m.fromName || m.from}: ${m.text}`).join(' | '));
+console.log('history:', hist.map((m) => `${m.out ? 'me' : m.fromName || m.from}: ${m.media ? '[' + m.media.type + '] ' : ''}${m.text}`).join(' | '));
+// The photo lives on DC2 while the account is on DC4: export/import authorization, then two 512 KB chunks.
+const fileKeys = new Map(), keys = { get: (n) => fileKeys.get(n), set: (n, k) => fileKeys.set(n, Uint8Array.from(k)) };
+const mopts = { core, WebSocket: opts.WebSocket, home: s, homeDc: r.dc, apiId: 12345, urlFor: opts.urlFor, extraPrime: opts.extraPrime, keys, log: opts.log };
+let media = mediaLoader(mopts);
+const jpeg = await media.photo(hist[0].media);
+console.log(`photo: ${jpeg.length} bytes from DC${hist[0].media.dc} in ${dc.fileChunks} chunks`);
+media.close();
+// A later visit reuses the DC2 key: no second export/import.
+const imports = dc.log.filter((x) => x === 'importAuthorization').length;
+media = mediaLoader(mopts);
+const again = await media.photo(hist[0].media);
+const reused = Buffer.from(again).equals(dc.photo) && dc.log.filter((x) => x === 'importAuthorization').length === imports;
+console.log('photo again with the saved DC2 key:', reused ? 'no new sign-in' : 'SIGNED IN AGAIN');
+media.close();
 await sendText(core, s, { kind: 'self' }, 'Привет из Blood');
 // An updateShortMessage as the server would push it.
 const upd = Buffer.concat([Buffer.from([0xf8, 0xc7, 0x3b, 0x31]), Buffer.alloc(4), Buffer.from([9, 0, 0, 0]), Buffer.from([42, 0, 0, 0, 0, 0, 0, 0]), Buffer.from([3, 0x68, 0x65, 0x79]), Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 0x50, 0x5a, 0x55, 0x69])]);
@@ -37,7 +51,8 @@ let noService = ''; try { await serviceMessages(core, s, list); } catch (err) { 
 s.close();
 
 console.log('server saw:', dc.log.join(' -> '));
-const ok = svc.length === 1 && loginCode(svc[0].text) === '54321' && noService.includes('777000') && hist.length === 2 && hist[0].out && hist[1].fromName === 'Grace' && hist[1].text === 'Привет из Blood' && peerKey(list[0]) === 'u42'
+const ok = svc.length === 1 && loginCode(svc[0].text) === '54321' && noService.includes('777000') && hist.length === 4 && hist[0].media?.type === 'photo' && hist[0].media.w === 800 && !hist[0].out && hist[1].out && hist[2].fromName === 'Grace' && hist[2].text === 'Привет из Blood' && hist[3].out
+  && Buffer.from(jpeg).equals(dc.photo) && dc.fileChunks === 4 && reused && dc.log.includes('importAuthorization') && peerKey(list[0]) === 'u42'
   && live.length === 1 && live[0].peer === 'u42' && live[0].text === 'hey' && r.dc === 4 && r.user.startsWith('user\t777000\tAda') && list.length === 1 && list[0].title === 'Grace' && list[0].last === 'Привет из Blood'
   && dc.sent.length === 1 && dc.sent[0][1] === 'Привет из Blood' && dc.log.includes('PHONE_MIGRATE') && dc.log.includes('checkPassword') && dc.apiId === 12345;
 console.log(ok ? 'LOGIN FLOW OK' : 'LOGIN FLOW FAIL');

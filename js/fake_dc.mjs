@@ -38,6 +38,9 @@ export class FakeDC {
     this.keyBlob = Buffer.concat([this.N, Buffer.from([this.E.length]), this.E]);
     this.log = []; this.keys = new Map(); this.salts = new Map(); this.authKeyDc = new Map();
     this.homeDc = 4; this.code = '12345'; this.password = 'hunter2'; this.sent = [];
+    // A 600 KB "JPEG" on DC2 so the client has to sign in there and fetch it in two chunks.
+    this.photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd(600 * 1024)]); this.photoRef = rnd(12);
+    this.exported = new Map(); this.imported = new Set(); this.fileChunks = 0;
   }
   // Answers to API requests (after unwrapping invokeWithLayer/initConnection).
   answer(body) {
@@ -68,15 +71,41 @@ export class FakeDC {
         const dialog = Buffer.concat([u32(0xfc89f7f3), u32(0), u32(0x59511722), i64(42n), u32(7), u32(0), u32(0), u32(2), u32(0), u32(0), u32(0), u32(0x99622c0c), u32(0)]);
         const message = Buffer.concat([u32(0xf901a47e), u32(0), u32(0), u32(7), u32(0x59511722), i64(42n), u32(1767150000), tlBytes(Buffer.from('Привет из Blood'))]);
         return { result: Buffer.concat([u32(0x2dfdd993), u32(0), u32(0x1cb5c415), u32(1), dialog, u32(0x1cb5c415), u32(1), message, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }
-      case 0x4423e6c5: { // messages.getHistory -> two messages from Grace, or a login code from 777000
+      case 0x4423e6c5: { // messages.getHistory -> Grace's chat, or a login code from 777000
         this.log.push('getHistory');
         if (r.u32() === 0xdde8a54c && r.i64() === 777000n) {
           const svc = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(777000n), i64(5n), tlBytes(Buffer.from('Telegram'))]);
           const m = Buffer.concat([u32(0xf901a47e), u32(1 << 8), u32(0), u32(30), u32(0x59511722), i64(777000n), u32(0x59511722), i64(777000n), u32(1767150030), tlBytes(Buffer.from('Login code: 54321. Do not give this code to anyone.'))]);
           return { result: Buffer.concat([u32(0x1d73e7ea), u32(0x1cb5c415), u32(1), m, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), svc]) }; }
-        const user = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(42n), i64(99n), tlBytes(Buffer.from('Grace'))]);
-        const msg = (id, out, t) => Buffer.concat([u32(0xf901a47e), u32((out ? 2 : 0) | (out ? 0 : 1 << 8)), u32(0), u32(id), ...(out ? [] : [u32(0x59511722), i64(42n)]), u32(0x59511722), i64(42n), u32(1767150000 + id), tlBytes(Buffer.from(t))]);
-        return { result: Buffer.concat([u32(0x1d73e7ea), u32(0x1cb5c415), u32(2), msg(8, true, 'и тебе привет'), msg(7, false, 'Привет из Blood'), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }
+        const grace = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(42n), i64(99n), tlBytes(Buffer.from('Grace'))]);
+        const me = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2 | (1 << 10)), u32(0), i64(777000n), i64(31337n), tlBytes(Buffer.from('Ada'))]);
+        const peer = Buffer.concat([u32(0x59511722), i64(42n)]);
+        // from: 42 (Grace), 777000 (the signed-in user, sent with no out flag), or null for an outgoing message.
+        const msg = (id, from, out, t, media = null) => Buffer.concat([u32(0xf901a47e), u32((out ? 2 : 0) | (from ? 1 << 8 : 0) | (media ? 1 << 9 : 0)), u32(0), u32(id),
+          ...(from ? [u32(0x59511722), i64(from)] : []), peer, u32(1767150000 + id), tlBytes(Buffer.from(t)), ...(media ? [media] : [])]);
+        const photo = Buffer.concat([u32(0xe216eb63), u32(1), u32(0xfb197a65), u32(0), i64(555n), i64(777n), tlBytes(this.photoRef), u32(1767150009),
+          u32(0x1cb5c415), u32(1), u32(0x75c78e60), tlBytes(Buffer.from('x')), u32(800), u32(600), u32(this.photo.length), u32(2)]);
+        const list = [msg(9, 42n, false, 'смотри', photo), msg(8, null, true, 'и тебе привет'), msg(7, 42n, false, 'Привет из Blood'), msg(6, 777000n, false, 'с другого устройства')];
+        return { result: Buffer.concat([u32(0x1d73e7ea), u32(0x1cb5c415), u32(list.length), ...list, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(2), grace, me]) }; }
+      case 0xe5bfffcd: { // auth.exportAuthorization
+        const dc = r.u32(); if (dc === this.keyDc) return { error: [400, 'DC_ID_INVALID'] };
+        const id = BigInt(this.exported.size + 1), token = rnd(32); this.exported.set(id, token); this.log.push('exportAuthorization');
+        return { result: Buffer.concat([u32(0xb434e2b8), i64(id), tlBytes(token)]) }; }
+      case 0xa57a7dad: { // auth.importAuthorization
+        const id = r.i64(), token = r.bytes();
+        if (!this.exported.get(id)?.equals(token)) return { error: [400, 'AUTH_BYTES_INVALID'] };
+        this.exported.delete(id); this.imported.add(this.keyHex); this.log.push('importAuthorization');
+        const user = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2 | (1 << 10)), u32(0), i64(777000n), i64(31337n), tlBytes(Buffer.from('Ada'))]);
+        return { result: Buffer.concat([u32(0x2ea2c0d4), u32(0), user]) }; }
+      case 0xbe5335be: { // upload.getFile
+        r.u32(); const loc = r.u32(); const pid = r.i64(), hash = r.i64(), ref = r.bytes(), size = r.bytes().toString(), offset = Number(r.i64()), limit = r.u32();
+        if (this.keyDc !== 2) return { error: [303, 'FILE_MIGRATE_2'] };
+        if (!this.imported.has(this.keyHex)) return { error: [401, 'AUTH_KEY_UNREGISTERED'] };
+        if (loc !== 0x40181ffe || pid !== 555n || hash !== 777n || size !== 'x') return { error: [400, 'LOCATION_INVALID'] };
+        if (!Buffer.from(ref).equals(this.photoRef)) return { error: [400, 'FILE_REFERENCE_EXPIRED'] };
+        if (offset % 4096 || (1 << 20) % limit) return { error: [400, 'LIMIT_INVALID'] };
+        this.fileChunks++; this.log.push('getFile');
+        return { result: Buffer.concat([u32(0x096a18d5), u32(0x007efe0e), u32(1767150009), tlBytes(this.photo.subarray(offset, offset + limit))]) }; }
       case 0xfef48f62: { // messages.sendMessage
         r.u32(); const peer = r.u32(); const extra = { 0x7da07ec9: 0, 0xdde8a54c: 16, 0x35a95cb9: 8, 0x27bcbbfc: 16 }[peer];
         if (extra === undefined) throw new Error('fake DC: unknown InputPeer ' + peer.toString(16));
@@ -184,6 +213,7 @@ export class FakeDC {
       const pong = Buffer.concat([u32(0x347773c5), i64(reqMsgId), i64(pingId)]);
       container = Buffer.concat([u32(0x73f1f8dc), u32(2), item(nsc, 1), item(pong, 2)]);
     } else {
+      this.keyHex = ak.toString('hex'); this.keyDc = this.authKeyDc.get(this.keyHex);
       const ans = this.answer(body);
       const payload = ans.error ? Buffer.concat([u32(0x2144ca19), u32(ans.error[0]), tlBytes(Buffer.from(ans.error[1]))])
         : Buffer.concat([u32(0x3072cfa1), tlBytes(zlib.gzipSync(ans.result))]);

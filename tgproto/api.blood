@@ -329,51 +329,128 @@ priv fn chat_names(chats: [tgproto.tl.enums.Chat], mut names: Map<str, str>) {
     }
 }
 
-priv fn message_line(m: tgproto.tl.enums.Message, names: Map<str, str>) -> str {
+priv fn photo_field(p: tgproto.tl.enums.Photo) -> str {
+    let .Photo(x) = p else { return "other|photo" }
+    // The largest size up to 800 px wide is plenty for a chat bubble and keeps downloads small.
+    let best = ""
+    let bw: i32 = 0
+    let bh: i32 = 0
+    let bsize: i32 = 0
+    for sz in x.sizes {
+        match sz {
+            .PhotoSize(v) => if v.w <= 800 && v.w > bw { best = v.r#type.clone(); bw = v.w; bh = v.h; bsize = v.size }
+            .PhotoSizeProgressive(v) => if v.w <= 800 && v.w > bw {
+                best = v.r#type.clone(); bw = v.w; bh = v.h
+                bsize = if v.sizes.len() > 0 { v.sizes[v.sizes.len() - 1] } else { 0 }
+            }
+            _ => {}
+        }
+    }
+    if best.is_empty() { return "other|photo" }
+    "photo|${x.dc_id}|${x.id}|${x.access_hash}|${std.enc.hex_str(x.file_reference)}|$best|$bw|$bh|$bsize"
+}
+
+priv fn doc_field(d: tgproto.tl.enums.Document, voice: bool, round: bool) -> str {
+    let .Document(x) = d else { return "other|file" }
+    let kind = "file"
+    let name = ""
+    let dur: i64 = 0
+    for a in x.attributes {
+        match a {
+            .DocumentAttributeFilename(v) => name = v.file_name.replace("|", "/").replace("\t", " ").replace("\n", " ")
+            .DocumentAttributeVideo(v) => {
+                kind = if round || v.round_message { "round" } else { "video" }
+                dur = v.duration.to_i64()
+            }
+            .DocumentAttributeAudio(v) => {
+                kind = if voice || v.voice { "voice" } else { "audio" }
+                dur = v.duration.to_i64()
+            }
+            .DocumentAttributeSticker(_) => kind = "sticker"
+            .DocumentAttributeAnimated(_) => kind = "gif"
+            _ => {}
+        }
+    }
+    "doc|$kind|${x.size}|$dur|${clean(x.mime_type).replace("|", "/")}|$name"
+}
+
+/// What a message carries besides text, as one tab-free field: "" for nothing,
+/// photo|dc|id|access_hash|file_reference_hex|size_type|w|h|bytes,
+/// doc|kind|bytes|duration|mime|file name, or other|label.
+priv fn media_field(m: Option<tgproto.tl.enums.MessageMedia>) -> str {
+    let .Some(media) = m else { return "" }
+    match media {
+        .MessageMediaEmpty(_) => ""
+        .MessageMediaWebPage(_) => ""
+        .MessageMediaPhoto(x) => if x.photo is .Some(p) { photo_field(p) } else { "other|photo" }
+        .MessageMediaDocument(x) => if x.document is .Some(d) { doc_field(d, x.voice, x.round) } else { "other|file" }
+        .MessageMediaGeo(_) => "other|location"
+        .MessageMediaGeoLive(_) => "other|live location"
+        .MessageMediaVenue(_) => "other|place"
+        .MessageMediaContact(_) => "other|contact"
+        .MessageMediaPoll(_) => "other|poll"
+        .MessageMediaDice(_) => "other|dice"
+        .MessageMediaStory(_) => "other|story"
+        .MessageMediaGame(_) => "other|game"
+        .MessageMediaInvoice(_) => "other|invoice"
+        _ => "other|media"
+    }
+}
+
+/// me is the key of the signed-in user (u123), or "" when unknown.
+priv fn message_line(m: tgproto.tl.enums.Message, names: Map<str, str>, me: str) -> str {
     match m {
         .Message(x) => {
             let peer = peer_key(x.peer_id)
+            let no_from = x.from_id.is_none()
             let from = if x.from_id is .Some(f) { peer_key(f) } else { peer.clone() }
             let who = names.lookup(from) ?? ""
             let text = clean(x.message)
-            if x.media.is_some() {
-                let t = "[media]"
-                if !text.is_empty() {
-                    t.push(" ")
-                    t.push(text)
-                }
-                text = t
-            }
-            let o: u64 = if x.out { 1 } else { 0 }
-            "msg\t$peer\t${x.id}\t$o\t${x.date}\t$from\t$who\t$text\n"
+            let media = media_field(x.media)
+            // Own message: the out flag, or sent by the signed-in user, or anything in Saved Messages without an author.
+            let mine = x.out || (!me.is_empty() && from == me) || (!me.is_empty() && peer == me && no_from)
+            let o: u64 = if mine { 1 } else { 0 }
+            "msg\t$peer\t${x.id}\t$o\t${x.date}\t$from\t$who\t$media\t$text\n"
         }
         .MessageService(x) => {
             let peer = peer_key(x.peer_id)
-            "msg\t$peer\t${x.id}\t0\t${x.date}\t\t\t[service message]\n"
+            "msg\t$peer\t${x.id}\t0\t${x.date}\t\t\t\t[service message]\n"
         }
         .MessageEmpty(_) => ""
     }
 }
 
-/// One line per message, newest first: msg \t peer \t id \t out \t date \t from \t from_name \t text.
+priv fn self_key(users: [tgproto.tl.enums.User]) -> str {
+    for u in users {
+        if u is .User(x) { if x.r#self { return "u${x.id}" } }
+    }
+    ""
+}
+
+/// One line per message, newest first: msg \t peer \t id \t out \t date \t from \t from_name \t media \t text.
+/// media is described at media_field.
 /// peer and from are keys like u123 (user), c123 (group), h123 (channel).
 pub fn history_text(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.MessagesMessages.read(mut r) catch { e => fail api("messages.Messages decode at ${e.at}, id ${e.id}") }
     let messages: Vec<tgproto.tl.enums.Message> = []
     let names: Map<str, str> = Map.new()
+    let me = ""
     match v {
         .MessagesMessages(x) => {
+            me = self_key(x.users)
             user_names(x.users, mut names)
             chat_names(x.chats, mut names)
             messages = x.messages
         }
         .MessagesMessagesSlice(x) => {
+            me = self_key(x.users)
             user_names(x.users, mut names)
             chat_names(x.chats, mut names)
             messages = x.messages
         }
         .MessagesChannelMessages(x) => {
+            me = self_key(x.users)
             user_names(x.users, mut names)
             chat_names(x.chats, mut names)
             messages = x.messages
@@ -381,15 +458,15 @@ pub fn history_text(data: [u8]) -> str fails { ApiError } {
         .MessagesMessagesNotModified(_) => return ""
     }
     let out = ""
-    for m in messages { out.push(message_line(m, names)) }
+    for m in messages { out.push(message_line(m, names, me)) }
     out
 }
 
-priv fn update_lines(ups: [tgproto.tl.enums.Update], names: Map<str, str>, mut out: str) {
+priv fn update_lines(ups: [tgproto.tl.enums.Update], names: Map<str, str>, me: str, mut out: str) {
     for u in ups {
         match u {
-            .UpdateNewMessage(x) => out.push(message_line(x.message, names))
-            .UpdateNewChannelMessage(x) => out.push(message_line(x.message, names))
+            .UpdateNewMessage(x) => out.push(message_line(x.message, names, me))
+            .UpdateNewChannelMessage(x) => out.push(message_line(x.message, names, me))
             _ => {}
         }
     }
@@ -407,24 +484,60 @@ pub fn updates_text(data: [u8]) -> str {
         .UpdateShortMessage(x) => {
             let o: u64 = if x.out { 1 } else { 0 }
             let from = if x.out { "" } else { "u${x.user_id}" }
-            out.push("msg\tu${x.user_id}\t${x.id}\t$o\t${x.date}\t$from\t\t${clean(x.message)}\n")
+            out.push("msg\tu${x.user_id}\t${x.id}\t$o\t${x.date}\t$from\t\t\t${clean(x.message)}\n")
         }
         .UpdateShortChatMessage(x) => {
             let o: u64 = if x.out { 1 } else { 0 }
-            out.push("msg\tc${x.chat_id}\t${x.id}\t$o\t${x.date}\tu${x.from_id}\t\t${clean(x.message)}\n")
+            out.push("msg\tc${x.chat_id}\t${x.id}\t$o\t${x.date}\tu${x.from_id}\t\t\t${clean(x.message)}\n")
         }
-        .UpdateShort(x) => update_lines([x.update], names, mut out)
+        .UpdateShort(x) => update_lines([x.update], names, "", mut out)
         .Updates(x) => {
             user_names(x.users, mut names)
             chat_names(x.chats, mut names)
-            update_lines(x.updates, names, mut out)
+            update_lines(x.updates, names, self_key(x.users), mut out)
         }
         .UpdatesCombined(x) => {
             user_names(x.users, mut names)
             chat_names(x.chats, mut names)
-            update_lines(x.updates, names, mut out)
+            update_lines(x.updates, names, self_key(x.users), mut out)
         }
         _ => {}
     }
     out
+}
+
+// ---------- files ----------
+
+/// upload.getFile for a photo size; limit must divide 1 MiB and offset must be a multiple of it.
+pub fn req_get_photo_file(id: i64, access_hash: i64, file_reference: [u8], size_type: str, offset: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let loc = tgproto.tl.enums.InputFileLocation.InputPhotoFileLocation(tgproto.tl.types.InputPhotoFileLocation { id, access_hash, file_reference: file_reference.to_vec(), thumb_size: size_type.clone() })
+    tgproto.tl.fns.UploadGetFile { location: loc, offset, limit }.write(mut b)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// The bytes of an upload.file answer.
+pub fn file_bytes(data: [u8]) -> Vec<u8> fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.UploadFile.read(mut r) catch { e => fail api("upload.File decode at ${e.at}, id ${e.id}") }
+    match v {
+        .UploadFile(x) => x.bytes
+        .UploadFileCdnRedirect(_) => fail api("file is on a CDN (not supported yet)")
+    }
+}
+
+pub fn req_export_authorization(dc_id: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AuthExportAuthorization { dc_id }.write(mut b)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// auth.exportedAuthorization -> auth.importAuthorization with the same id and bytes, ready to send to the other DC.
+pub fn req_import_from_exported(data: [u8]) -> Vec<u8> fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.AuthExportedAuthorization.read(mut r) catch { e => fail api("auth.ExportedAuthorization decode at ${e.at}, id ${e.id}") }
+    let .AuthExportedAuthorization(x) = v
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AuthImportAuthorization { id: x.id, bytes: x.bytes }.write(mut b)
+    std.bytes.Bytes.into_vec(move b)
 }

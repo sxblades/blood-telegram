@@ -65,11 +65,59 @@ test "history text with sender names and media" {
     let b = std.bytes.Bytes.new()
     tgproto.tl.types.MessagesMessages { messages: [m1, m2], topics: [], chats: [], users: [user] }.write(mut b)
     let t = history_text(b.view_of())?
-    assert t == "msg\tc5\t11\t0\t100\tu42\tAda\tline break\nmsg\tc5\t10\t1\t90\tc5\t\t[media]\n"
+    assert t == "msg\tc5\t11\t0\t100\tu42\tAda\t\tline break\nmsg\tc5\t10\t1\t90\tc5\t\tother|media\t\n"
 }
 
 test "updateShortMessage becomes a message line" {
     let b = std.bytes.Bytes.new()
     tgproto.tl.types.UpdateShortMessage { id: 3, user_id: 42, message: "hey", pts: 1, pts_count: 1, date: 77 }.write(mut b)
-    assert updates_text(b.view_of()) == "msg\tu42\t3\t0\t77\tu42\t\they\n"
+    assert updates_text(b.view_of()) == "msg\tu42\t3\t0\t77\tu42\t\t\they\n"
+}
+
+test "own messages without the out flag: Saved Messages and from the signed-in user" {
+    let me = tgproto.tl.enums.Peer.PeerUser(tgproto.tl.types.PeerUser { user_id: 7 })
+    let saved = tgproto.tl.enums.Message.Message(tgproto.tl.types.Message { id: 2, peer_id: me.clone(), date: 5, message: "note" })
+    let group = tgproto.tl.enums.Message.Message(tgproto.tl.types.Message {
+        id: 3
+        peer_id: tgproto.tl.enums.Peer.PeerChat(tgproto.tl.types.PeerChat { chat_id: 9 })
+        from_id: .Some(me)
+        date: 6
+        message: "hi all"
+    })
+    let user = tgproto.tl.enums.User.User(tgproto.tl.types.User { r#self: true, id: 7, first_name: .Some("Me") })
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.types.MessagesMessages { messages: [saved, group], topics: [], chats: [], users: [user] }.write(mut b)
+    let t = history_text(b.view_of())?
+    assert t == "msg\tu7\t2\t1\t5\tu7\tMe\t\tnote\nmsg\tc9\t3\t1\t6\tu7\tMe\t\thi all\n"
+}
+
+test "photo and document media fields" {
+    let sizes: Vec<tgproto.tl.enums.PhotoSize> = [
+        tgproto.tl.enums.PhotoSize.PhotoStrippedSize(tgproto.tl.types.PhotoStrippedSize { r#type: "i", bytes: [1, 2] }),
+        tgproto.tl.enums.PhotoSize.PhotoSize(tgproto.tl.types.PhotoSize { r#type: "m", w: 320, h: 240, size: 9000 }),
+        tgproto.tl.enums.PhotoSize.PhotoSizeProgressive(tgproto.tl.types.PhotoSizeProgressive { r#type: "x", w: 800, h: 600, sizes: [1000, 40000] }),
+        tgproto.tl.enums.PhotoSize.PhotoSizeProgressive(tgproto.tl.types.PhotoSizeProgressive { r#type: "y", w: 1280, h: 960, sizes: [90000] }),
+    ]
+    let photo = tgproto.tl.enums.Photo.Photo(tgproto.tl.types.Photo { id: 11, access_hash: -5, file_reference: [0xab, 0x01], date: 1, sizes, dc_id: 2 })
+    assert photo_field(photo) == "photo|2|11|-5|ab01|x|800|600|40000"
+    let doc = tgproto.tl.enums.Document.Document(tgproto.tl.types.Document {
+        id: 1, access_hash: 2, file_reference: [], date: 1, mime_type: "audio/ogg", size: 4096, dc_id: 2
+        attributes: [
+            tgproto.tl.enums.DocumentAttribute.DocumentAttributeAudio(tgproto.tl.types.DocumentAttributeAudio { voice: true, duration: 5 }),
+            tgproto.tl.enums.DocumentAttribute.DocumentAttributeFilename(tgproto.tl.types.DocumentAttributeFilename { file_name: "a|b.ogg" }),
+        ]
+    })
+    assert doc_field(doc, false, false) == "doc|voice|4096|5|audio/ogg|a/b.ogg"
+}
+
+test "upload.file bytes and exported authorization become importAuthorization" {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.types.UploadFile { r#type: tgproto.tl.enums.StorageFileType.StorageFileJpeg(tgproto.tl.types.StorageFileJpeg {}), mtime: 1, bytes: [0xff, 0xd8, 0xff] }.write(mut b)
+    assert file_bytes(b.view_of())? == [0xff, 0xd8, 0xff]
+    let e = std.bytes.Bytes.new()
+    tgproto.tl.types.AuthExportedAuthorization { id: 99, bytes: [1, 2, 3] }.write(mut e)
+    let req = req_import_from_exported(e.view_of())?
+    let r = tgproto.tl.Reader.new(req.view_of())
+    assert r.u32()? == 0xa57a7dad
+    assert r.i64()? == 99
 }

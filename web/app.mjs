@@ -1,9 +1,9 @@
 // Browser UI for blood-telegram. Every MTProto step runs in tgproto.wasm (Blood);
 // this file only draws, keeps the session in localStorage and owns the WebSocket.
 import { loadCore } from '../js/tgclient.mjs';
-import { login, openDc, dialogs, history, sendText, newMessages, peerKey } from '../js/tgflow.mjs';
+import { login, openDc, dialogs, history, sendText, newMessages, peerKey, mediaLoader } from '../js/tgflow.mjs';
 
-const KEY = 'blood-telegram:session', API = 'blood-telegram:api';
+const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const time = (d) => new Date(d * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -15,7 +15,7 @@ const T = globalThis.__bloodTest || {};
 const WS = T.WebSocket || globalThis.WebSocket;
 const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 
-let core, s, chats = [], open = null;
+let core, s, media, chats = [], open = null;
 
 async function boot() {
   core = T.core ? await T.core() : await loadCore(await (await fetch('../tgproto.wasm')).arrayBuffer());
@@ -40,7 +40,7 @@ function showLogin(msg = '') {
       const st = parseSession(await readText(f));
       fApi.hidden = true; $('import').hidden = true;
       log(`importing session for DC${st.dc}`);
-      localStorage.setItem(KEY, JSON.stringify(st));
+      localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(MEDIA);
       await start(st);
     } catch (err) { localStorage.removeItem(KEY); log('import failed: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
   };
@@ -58,7 +58,7 @@ function showLogin(msg = '') {
     try {
       const r = await login({ core, WebSocket: WS, ...net, apiId, apiHash, ask, log });
       const st = { dc: r.dc, apiId, authKey: hex(r.s.authKey) };
-      localStorage.setItem(KEY, JSON.stringify(st));
+      localStorage.setItem(KEY, JSON.stringify(st)); localStorage.removeItem(MEDIA);
       const [, , first, last] = r.user.split('\t');
       log(`signed in as ${first} ${last}`);
       r.s.close();
@@ -81,8 +81,12 @@ const readText = (f) => f.text ? f.text() : new Promise((ok, no) => { const r = 
 async function start(st) {
   const { s: sess } = await openDc({ core, WebSocket: WS, ...net, dc: st.dc, apiId: st.apiId, authKey: unhex(st.authKey), onUpdate, log: (m) => console.log(m) });
   s = sess;
+  // Auth keys for the DCs that hold files, signed in from this session; kept so the next visit skips that step.
+  const stored = () => JSON.parse(localStorage.getItem(MEDIA) || '{}');
+  const keys = { get: (dc) => stored()[dc] && unhex(stored()[dc]), set: (dc, k) => localStorage.setItem(MEDIA, JSON.stringify({ ...stored(), [dc]: hex(k) })) };
+  media = mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: st.dc, apiId: st.apiId, keys, log: (m) => console.log(m) });
   $('login').hidden = true; $('main').hidden = false;
-  $('logout').onclick = () => { localStorage.removeItem(KEY); s.close(); location.reload(); };
+  $('logout').onclick = () => { localStorage.removeItem(KEY); localStorage.removeItem(MEDIA); media.close(); s.close(); location.reload(); };
   await loadChats();
 }
 
@@ -113,11 +117,49 @@ async function openChat(d) {
   for (const m of list.reverse()) drawMsg(m);
 }
 
+const mb = (n) => n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const dur = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+function mediaLabel(m) {
+  if (m.type === 'other') return `[${m.label}]`;
+  if (m.type === 'photo') return '[photo]';
+  const name = { voice: 'voice', round: 'video message', video: 'video', audio: 'audio', sticker: 'sticker', gif: 'GIF', file: 'file' }[m.kind] || 'file';
+  const parts = [m.kind === 'file' || m.kind === 'audio' ? (m.name || name) : name];
+  if (m.duration) parts.push(dur(m.duration));
+  if (m.kind !== 'sticker') parts.push(mb(m.bytes));
+  return `[${parts.join(' · ')}]`;
+}
+
+// Photos download one or two at a time so a long history doesn't flood the connection.
+const queue = []; let running = 0;
+function fetchPhoto(m, box) {
+  queue.push([m, box]); pump();
+}
+function pump() {
+  while (running < 2 && queue.length) {
+    const [m, box] = queue.shift(); running++;
+    media.photo(m).then((bytes) => {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+      img.alt = 'photo'; box.textContent = ''; box.appendChild(img); box.classList.add('done');
+    }).catch((err) => { box.textContent = 'photo did not load: ' + err.message; })
+      .finally(() => { running--; pump(); });
+  }
+}
+
 function drawMsg(m) {
   const li = document.createElement('li');
   if (m.out) li.className = 'out';
   const who = !m.out && open && open.kind !== 'user' && m.fromName ? `<span class="who">${esc(m.fromName)}</span>` : '';
-  li.innerHTML = `${who}${esc(m.text)}<span class="time">${time(m.date)}</span>`;
+  const label = m.media && m.media.type !== 'photo' ? `<span class="media">${esc(mediaLabel(m.media))}</span>${m.text ? '\n' : ''}` : '';
+  li.innerHTML = `${who}${label}${esc(m.text)}<span class="time">${time(m.date)}</span>`;
+  if (m.media?.type === 'photo') {
+    const box = document.createElement('div');
+    box.className = 'photo'; box.textContent = 'loading photo…';
+    box.style.aspectRatio = `${m.media.w} / ${m.media.h}`;
+    li.prepend(box);
+    if (who) li.prepend(li.querySelector('.who'));
+    fetchPhoto(m.media, box);
+  }
   $('msgs').appendChild(li);
   li.scrollIntoView?.({ block: 'end' });
 }

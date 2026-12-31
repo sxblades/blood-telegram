@@ -41,6 +41,9 @@ h1 { margin: 0 0 6px; font-size: 20px; letter-spacing: .5px; } h1 span { color: 
 #msgs li { max-width: min(640px, 80%); background: var(--panel); border: 1px solid var(--line); padding: 7px 10px; white-space: pre-wrap; word-wrap: break-word; }
 #msgs li.out { align-self: flex-end; border-color: var(--red-dim); background: #1a0d11; }
 #msgs .who { color: var(--red); font-size: 12px; display: block; }
+#msgs .photo { width: min(320px, 100%); background: #0d0d0f; border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); font-size: 12px; margin-bottom: 4px; overflow: hidden; }
+#msgs .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#msgs .media { color: var(--muted); }
 #msgs .time { color: var(--muted); font-size: 11px; margin-left: 8px; float: right; }
 #composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 #composer textarea { resize: none; max-height: 160px; }

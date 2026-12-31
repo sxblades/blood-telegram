@@ -324,6 +324,26 @@ pub fn tg_req_send_message(kind: u32, id: i64, access_hash: i64, text: [u8], ran
     put_out(req_send_message(kind, id, access_hash, utf8(text), random_id), mut out)
 }
 
+@export("tg_req_get_photo_file")
+pub fn tg_req_get_photo_file(id: i64, access_hash: i64, file_reference: [u8], size_type: [u8], offset: i64, limit: i32, mut out: [u8]) -> i32 {
+    put_out(req_get_photo_file(id, access_hash, file_reference, utf8(size_type), offset, limit), mut out)
+}
+
+@export("tg_file_bytes")
+pub fn tg_file_bytes(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let b = file_bytes(data) catch { e => return put_api_err(e, mut err) }
+    put_out(b, mut out)
+}
+
+@export("tg_req_export_authorization")
+pub fn tg_req_export_authorization(dc_id: i32, mut out: [u8]) -> i32 { put_out(req_export_authorization(dc_id), mut out) }
+
+@export("tg_req_import_from_exported")
+pub fn tg_req_import_from_exported(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let b = req_import_from_exported(data) catch { e => return put_api_err(e, mut err) }
+    put_out(b, mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

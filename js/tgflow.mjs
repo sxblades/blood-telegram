@@ -86,10 +86,18 @@ const KIND = { self: 0, user: 1, chat: 2, channel: 3 };
 const PREFIX = { user: 'u', chat: 'c', channel: 'h' };
 export const peerKey = (d) => PREFIX[d.kind] + d.id;
 
+function parseMedia(f) {
+  if (!f) return null;
+  const p = f.split('|');
+  if (p[0] === 'photo') return { type: 'photo', dc: Number(p[1]), id: BigInt(p[2]), accessHash: BigInt(p[3]), fileReference: p[4], sizeType: p[5], w: Number(p[6]), h: Number(p[7]), bytes: Number(p[8]) };
+  if (p[0] === 'doc') return { type: 'doc', kind: p[1], bytes: Number(p[2]), duration: Number(p[3]), mime: p[4], name: p.slice(5).join('|') };
+  return { type: 'other', label: p[1] || 'media' };
+}
+
 function parseMessages(t) {
   return t.split('\n').filter(Boolean).map((l) => {
-    const [, peer, id, out, date, from, fromName, ...rest] = l.split('\t');
-    return { peer, id: Number(id), out: out === '1', date: Number(date), from, fromName, text: rest.join('\t') };
+    const [, peer, id, out, date, from, fromName, media, ...rest] = l.split('\t');
+    return { peer, id: Number(id), out: out === '1', date: Number(date), from, fromName, media: parseMedia(media), text: rest.join('\t') };
   });
 }
 
@@ -116,4 +124,52 @@ export function newMessages(core, data) {
   const n = core.e.tg_updates_text(...core.put(data), ...o);
   const t = n > 0 ? dec.decode(core.get(o, n)) : ''; core.release();
   return parseMessages(t);
+}
+
+// ---------- files ----------
+
+const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
+const FILE_CHUNK = 512 * 1024; // must divide 1 MiB
+
+/// Downloads photos from whichever DC holds them. Another DC gets its own auth key, signed in with
+/// auth.exportAuthorization / importAuthorization; keys can be kept with keys.get(dc) / keys.set(dc, bytes).
+export function mediaLoader({ core, WebSocket, home, homeDc, apiId, urlFor, extraPrime, keys = null, log = () => {} }) {
+  const conns = new Map([[homeDc, Promise.resolve(home)]]);
+  const connect = async (dc) => {
+    const saved = keys?.get(dc);
+    if (saved) {
+      try { return (await openDc({ core, WebSocket, dc, apiId, authKey: saved, urlFor, extraPrime, log })).s; }
+      catch (err) { log(`saved key for DC${dc} failed (${err.message}), signing in again`); }
+    }
+    const exported = await home.invoke(build(core, (a, b) => core.e.tg_req_export_authorization(dc, a, b)));
+    const { s } = await openDc({ core, WebSocket, dc, apiId, urlFor, extraPrime, log });
+    await s.invoke(bytesOut(core, core.e.tg_req_import_from_exported, exported));
+    keys?.set(dc, s.authKey);
+    log(`signed in on DC${dc} for files`);
+    return s;
+  };
+  const conn = (dc) => { if (!conns.has(dc)) { const p = connect(dc); conns.set(dc, p); p.catch(() => conns.delete(dc)); } return conns.get(dc); };
+  return {
+    async photo(m) {
+      const s = await conn(m.dc);
+      const ref = hexBytes(m.fileReference), parts = [];
+      for (let offset = 0; ; offset += FILE_CHUNK) {
+        const req = build(core, (a, b) => core.e.tg_req_get_photo_file(m.id, m.accessHash, ...core.put(ref), ...core.put(enc.encode(m.sizeType)), BigInt(offset), FILE_CHUNK, a, b));
+        const chunk = bytesOut(core, core.e.tg_file_bytes, await s.invoke(req));
+        parts.push(chunk);
+        if (chunk.length < FILE_CHUNK) break;
+      }
+      const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+      return all;
+    },
+    close() { for (const [dc, p] of conns) if (dc !== homeDc) p.then((s) => s.close(), () => {}); },
+  };
+}
+
+function bytesOut(core, fn, data) {
+  const o = core.out(data.length + 64);
+  const n = fn(...core.put(data), ...o, ...core.errBuf);
+  if (n < 0) { core.release(); throw new Error(core.errText()); }
+  const v = core.get(o, n); core.release(); return v;
 }
