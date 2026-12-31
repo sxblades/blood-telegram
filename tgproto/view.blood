@@ -90,6 +90,9 @@ pub struct VMsg {
     @std.Json(omit_empty)
     pub media: Option<VMedia>
     pub reply_to: i32
+    /// The quoted part of the replied message, when the reply quotes it.
+    @std.Json(omit_empty)
+    pub quote: str
     pub edit_date: i32
     @std.Json(omit_empty)
     pub fwd_from: str
@@ -504,7 +507,8 @@ priv fn msg_view(m: tgproto.tl.enums.Message, me: str) -> Option<VMsg> {
             let ents: Vec<VEntity> = []
             if x.entities is .Some(es) { for e in es { ents.push(entity_view(e)) } }
             let reply: i32 = 0
-            if x.reply_to is .Some(rh) { if rh is .MessageReplyHeader(h) { reply = h.reply_to_msg_id ?? 0 } }
+            let quote = ""
+            if x.reply_to is .Some(rh) { if rh is .MessageReplyHeader(h) { reply = h.reply_to_msg_id ?? 0; quote = (h.quote_text ?? "").clone() } }
             let fwd = ""
             if x.fwd_from is .Some(fh) {
                 let .MessageFwdHeader(f) = fh
@@ -512,7 +516,7 @@ priv fn msg_view(m: tgproto.tl.enums.Message, me: str) -> Option<VMsg> {
             }
             .Some(VMsg {
                 peer, id: x.id, out: mine, date: x.date, from, text: x.message.clone(), entities: ents,
-                media: media_view(x.media), reply_to: reply, edit_date: x.edit_date ?? 0, fwd_from: fwd,
+                media: media_view(x.media), reply_to: reply, quote, edit_date: x.edit_date ?? 0, fwd_from: fwd,
                 views: x.views ?? 0, grouped_id: if x.grouped_id is .Some(g) { "$g" } else { "" },
                 reactions: reaction_views(x.reactions), service: "", pinned: x.pinned
             })
@@ -521,7 +525,7 @@ priv fn msg_view(m: tgproto.tl.enums.Message, me: str) -> Option<VMsg> {
             let peer = peer_key(x.peer_id)
             let from = if x.from_id is .Some(f) { peer_key(f) } else { peer.clone() }
             .Some(VMsg {
-                peer, id: x.id, out: x.out, date: x.date, from, text: "", entities: [], media: .None, reply_to: 0, edit_date: 0,
+                peer, id: x.id, out: x.out, date: x.date, from, text: "", entities: [], media: .None, reply_to: 0, quote: "", edit_date: 0,
                 fwd_from: "", views: 0, grouped_id: "", reactions: [], service: action_text(x.action), pinned: false
             })
         }
@@ -622,13 +626,13 @@ pub fn updates_json(data: [u8]) -> str {
         .UpdateShortMessage(x) => {
             let from = if x.out { "" } else { "u${x.user_id}" }
             let m = VMsg { peer: "u${x.user_id}", id: x.id, out: x.out, date: x.date, from, text: x.message.clone(), entities: [], media: .None,
-                reply_to: 0, edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
+                reply_to: 0, quote: "", edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
             if x.entities is .Some(es) { for e in es { m.entities.push(entity_view(e)) } }
             events.push(VEvent { from: "", kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
         }
         .UpdateShortChatMessage(x) => {
             let m = VMsg { peer: "c${x.chat_id}", id: x.id, out: x.out, date: x.date, from: "u${x.from_id}", text: x.message.clone(), entities: [], media: .None,
-                reply_to: 0, edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
+                reply_to: 0, quote: "", edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
             if x.entities is .Some(es) { for e in es { m.entities.push(entity_view(e)) } }
             events.push(VEvent { from: "", kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
         }

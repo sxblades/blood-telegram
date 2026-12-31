@@ -27,6 +27,10 @@ const newId = sent.events.find((e) => e.kind === 'new')?.msg.id;
 let th = await tg.history(core, s, team);
 const mine = th.messages.find((m) => m.id === newId);
 check('reply with bold and a link in a group', mine && mine.reply_to === 11 && mine.entities[0].type === 'bold' && mine.entities[1].url === 'https://example.org' && sent.events[0].kind === 'msg_id');
+const qTeam = (await tg.dialogs(core, s)).peers.find((p) => p.key === 'c9');
+const qs = await tg.sendText(core, s, qTeam, 'согласен', { replyTo: 11, quote: { text: 'команде', offset: 7 } });
+const qm = qs.events.find((e) => e.kind === 'new')?.msg;
+check('reply with a quote', qm?.reply_to === 11 && qm.quote === 'команде' && w.dialogs.get('c9').msgs.at(-1).quoteOffset === 7);
 
 const ed = await tg.editText(core, s, team, newId, 'Важно: исправлено', [{ type: 'italic', offset: 0, length: 5 }]);
 th = await tg.history(core, s, team);

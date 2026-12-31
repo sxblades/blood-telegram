@@ -192,6 +192,17 @@ click($('msgs').querySelector('.poll .retract'));
 await until('retracted', () => $('msgs').querySelector('.poll .opt'));
 check('retract brings the answers back', world.dialogs.get('c9').msgs.find((m) => m.id === 13).poll.chosen === null);
 
+// reply with a quote: the selected part of a message
+globalThis.getSelection = () => ({ toString: () => 'команде' });
+T.app.showCtx(11, 10, 10); click($('ctx').querySelector('[data-a="reply"]'));
+delete globalThis.getSelection;
+check('reply bar shows the quote', $('bar').textContent.includes('«команде»'));
+await typeAndSend('ок, с цитатой');
+await until('quoted reply', () => world.dialogs.get('c9').msgs.at(-1).text === 'ок, с цитатой');
+check('reply sent with the quote', world.dialogs.get('c9').msgs.at(-1).quote === 'команде' && world.dialogs.get('c9').msgs.at(-1).quoteOffset === 7);
+await until('quote shown', () => bubbles().at(-1).querySelector('.quote')?.textContent.includes('«команде»'));
+check('the reply shows the quoted part', true);
+
 // mentions: shown as links, @ picker by username and by name
 check('mention of me shows as a link to my chat', $('msgs').querySelector('.mention[data-peer="u1000"]')?.textContent === 'Ada');
 $('text').value = '@gr'; $('text').setSelectionRange(3, 3); $('text').dispatchEvent(new w.Event('input'));

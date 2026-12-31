@@ -347,7 +347,7 @@ function msgHtml(m, first, last) {
   const author = group && !m.out && first ? `<span class="author" style="color:${ui.avatarColor(peer(m.from)?.id || 0)}">${esc(nameOf(m.from))}</span>` : '';
   const fwd = m.fwd_from ? `<span class="fwd">${t('forwarded')} ${esc(peer(m.fwd_from)?.name || m.fwd_from)}</span>` : '';
   let quote = '';
-  if (m.reply_to) { const r = cache(k).byId.get(m.reply_to); quote = `<span class="quote" data-to="${m.reply_to}"><b>${esc(r ? (r.out ? t('you') : nameOf(r.from)) : t('reply'))}</b><span>${esc(r ? ui.previewText(r) : '…')}</span></span>`; }
+  if (m.reply_to) { const r = cache(k).byId.get(m.reply_to); quote = `<span class="quote" data-to="${m.reply_to}"><b>${esc(r ? (r.out ? t('you') : nameOf(r.from)) : t('reply'))}</b><span>${esc(m.quote ? `«${m.quote}»` : r ? ui.previewText(r) : '…')}</span></span>`; }
   let body = '';
   const md = m.media;
   if (md?.type === 'photo') {
@@ -560,6 +560,9 @@ async function markRead() {
 function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop']) $(id).hidden = true; }
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
+  // Text selected inside this message becomes the quote of a reply.
+  const sel = (globalThis.getSelection?.()?.toString() || '').trim();
+  st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
   const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
@@ -598,9 +601,9 @@ function showBar() {
   const m = cache(st.open).byId.get(r);
   bar.hidden = false;
   bar.querySelector('b').textContent = st.edit ? t('editing') : `${t('replyTo')} ${m ? (m.out ? t('you') : nameOf(m.from)) : ''}`;
-  bar.querySelector('.body span').textContent = m ? ui.previewText(m) : '';
+  bar.querySelector('.body span').textContent = st.reply && st.quote ? `«${st.quote.text}»` : m ? ui.previewText(m) : '';
 }
-function startReply(id) { st.edit = null; st.reply = id; showBar(); $('text').focus(); }
+function startReply(id) { st.edit = null; st.reply = id; st.quote = st.ctxQuote?.id === id ? st.ctxQuote : null; st.ctxQuote = null; showBar(); $('text').focus(); }
 function startEdit(id) {
   const m = cache(st.open).byId.get(id); st.reply = null; st.edit = id; showBar();
   $('text').value = toMarkdown(m.text || '', m.entities || []); grow(); $('text').focus();
@@ -685,11 +688,11 @@ async function send() {
     try { applyEvents(await tg.editText(core, s, p, id, text, entities)); } catch (err) { toast(err.message); }
     return;
   }
-  const replyTo = st.reply || 0; st.reply = null; showBar();
+  const replyTo = st.reply || 0, quote = replyTo ? st.quote : null; st.reply = null; st.quote = null; showBar();
   try {
-    const res = await tg.sendText(core, s, p, text, { replyTo, entities });
+    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote });
     const sent = res.events.find((e) => e.kind === 'sent');
-    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
+    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, quote: quote?.text || '', reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
     applyEvents(res);
     tg.typing(core, s, p, true).catch(() => {});
   } catch (err) { toast(err.message); $('text').value = raw; }

@@ -1155,3 +1155,12 @@ pub fn reactions_json(data: [u8]) -> str fails { ApiError } {
     }
     std.json.encode(out)
 }
+
+// ---------- reply with a quote ----------
+
+pub fn req_send_quoted(kind: u32, id: i64, access_hash: i64, text: str, random_id: i64, reply_to: i32, entities: str, quote: str, quote_offset: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let rt = tgproto.tl.enums.InputReplyTo.InputReplyToMessage(tgproto.tl.types.InputReplyToMessage { reply_to_msg_id: reply_to, quote_text: .Some(quote.clone()), quote_offset: .Some(quote_offset) })
+    tgproto.tl.fns.MessagesSendMessage { peer: input_peer(kind, id, access_hash), reply_to: .Some(rt), message: text.clone(), random_id, entities: entities_in(entities) }.write(mut b)
+    vec_of(move b)
+}

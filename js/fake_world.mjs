@@ -132,7 +132,7 @@ export class FakeWorld {
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
     return { _: 'message', ...base, message: m.text || '', ...media, ...(m.entities ? { entities: m.entities } : {}),
-      ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
+      ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
       ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
   related(peers, msgs) {
@@ -228,7 +228,7 @@ export class FakeWorld {
           (d.sched ||= []).push(m);
           return { _: 'updates', updates: [{ _: 'updateNewScheduledMessage', message: this.msgTL(peer, m) }], users: [], chats: [], date: this.now(), seq: 0 };
         }
-        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
+        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id, ...(q.reply_to.quote_text ? { quote: q.reply_to.quote_text, quoteOffset: q.reply_to.quote_offset } : {}) } : {}) };
         d.msgs.push(m); this.logPts(peer, m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
         if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
         return this.newMessageUpdates(peer, m, q.random_id);
