@@ -574,6 +574,23 @@ click($('mute-btn'));
 await until('joined', () => !world.channels.get(500n).left && row('Blood Weekly'));
 check('Join adds the channel to my chats', $('mute-btn').textContent !== 'Подписаться');
 
+// formatting: select text in the composer, then a button or Ctrl+B wraps it; the message goes with entities
+await T.app.openChat('u42');
+await until('grace fmt', () => T.app.st.open === 'u42');
+$('text').value = 'сделай важно и ссылку'; $('text').focus(); $('text').setSelectionRange(7, 12); $('text').dispatchEvent(new w.Event('select'));
+await until('fmt bar', () => !$('fmt-bar').hidden);
+click($('fmt-bar').querySelector('[data-fmt="bold"]'));
+check('the bold button wraps the selection', $('text').value === 'сделай **важно** и ссылку');
+$('text').setSelectionRange(19, 25);
+$('text').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+await until('link sheet', () => $('link-url'));
+$('link-url').value = 'blood.example'; click($('modal').querySelector('[data-x="ok"]'));
+check('Ctrl+K makes the selection a link', $('text').value === 'сделай **важно** и [ссылку](https://blood.example)');
+await typeAndSend($('text').value);
+await until('formatted sent', () => world.dialogs.get('u42').msgs.at(-1).text === 'сделай важно и ссылку');
+const fmtEnts = world.dialogs.get('u42').msgs.at(-1).entities || [];
+check('the message goes with bold and link entities', fmtEnts.some((e) => e._ === 'messageEntityBold' && e.offset === 7 && e.length === 5) && fmtEnts.some((e) => e._ === 'messageEntityTextUrl' && e.url === 'https://blood.example'));
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

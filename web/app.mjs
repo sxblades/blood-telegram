@@ -797,7 +797,38 @@ function onShortcut(e) {
   }
 }
 
-function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop', 'attach-menu']) $(id).hidden = true; }
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop', 'attach-menu', 'fmt-bar']) $(id).hidden = true; }
+
+// ---------- formatting the selected text ----------
+// The composer writes Markdown (**bold**, __italic__, ~~strike~~, `code`, ||spoiler||, [text](url));
+// selecting text shows these buttons, and Ctrl+B / Ctrl+I / Ctrl+Shift+X / Ctrl+Shift+M / Ctrl+Shift+P / Ctrl+K do the same.
+const FMT = { bold: ['**', '**'], italic: ['__', '__'], strike: ['~~', '~~'], code: ['`', '`'], spoiler: ['||', '||'] };
+function wrapSelection(kind, url = '') {
+  const ta = $('text'), a = ta.selectionStart, b = ta.selectionEnd; if (a === b) return false;
+  const v = ta.value, sel = v.slice(a, b);
+  const [open, close] = kind === 'link' ? ['[', `](${url})`] : FMT[kind];
+  // A second press takes the same mark off again.
+  if (kind !== 'link' && v.slice(a - open.length, a) === open && v.slice(b, b + close.length) === close) {
+    ta.value = v.slice(0, a - open.length) + sel + v.slice(b + close.length); ta.setSelectionRange(a - open.length, b - open.length);
+  } else {
+    ta.value = v.slice(0, a) + open + sel + close + v.slice(b); ta.setSelectionRange(a + open.length, b + open.length);
+  }
+  ta.dispatchEvent(new (ta.ownerDocument.defaultView?.Event || Event)('input')); ta.focus(); return true;
+}
+function askLink() {
+  const ta = $('text'), a = ta.selectionStart, b = ta.selectionEnd; if (a === b) return;
+  const sheet = modal(`<h3>${t('addLink')}</h3><input id="link-url" type="url" placeholder="https://" autocomplete="off"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; ta.focus(); };
+  sheet.querySelector('[data-x="ok"]').onclick = () => {
+    let url = sheet.querySelector('#link-url').value.trim(); if (!url) return;
+    if (!/^(https?|tg):\/\//i.test(url)) url = 'https://' + url;
+    $('modal').hidden = true; ta.setSelectionRange(a, b); wrapSelection('link', url);
+  };
+  sheet.querySelector('#link-url').focus();
+}
+function updateFmtBar() {
+  const ta = $('text'); $('fmt-bar').hidden = ta.selectionStart === ta.selectionEnd || document.activeElement !== ta;
+}
 
 // ---------- polls, locations and contacts from the attach menu ----------
 function newPollSheet() {
@@ -2003,6 +2034,18 @@ function wire() {
   $('jump').onclick = () => { if (cache(st.open).detached) { cache(st.open).byId.clear(); cache(st.open).loaded = false; openChat(st.open); } else { $('msgs-wrap').scrollTop = $('msgs-wrap').scrollHeight; } };
   $('bar').querySelector('.close').onclick = () => { if (st.edit) $('text').value = ''; st.reply = null; st.edit = null; showBar(); };
   $('composer').onsubmit = (e) => { e.preventDefault(); send(); };
+  for (const b of $('fmt-bar').querySelectorAll('[data-fmt]')) {
+    b.onmousedown = (e) => e.preventDefault(); // keep the selection in the composer
+    b.onclick = () => { b.dataset.fmt === 'link' ? askLink() : wrapSelection(b.dataset.fmt); updateFmtBar(); };
+  }
+  for (const ev of ['select', 'mouseup', 'keyup', 'blur']) $('text').addEventListener(ev, () => setTimeout(updateFmtBar, 0));
+  $('text').addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    const kind = !e.shiftKey && key === 'b' ? 'bold' : !e.shiftKey && key === 'i' ? 'italic' : e.shiftKey && key === 'x' ? 'strike' : e.shiftKey && key === 'm' ? 'code' : e.shiftKey && key === 'p' ? 'spoiler' : !e.shiftKey && key === 'k' ? 'link' : '';
+    if (!kind || $('text').selectionStart === $('text').selectionEnd) return;
+    e.preventDefault(); kind === 'link' ? askLink() : wrapSelection(kind);
+  });
   $('text').onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && prefs.enter) { e.preventDefault(); send(); }
     if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
