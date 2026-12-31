@@ -404,3 +404,8 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 [data-theme="blood"] .sheet img { border-radius: 2px; }
 [data-theme="blood"] ::selection { background: var(--accent); color: #fff; }
 [data-theme="blood"] ::-webkit-scrollbar { width: 6px; height: 6px; } [data-theme="blood"] ::-webkit-scrollbar-thumb { background: #2a2a30; } [data-theme="blood"] ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* power saving: no interface animations; no background effects (Blood's scanlines and grid) */
+[data-noanim] *, [data-noanim] *::before, [data-noanim] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+[data-nofx] body::after { display: none; }
+[data-nofx] #chat { background-image: var(--chat-grad, none) !important; }

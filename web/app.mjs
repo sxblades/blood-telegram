@@ -46,12 +46,22 @@ function renderEmoji() {
     prefs.recentEmoji = [b.textContent, ...(prefs.recentEmoji || []).filter((x) => x !== b.textContent)].slice(0, 24); localStorage.setItem(PREFS, JSON.stringify(prefs));
   };
 }
+/// Power saving: an animation setting is on unless it was switched off, or the battery is low and that mode is on.
+const animOn = (key) => prefs[key] !== false && !st.lowPower;
+function watchBattery() {
+  globalThis.navigator?.getBattery?.().then((b) => {
+    const upd = () => { const low = prefs.powerLow !== false && !b.charging && b.level <= 0.15; if (low !== !!st.lowPower) { st.lowPower = low; applyPrefs(); } };
+    b.addEventListener?.('levelchange', upd); b.addEventListener?.('chargingchange', upd); upd();
+  }).catch(() => {});
+}
 function savePrefs() { localStorage.setItem(PREFS, JSON.stringify(prefs)); applyPrefs(); }
 function applyPrefs() {
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = prefs.theme === 'blood' ? 'blood' : dark ? 'dark' : 'light';
   document.documentElement.style.setProperty('--accent', prefs.accent);
   document.documentElement.style.setProperty('--fs', prefs.fs + 'px');
+  document.documentElement.toggleAttribute('data-noanim', !animOn('anim'));
+  document.documentElement.toggleAttribute('data-nofx', !animOn('bgEffects'));
   const rs = document.documentElement.style;
   if (prefs.bgColor) rs.setProperty('--chat-bg', prefs.bgColor); else rs.removeProperty('--chat-bg');
   if (BACKGROUNDS[prefs.bg]) rs.setProperty('--chat-grad', BACKGROUNDS[prefs.bg]); else rs.removeProperty('--chat-grad');
@@ -94,7 +104,7 @@ function watchIdle() {
 function idleTick() { const pc = passcode(); if (pc?.auto && !st.locked && Date.now() - st.lastActive > pc.auto * 60000) lockApp(); }
 
 async function boot() {
-  applyPrefs();
+  applyPrefs(); watchBattery();
   if (passcode()) await lockApp();
   watchIdle();
   core = T.core ? await T.core() : await loadCore(await (await fetch('../tgproto.wasm')).arrayBuffer());
@@ -734,13 +744,13 @@ function loadInline(box, asked = false) {
   if (md.kind === 'sticker') {
     if (md.mime === 'application/x-tgsticker') { // animated (Lottie): the still thumbnail first, then the animation
       if (md.size_type) media.document(md, md.size_type).then((b) => { if (box.isConnected && !box.querySelector('canvas')) box.innerHTML = `<img src="${URL.createObjectURL(new Blob([b], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
-      playTgs(box, md, 360, prefs.loopStickers ? Infinity : 1);
+      playTgs(box, md, 360, prefs.loopStickers && animOn('animStickers') ? Infinity : 1);
       return;
     }
-    const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url).replace(' loop', prefs.loopStickers ? ' loop' : '') : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
+    const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url).replace(' loop', prefs.loopStickers && animOn('animStickers') ? ' loop' : '') : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
     if (md._url) return show(md._url);
     media.document(md).then((b) => { md._url = URL.createObjectURL(new Blob([b], { type: md.mime })); if (box.isConnected) show(md._url); }).catch(() => {});
-  } else if (md.kind === 'gif' && md.bytes < 8 << 20 && (prefs.autoplayGif || asked)) {
+  } else if (md.kind === 'gif' && md.bytes < 8 << 20 && ((prefs.autoplayGif && !st.lowPower) || asked)) {
     box.dataset.gif = '1';
     const show = (url) => { box.innerHTML = video(url); };
     if (md._url) return show(md._url);
@@ -2612,7 +2622,7 @@ async function showSettings(page = 'main') {
       <button class="item" data-go="devices"><span>💻</span><span class="k">${t('devices')}</span></button>
       <button class="item" data-go="privacy"><span>🔒</span><span class="k">${t('privacy')}</span></button>
       <button class="item" data-go="folders"><span>🗂</span><span class="k">${t('folders')}</span></button>
-      <button class="item" data-go="data"><span>💾</span><span class="k">${t('data')}</span></button></div>
+      <button class="item" data-go="power"><span>🔋</span><span class="k">${t('powerSaving')}</span></button></div>
       <div class="sect"><div class="item"><span>ⓘ</span><span class="k">Telegram on Blood<small>${t('core')}</small></span></div></div>`;
   } else if (page === 'general') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('theme')}</h4>${['blood', 'dark', 'light', 'system'].map((v) => `<label class="item"><input type="radio" name="theme" value="${v}" ${prefs.theme === v ? 'checked' : ''}> <span class="k">${t('theme' + v[0].toUpperCase() + v.slice(1))}</span></label>`).join('')}
@@ -2659,12 +2669,22 @@ async function showSettings(page = 'main') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('autoDownload')}</h4>${kinds.map(([kk, label]) => `<div class="item sub-h"><span class="k">${t(label)}</span></div>
       <label class="item"><span class="k">${t('photos')}</span><input type="checkbox" class="switch" data-auto="${kk}:photo" ${autoKind(kk).photo ? 'checked' : ''}></label>
       <label class="item"><span class="k">${t('videosGifs')}</span><input type="checkbox" class="switch" data-auto="${kk}:video" ${autoKind(kk).video ? 'checked' : ''}></label>`).join('')}</div>
-      <div class="sect"><h4>${t('autoplay')}</h4><label class="item"><span class="k">GIF</span><input type="checkbox" class="switch" id="p-gif" ${prefs.autoplayGif ? 'checked' : ''}></label></div>`;
+      <div class="sect"><h4>${t('autoplay')}</h4><label class="item"><span class="k">GIF</span><input type="checkbox" class="switch" id="p-gif" ${prefs.autoplayGif ? 'checked' : ''}></label></div>
+      <div class="sect"><button class="item" data-go="cache"><span>🧹</span><span class="k">${t('clearCache')}</span></button></div>`;
     for (const b of el.querySelectorAll('[data-auto]')) b.onchange = () => {
       const [kk, what] = b.dataset.auto.split(':');
       prefs.auto = { ...prefs.auto, [kk]: { ...autoKind(kk), [what]: b.checked } }; savePrefs();
     };
     el.querySelector('#p-gif').onchange = (e) => { prefs.autoplayGif = e.target.checked; savePrefs(); };
+  } else if (page === 'power') {
+    const row = (id, key, on) => `<label class="item"><span class="k">${t(key)}</span><input type="checkbox" class="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('powerSaving')}</h4>
+      ${row('pw-low', 'powerLowBattery', prefs.powerLow !== false)}<p class="muted" style="padding:0 16px">${t('powerLowBatteryNote')}</p></div>
+      <div class="sect"><h4>${t('animations')}</h4>
+      ${row('pw-anim', 'animInterface', prefs.anim !== false)}${row('pw-stk', 'animStickers', prefs.animStickers !== false)}${row('pw-gif', 'animGifs', prefs.autoplayGif)}${row('pw-fx', 'animEffects', prefs.bgEffects !== false)}</div>`;
+    const set = (id, f) => { el.querySelector('#' + id).onchange = (e) => { f(e.target.checked); savePrefs(); }; };
+    set('pw-low', (v) => { prefs.powerLow = v; }); set('pw-anim', (v) => { prefs.anim = v; }); set('pw-stk', (v) => { prefs.animStickers = v; });
+    set('pw-gif', (v) => { prefs.autoplayGif = v; }); set('pw-fx', (v) => { prefs.bgEffects = v; });
   } else if (page === 'devices') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
     await fillSessions(el, 'devices');
@@ -2882,8 +2902,8 @@ async function showSettings(page = 'main') {
     if (del) del.onclick = async () => {
       try { await tg.saveFilter(core, s, f.id, null); if (st.filter === f.id) st.filter = 0; st.filters = await tg.dialogFilters(core, s); renderFolders(); renderChats(); showSettings('folders'); } catch (err) { toast(err.message); }
     };
-  } else if (page === 'data') {
-    el.innerHTML = `${back('main')}<div class="sect"><button class="item" id="clear"><span>🧹</span><span class="k">${t('clearCache')}</span></button></div>`;
+  } else if (page === 'cache') {
+    el.innerHTML = `${back('data')}<div class="sect"><button class="item" id="clear"><span>🧹</span><span class="k">${t('clearCache')}</span></button></div>`;
     el.querySelector('#clear').onclick = () => { for (const [k, v] of st.avatars) if (typeof v === 'string' && v.startsWith('blob:')) URL.revokeObjectURL(v); st.avatars.clear(); for (const c of st.msgs.values()) for (const m of c.byId.values()) if (m.media?._url) { URL.revokeObjectURL(m.media._url); delete m.media._url; } toast(t('clearCache') + ' ✓'); };
   } else if (page === 'editProfile') {
     const full = await tg.fullUser(core, s).catch(() => ({ about: '' }));
@@ -3022,5 +3042,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, idleTick, renderAccounts, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, idleTick, watchBattery, renderAccounts, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

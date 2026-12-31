@@ -1557,6 +1557,35 @@ check('My notes keep the composer and leave out forwarded posts', bubbles().ever
 await T.app.openChat('u42');
 check('another chat hides the saved-chats button', $('saved-chats-btn').hidden && $('topic-back').hidden);
 
+// power saving: switches for interface animations and background effects; a low battery turns them off by itself
+await T.app.showSettings('main');
+await until('power row', () => $('settings').querySelector('[data-go="power"]'));
+check('Settings has one Data and storage row and a Power saving row', $$('#settings [data-go="data"]').length === 1);
+click($('settings').querySelector('[data-go="power"]'));
+await until('power page', () => $('pw-anim'));
+const root = w.document.documentElement;
+$('pw-anim').checked = false; $('pw-anim').dispatchEvent(new w.Event('change'));
+check('interface animations off', root.hasAttribute('data-noanim'));
+$('pw-fx').checked = false; $('pw-fx').dispatchEvent(new w.Event('change'));
+check('background effects off', root.hasAttribute('data-nofx'));
+$('pw-anim').checked = true; $('pw-anim').dispatchEvent(new w.Event('change'));
+$('pw-fx').checked = true; $('pw-fx').dispatchEvent(new w.Event('change'));
+check('and back on', !root.hasAttribute('data-noanim') && !root.hasAttribute('data-nofx'));
+let charging = false;
+for (const nav of new Set([w.navigator, globalThis.navigator])) Object.defineProperty(nav, 'getBattery', { configurable: true, value: async () => ({ level: 0.1, charging, addEventListener() {} }) });
+T.app.watchBattery();
+await until('low battery', () => root.hasAttribute('data-noanim'));
+check('a low battery switches animations and effects off', root.hasAttribute('data-nofx'));
+charging = true; T.app.watchBattery();
+await until('charging', () => !root.hasAttribute('data-noanim'));
+check('charging brings them back', !root.hasAttribute('data-nofx'));
+await T.app.showSettings('data');
+await until('cache row', () => $('settings').querySelector('[data-go="cache"]'));
+click($('settings').querySelector('[data-go="cache"]'));
+await until('cache page', () => $('clear'));
+check('the file cache page opens from Data and storage', true);
+$('settings').hidden = true;
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();
