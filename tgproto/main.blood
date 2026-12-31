@@ -817,6 +817,9 @@ pub fn tg_req_unread_reactions(kind: u32, id: i64, access_hash: i64, limit: i32,
 @export("tg_req_read_reactions")
 pub fn tg_req_read_reactions(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_read_reactions(kind, id, access_hash), mut out) }
 
+@export("tg_req_search_from")
+pub fn tg_req_search_from(kind: u32, id: i64, access_hash: i64, q: [u8], from_kind: u32, from_id: i64, from_hash: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_search_from(kind, id, access_hash, utf8(q), from_kind, from_id, from_hash, limit), mut out) }
+
 pub fn main() -> u8 {
     0
 }

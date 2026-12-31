@@ -1177,9 +1177,26 @@ async function runSearch(q, { close = false } = {}) {
   } catch (err) { console.error(err); }
 }
 let chatSearchHits = [], chatSearchAt = 0;
+/// In a group's search, the 👤 button limits the search to one member's messages.
+async function pickSearchFrom() {
+  const k = st.open;
+  let keys = [];
+  try { const f = await tg.fullChat(core, s, peer(k)); addPeers(f.peers); keys = f.keys; } catch {}
+  if (!keys.length) keys = [...new Set(sorted(k).map((m) => m.from).filter((x) => x && x[0] === 'u'))];
+  const sheet = modal(`<h3>${t('searchFrom')}</h3><ul class="pick-list">${keys.map((m) => `<li class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(m === st.me ? t('you') : nameOf(m))}</span><span></span><span class="sub"></span><span></span></li>`).join('')}</ul><div class="actions"><button data-x="cancel">${t('cancel')}</button></div>`);
+  fillAvatars(sheet);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  for (const li of sheet.querySelectorAll('.row')) li.onclick = () => {
+    $('modal').hidden = true; st.searchFrom = li.dataset.k;
+    const chip = $('chat-search-who'); chip.hidden = false; chip.innerHTML = `${esc(li.dataset.k === st.me ? t('you') : nameOf(li.dataset.k))} <button class="icon" aria-label="${t('cancel')}">✕</button>`;
+    chip.querySelector('button').onclick = () => { st.searchFrom = null; chip.hidden = true; runChatSearch($('chat-search-q').value.trim()); };
+    runChatSearch($('chat-search-q').value.trim());
+  };
+}
 async function runChatSearch(q) {
-  if (!q) { $('chat-search-n').textContent = ''; chatSearchHits = []; return; }
-  const res = await tg.search(core, s, peer(st.open) || { is_self: true }, q, { limit: 50 });
+  const from = st.searchFrom;
+  if (!q && !from) { $('chat-search-n').textContent = ''; chatSearchHits = []; return; }
+  const res = from ? await tg.searchFrom(core, s, peer(st.open), peer(from), q, { limit: 50 }) : await tg.search(core, s, peer(st.open) || { is_self: true }, q, { limit: 50 });
   addPeers(res.peers);
   chatSearchHits = res.messages.map((m) => m.id); chatSearchAt = 0;
   $('chat-search-n').textContent = chatSearchHits.length ? `1 / ${chatSearchHits.length}` : t('nothing');
@@ -2045,8 +2062,9 @@ function wire() {
   $('topic-back').onclick = () => { if (st.open) showTopics(st.open); };
   $('chat-back').onclick = () => { $('main').classList.remove('open'); st.open = null; renderChats(); };
   $('info-btn').onclick = showInfo; $('chat-head').querySelector('.who').onclick = showInfo;
-  $('chat-search-btn').onclick = () => { $('chat-search').hidden = false; $('chat-search-q').focus(); };
-  $('chat-search').querySelector('.close').onclick = () => { $('chat-search').hidden = true; $('chat-search-q').value = ''; chatSearchHits = []; $('chat-search-n').textContent = ''; };
+  $('chat-search-btn').onclick = () => { $('chat-search').hidden = false; $('chat-search-from').hidden = !isGroup(st.open); $('chat-search-q').focus(); };
+  $('chat-search-from').onclick = pickSearchFrom;
+  $('chat-search').querySelector('.close').onclick = () => { $('chat-search').hidden = true; $('chat-search-q').value = ''; chatSearchHits = []; $('chat-search-n').textContent = ''; st.searchFrom = null; $('chat-search-who').hidden = true; };
   let cdeb; $('chat-search-q').oninput = (e) => { clearTimeout(cdeb); cdeb = setTimeout(() => runChatSearch(e.target.value.trim()), 300); };
   $('chat-search-q').onkeydown = (e) => { if (e.key === 'Enter' && chatSearchHits.length) { chatSearchAt = (chatSearchAt + 1) % chatSearchHits.length; $('chat-search-n').textContent = `${chatSearchAt + 1} / ${chatSearchHits.length}`; jumpTo(chatSearchHits[chatSearchAt]); } };
   $('jump-at').onclick = nextMention;

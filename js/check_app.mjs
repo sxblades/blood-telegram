@@ -602,6 +602,19 @@ click($('jump-react'));
 await until('reactions seen', () => !myOut.newReaction && $('jump-react').hidden && !row('Grace').querySelector('.badge.react'));
 check('the ❤ button goes to the message and marks reactions seen', $('msgs').querySelector(`[data-id="${myOut.id}"]`));
 
+// search in a group by member
+await T.app.openChat('c9');
+await until('team for search', () => T.app.st.open === 'c9' && bubbles().length > 0);
+click($('chat-search-btn'));
+check('a group\'s search offers to pick a member', !$('chat-search').hidden && !$('chat-search-from').hidden);
+click($('chat-search-from'));
+await until('member picker', () => $$('#modal .row').some((r) => r.textContent.includes('Linus')));
+click($$('#modal .row').find((r) => r.textContent.includes('Linus')));
+await until('from results', () => !$('chat-search-who').hidden && /\d+ \/ \d+/.test($('chat-search-n').textContent));
+check('the search shows that member\'s messages', $('chat-search-who').textContent.includes('Linus'));
+click($('chat-search').querySelector('.close'));
+check('closing the search drops the member', !T.app.st.searchFrom && $('chat-search-who').hidden);
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

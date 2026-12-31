@@ -518,6 +518,10 @@ export async function unreadReactions(core, s, peer, limit = 20) {
 export async function readReactions(core, s, peer) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_read_reactions(...peerArgs(peer), a, b)));
 }
+/// Messages in a chat from one sender, with or without words.
+export async function searchFrom(core, s, peer, from, q = '', { limit = 50 } = {}) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search_from(...peerArgs(peer), ...putStr(core, q), ...peerArgs(from), limit, a, b))));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));

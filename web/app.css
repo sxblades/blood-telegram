@@ -217,6 +217,7 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .fab.new { right: 16px; bottom: 44px; left: auto; background: var(--accent); color: #fff; font-size: 20px; z-index: 5; position: absolute; }
 #new-menu { bottom: 96px; right: 16px; }
 #attach-menu { bottom: 62px; right: 60px; }
+.who-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--hover); border-radius: 14px; padding: 2px 4px 2px 10px; font-size: 13px; white-space: nowrap; }
 .photo.spoiled { overflow: hidden; } .photo.spoiled img { filter: blur(24px); transform: scale(1.1); cursor: pointer; }
 .photo.spoiled::after { content: '👁'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 30px; pointer-events: none; text-shadow: 0 0 8px #000; }
 .fmt-bar { position: absolute; bottom: calc(100% + 6px); left: 50px; display: flex; gap: 2px; background: var(--side); border-radius: 10px; box-shadow: var(--shadow); padding: 4px; z-index: 6; }
