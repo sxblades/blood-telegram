@@ -545,7 +545,14 @@ export class FakeWorld {
       }
       case 'messages.addChatUser': { const c = this.chats.get(q.chat_id); (c.users ||= [SELF, 42n, 43n]).push(q.user_id.user_id); return { _: 'messages.invitedUsers', updates: this.chatUpdates('c' + q.chat_id), missing_invitees: [] }; }
       case 'channels.inviteToChannel': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.users ||= [43n, SELF]; for (const u of q.users) if (!c.users.includes(u.user_id)) c.users.push(u.user_id); return { _: 'messages.invitedUsers', updates: this.chatUpdates(key), missing_invitees: [] }; }
-      case 'channels.editBanned': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.users = (c.users || [43n, SELF]).filter((u) => u !== q.participant.user_id); return this.chatUpdates(key); }
+      case 'channels.editBanned': {
+        const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))), u = q.participant.user_id, r = q.banned_rights;
+        c.bans ||= new Map();
+        const any = Object.entries(r).some(([k, v]) => k !== '_' && k !== 'until_date' && v === true);
+        if (r.view_messages) { c.users = (c.users || [43n, SELF]).filter((x) => x !== u); c.bans.set(u, r); }
+        else if (any) c.bans.set(u, r); else c.bans.delete(u);
+        return this.chatUpdates(key);
+      }
       case 'account.getGlobalPrivacySettings': return { _: 'globalPrivacySettings', ...(this.globalPrivacy ||= { noncontact_peers_paid_stars: 0n, display_gifts_button: true }) };
       case 'account.setGlobalPrivacySettings': { const { _, ...rest } = q.settings; this.globalPrivacy = rest; return { _: 'globalPrivacySettings', ...rest }; }
       case 'account.getPrivacy': case 'account.setPrivacy': {
@@ -623,7 +630,9 @@ export class FakeWorld {
       }
       case 'channels.getParticipants': {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];
-        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: ch.rights?.get(u)?.rights || { _: 'chatAdminRights', delete_messages: true }, ...(ch.rights?.get(u)?.rank ? { rank: ch.rights.get(u).rank } : {}) } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
+        const banP = (u) => ({ _: 'channelParticipantBanned', peer: peerTL('u' + u), kicked_by: SELF, date: BASE, banned_rights: ch.bans.get(u) });
+        if (q.filter._ === 'channelParticipantsKicked') { const out = [...(ch.bans || new Map())].filter(([, r]) => r.view_messages).map(([u]) => u); return { _: 'channels.channelParticipants', count: out.length, participants: out.map(banP), chats: [], users: out.map((u) => this.userTL(u)) }; }
+        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.bans?.has(u) ? banP(u) : ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: ch.rights?.get(u)?.rights || { _: 'chatAdminRights', delete_messages: true }, ...(ch.rights?.get(u)?.rank ? { rank: ch.rights.get(u).rank } : {}) } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
       }
       case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: this.stickerPacks.filter((p) => p.installed).map((p) => this.packTL(p)) };
       case 'messages.getStickers': {

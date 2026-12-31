@@ -1397,6 +1397,29 @@ async function joinRequestsSheet(k) {
   } catch (err) { sheet.querySelector('#req-body').textContent = friendly(err.message); }
 }
 
+/// What one member may do in a supergroup (on top of the group's permissions), or a ban.
+function restrictSheet(chat, m, bits) {
+  const B = tg.BANNED, list = permList(chat).filter((r) => !((chat.banned || 0) & B[r]));
+  const sheet = modal(`<h3>${t('restrictMember')}: ${esc(nameOf(m))}</h3><div class="sect"><h4>${t('whatCanMember')}</h4>${list.map((r) => `<label class="item"><span class="k">${t('perm_' + r)}</span><input type="checkbox" class="switch" data-perm="${r}" ${bits & B[r] ? '' : 'checked'}></label>`).join('')}</div>
+    <div class="actions"><button data-x="ban" class="danger">${t('banMember')}</button><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  const close = () => { $('modal').hidden = true; };
+  const apply = async (n) => { close(); try { await tg.restrictMember(core, s, chat, peer(m), n); toast(t(n & 512 ? 'banMember' : 'restrictMember') + ' ✓'); showInfo(); } catch (err) { toast(err.message); } };
+  sheet.querySelector('[data-x="cancel"]').onclick = close;
+  sheet.querySelector('[data-x="ban"]').onclick = () => apply(512);
+  sheet.querySelector('[data-x="ok"]').onclick = () => apply([...sheet.querySelectorAll('[data-perm]')].reduce((n, b) => (b.checked ? n : n | B[b.dataset.perm]), 0));
+}
+/// The people removed from a supergroup or channel, to let back in.
+async function bannedSheet(k) {
+  const p = peer(k);
+  const sheet = modal(`<h3>${t('removedUsers')}</h3><div id="ban-body">${t('loading')}</div><div class="actions"><button data-x="ok">${t('done')}</button></div>`);
+  sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; };
+  try {
+    const r = await tg.bannedMembers(core, s, p); addPeers(r.peers);
+    sheet.querySelector('#ban-body').innerHTML = r.keys.length ? r.keys.map((x) => `<div class="row" data-banned="${esc(x)}">${avatar(x)}<span class="name">${esc(nameOf(x))}</span><span class="time"></span><span class="sub">${t('removedNote')}</span><button data-unban>${t('unban')}</button></div>`).join('') : `<p class="muted">${t('noRemoved')}</p>`;
+    fillAvatars(sheet);
+    for (const b of sheet.querySelectorAll('[data-unban]')) b.onclick = async () => { const x = b.closest('[data-banned]').dataset.banned; try { await tg.restrictMember(core, s, p, peer(x), 0); bannedSheet(k); } catch (err) { toast(err.message); } };
+  } catch (err) { sheet.querySelector('#ban-body').textContent = friendly(err.message); }
+}
 /// "8/9": how many of a group's permissions members have.
 function permSummary(p) { const list = permList(p); return `${list.filter((r) => !((p.banned || 0) & tg.BANNED[r])).length}/${list.length}`; }
 function permList(p) { return ['text', 'media', 'stickers', 'links', 'polls', 'addMembers', 'pin', 'changeInfo', ...(p.forum ? ['topics'] : [])]; }
@@ -1488,6 +1511,7 @@ async function showInfo() {
           <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
           <button class="item" id="adm-react"><span>❤</span><span class="k">${t('reactionsTitle')}<small>${esc(reactSummary(f))}</small></span></button>
           ${k[0] === 'h' ? `<button class="item" id="adm-log"><span>📜</span><span class="k">${t('recentActions')}</span></button>` : ''}
+          ${k[0] === 'h' ? `<button class="item" id="adm-banned"><span>⛔</span><span class="k">${t('removedUsers')}</span></button>` : ''}
           <button class="item" id="adm-links"><span>🔗</span><span class="k">${t('inviteLinks')}</span></button>
           ${k[0] === 'h' ? `<button class="item" id="adm-reqs"><span>🙋</span><span class="k">${t('joinRequests')}<small id="adm-reqs-n">…</small></span></button>` : ''}
           ${me.broadcast ? '' : `<button class="item" id="adm-perm"><span>🔐</span><span class="k">${t('permissions')}<small>${permSummary(me)}</small></span></button>`}`;
@@ -1495,6 +1519,7 @@ async function showInfo() {
         adm.querySelector('#adm-edit').onclick = () => editChatInfo(k, f.about);
         const pb = adm.querySelector('#adm-perm'); if (pb) pb.onclick = () => permissionsSheet(k);
         adm.querySelector('#adm-links').onclick = () => invitesSheet(k);
+        const bb = adm.querySelector('#adm-banned'); if (bb) bb.onclick = () => bannedSheet(k);
         const lb = adm.querySelector('#adm-log'); if (lb) lb.onclick = () => adminLogSheet(k);
         adm.querySelector('#adm-react').onclick = () => reactionsSheet(k, f);
         const rb = adm.querySelector('#adm-reqs');
@@ -1510,9 +1535,10 @@ async function showInfo() {
       if (f.keys.length) {
         const sect = document.createElement('div'); sect.className = 'sect';
         const role = (m) => f.roles?.[f.keys.indexOf(m)] || '', iOwn = role(st.me) === 'creator';
-        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role">${role(m) ? esc(f.ranks?.[f.keys.indexOf(m)] || t(role(m) === 'creator' ? 'owner' : 'adminRole')) : ''}${iOwn && m !== st.me ? ` <button class="icon" data-adm="${esc(m)}" title="${t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin')}">${role(m) === 'admin' ? '☆' : '★'}</button>` : ''}</span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button>` : '<span></span>'}</div>`).join('');
+        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role">${role(m) === 'restricted' ? t('restrictedRole') : role(m) ? esc(f.ranks?.[f.keys.indexOf(m)] || t(role(m) === 'creator' ? 'owner' : 'adminRole')) : ''}${iOwn && m !== st.me ? ` <button class="icon" data-adm="${esc(m)}" title="${t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin')}">${role(m) === 'admin' ? '☆' : '★'}</button>` : ''}</span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<span>${k[0] === 'h' && !me.broadcast && (!role(m) || role(m) === 'restricted') ? `<button class="icon" data-restrict="${esc(m)}" aria-label="${t('restrictMember')}">🔒</button>` : ''}<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button></span>` : '<span></span>'}</div>`).join('');
         panel.querySelector('.panel').append(sect); fillAvatars(sect);
-        for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick], [data-adm]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
+        for (const b of sect.querySelectorAll('[data-restrict]')) b.onclick = (e) => { e.stopPropagation(); const m = b.dataset.restrict, i = f.keys.indexOf(m); restrictSheet(me, m, f.roles?.[i] === 'restricted' ? f.rights?.[i] || 0 : 0); };
+        for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick], [data-adm], [data-restrict]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
         for (const b of sect.querySelectorAll('[data-adm]')) b.onclick = async (e) => {
           e.stopPropagation(); const m = b.dataset.adm;
           if (k[0] === 'h') { const i = f.keys.indexOf(m); return adminSheet(me, m, role(m) === 'admin', f.rights?.[i] || 0, f.ranks?.[i] || ''); }

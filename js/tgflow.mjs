@@ -643,6 +643,14 @@ export async function setSignatures(core, s, peer, on) {
 export async function setPrehistoryHidden(core, s, peer, hidden) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_prehistory(BigInt(peer.id), BigInt(peer.access_hash || 0), hidden ? 1 : 0, a, b))));
 }
+/// What one supergroup member may not do: bits as BANNED, plus 512 to ban outright; 0 lifts it all. until: unix time, 0 forever.
+export async function restrictMember(core, s, peer, user, bits, until = 0) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_restrict(BigInt(peer.id), BigInt(peer.access_hash || 0), BigInt(user.id), BigInt(user.access_hash || 0), bits, until, a, b))));
+}
+/// Removed members of a supergroup or channel: { keys, roles ('banned'), rights, peers }.
+export async function bannedMembers(core, s, peer, limit = 100) {
+  return json(core, core.e.tg_participants_json, await s.invoke(build(core, (a, b) => core.e.tg_req_banned_list(BigInt(peer.id), BigInt(peer.access_hash || 0), limit, a, b))));
+}
 export async function removeMember(core, s, peer, user) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_remove_member(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
 }

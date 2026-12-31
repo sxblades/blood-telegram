@@ -639,6 +639,11 @@ pub fn participants_json(data: [u8]) -> str fails { ApiError } {
                 .ChannelParticipantSelf(y) => { out.keys.push("u${y.user_id}"); out.roles.push(""); out.rights.push(0); out.ranks.push("") }
                 .ChannelParticipantCreator(y) => { out.keys.push("u${y.user_id}"); out.roles.push("creator"); out.rights.push(rights_bits(y.admin_rights)); out.ranks.push((y.rank ?? "").clone()) }
                 .ChannelParticipantAdmin(y) => { out.keys.push("u${y.user_id}"); out.roles.push("admin"); out.rights.push(rights_bits(y.admin_rights)); out.ranks.push((y.rank ?? "").clone()) }
+                .ChannelParticipantBanned(y) => {
+                    let .ChatBannedRights(br) = y.banned_rights
+                    let n = banned_bits(br.clone())
+                    out.keys.push(peer_key(y.peer)); out.roles.push(if br.view_messages { "banned" } else { "restricted" }); out.rights.push(if br.view_messages { n | 512 } else { n }); out.ranks.push("")
+                }
                 _ => {}
             }
         }
@@ -1855,14 +1860,33 @@ pub fn stickers_json(data: [u8]) -> str fails { ApiError } {
 // ---------- a group's default permissions ----------
 
 /// messages.editChatDefaultBannedRights: `bits` (as banned_bits) are what members may not do.
-pub fn req_set_default_banned(kind: u32, id: i64, access_hash: i64, bits: u32) -> Vec<u8> {
-    let b = std.bytes.Bytes.new()
+/// ChatBannedRights from banned_bits; bit 512 bans outright (no reading either).
+priv fn banned_rights(bits: u32, until: i32) -> tgproto.tl.enums.ChatBannedRights {
     let media = bits & 2 != 0
     let stick = bits & 4 != 0
-    let r = tgproto.tl.types.ChatBannedRights { send_plain: bits & 1 != 0, send_media: media, send_photos: media, send_videos: media, send_roundvideos: media, send_audios: media, send_voices: media, send_docs: media,
+    tgproto.tl.enums.ChatBannedRights.ChatBannedRights(tgproto.tl.types.ChatBannedRights { view_messages: bits & 512 != 0, send_plain: bits & 1 != 0, send_media: media, send_photos: media, send_videos: media, send_roundvideos: media, send_audios: media, send_voices: media, send_docs: media,
         send_stickers: stick, send_gifs: stick, send_games: stick, send_inline: stick, embed_links: bits & 8 != 0, send_polls: bits & 16 != 0,
-        invite_users: bits & 32 != 0, pin_messages: bits & 64 != 0, change_info: bits & 128 != 0, manage_topics: bits & 256 != 0, until_date: 0 }
-    tgproto.tl.fns.MessagesEditChatDefaultBannedRights { peer: input_peer(kind, id, access_hash), banned_rights: tgproto.tl.enums.ChatBannedRights.ChatBannedRights(r) }.write(mut b)
+        invite_users: bits & 32 != 0, pin_messages: bits & 64 != 0, change_info: bits & 128 != 0, manage_topics: bits & 256 != 0, until_date: until })
+}
+
+pub fn req_set_default_banned(kind: u32, id: i64, access_hash: i64, bits: u32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesEditChatDefaultBannedRights { peer: input_peer(kind, id, access_hash), banned_rights: banned_rights(bits & 511, 0) }.write(mut b)
+    vec_of(move b)
+}
+
+/// What one member of a supergroup may not do (bits as banned_bits, 512 bans, 0 lifts everything), until a time (0 forever).
+pub fn req_restrict(id: i64, access_hash: i64, user_id: i64, user_hash: i64, bits: u32, until: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsEditBanned { channel: input_channel(id, access_hash), participant: input_peer(1, user_id, user_hash), banned_rights: banned_rights(bits, until) }.write(mut b)
+    vec_of(move b)
+}
+
+/// The removed (banned) members of a supergroup or channel; participants_json reads the answer (role "banned").
+pub fn req_banned_list(id: i64, access_hash: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let filter = tgproto.tl.enums.ChannelParticipantsFilter.ChannelParticipantsKicked(tgproto.tl.types.ChannelParticipantsKicked { q: "" })
+    tgproto.tl.fns.ChannelsGetParticipants { channel: input_channel(id, access_hash), filter, offset: 0, limit, hash: 0 }.write(mut b)
     vec_of(move b)
 }
 
