@@ -72,6 +72,28 @@ check('gradient layer appears from its in-point', ctx.calls.some((c) => c[0] ===
 const early = recorder(); drawFrame(early, anim, 10, 256);
 check('layer hidden before its in-point', !early.calls.some((c) => c[0] === 'createLinearGradient'));
 
+
+// trim paths and masks
+const trimAnim = { w: 100, h: 100, fr: 30, ip: 0, op: 30, layers: [{ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, shapes: [
+  { ty: 'rc', p: { k: [50, 50] }, s: { k: [40, 40] }, r: { k: 0 } },
+  { ty: 'tm', s: { k: 0 }, e: { k: 50 }, o: { k: 0 }, m: 1 },
+  { ty: 'st', c: { k: [0, 0, 0, 1] }, o: { k: 100 }, w: { k: 2 } },
+] }] };
+const tc = recorder(); drawFrame(tc, trimAnim, 0, 100);
+const lines = tc.calls.filter((c) => c[0] === 'lineTo').map((c) => c[1]);
+const lastPt = lines.at(-1);
+check('trim path to 50% stops half way round the square', tc.calls.filter((c) => c[0] === 'moveTo').length === 1 && close(lastPt[0], 70) && close(lastPt[1], 70) && !tc.calls.some((c) => c[0] === 'bezierCurveTo'));
+const offAnim = structuredClone(trimAnim); offAnim.layers[0].shapes[1] = { ty: 'tm', s: { k: 0 }, e: { k: 50 }, o: { k: 180 }, m: 1 };
+const oc = recorder(); drawFrame(oc, offAnim, 0, 100);
+check('trim offset 180° starts on the far side', close(oc.calls.find((c) => c[0] === 'moveTo')[1][0], 70) && close(oc.calls.find((c) => c[0] === 'moveTo')[1][1], 70));
+const maskAnim = { w: 100, h: 100, fr: 30, ip: 0, op: 30, layers: [{ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, masksProperties: [
+  { mode: 'a', pt: { k: { c: true, v: [[0, 0], [50, 0], [50, 50]], i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]] } }, o: { k: 100 } },
+  { mode: 's', pt: { k: { c: true, v: [[10, 10], [20, 10], [20, 20]], i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]] } }, o: { k: 100 } },
+], shapes: [{ ty: 'rc', p: { k: [50, 50] }, s: { k: [100, 100] }, r: { k: 0 } }, { ty: 'fl', c: { k: [1, 0, 0, 1] }, o: { k: 100 } }] }] };
+const mc = recorder(); drawFrame(mc, maskAnim, 0, 100);
+const names = mc.calls.map((c) => c[0]);
+check('masks clip the layer (add, then subtract with even-odd) and restore after', names.indexOf('save') < names.indexOf('clip') && names.filter((n) => n === 'clip').length === 2 && mc.calls.find((c) => c[0] === 'clip' && c[1][0] === 'evenodd') && names.indexOf('restore') > names.indexOf('fill'));
+
 // .tgs unpacking and the play loop
 const tgs = zlib.gzipSync(Buffer.from(JSON.stringify(anim)));
 const back = await loadTgs(tgs);

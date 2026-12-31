@@ -1,7 +1,7 @@
 // A small Lottie player for Telegram's animated stickers (.tgs = gzipped Lottie JSON).
 // It draws on a 2D canvas context and covers what stickers use: shape, null and precomp layers,
 // parenting, animated transforms, paths, ellipses, rectangles, fills, strokes, gradients.
-// Not covered: masks, mattes, trim paths, repeaters, text and image layers (they are skipped).
+// Also masks (add, subtract, intersect) and trim paths. Not covered: mattes, repeaters, text and image layers (skipped).
 
 /// Unpacks a .tgs file into the animation JSON.
 export async function loadTgs(bytes) {
@@ -96,6 +96,65 @@ function tracePath(ctx, p) {
   if (p.c) { const l = v.length - 1; ctx.bezierCurveTo(v[l][0] + o[l][0], v[l][1] + o[l][1], v[0][0] + i[0][0], v[0][1] + i[0][1], v[0][0], v[0][1]); ctx.closePath(); }
 }
 const K = 0.5522847498;
+
+// Shapes as contours of cubic segments [x0, y0, c1x, c1y, c2x, c2y, x1, y1], for trim paths and masks.
+function contours(sh, f) {
+  if (sh.ty === 'sh' || sh.pt) {
+    const p = value(sh.ks ?? sh.pt, f); if (!p?.v?.length) return [];
+    const { v, i, o } = p, segs = [];
+    for (let n = 1; n < v.length; n++) segs.push([v[n - 1][0], v[n - 1][1], v[n - 1][0] + o[n - 1][0], v[n - 1][1] + o[n - 1][1], v[n][0] + i[n][0], v[n][1] + i[n][1], v[n][0], v[n][1]]);
+    if (p.c && v.length > 1) { const l = v.length - 1; segs.push([v[l][0], v[l][1], v[l][0] + o[l][0], v[l][1] + o[l][1], v[0][0] + i[0][0], v[0][1] + i[0][1], v[0][0], v[0][1]]); }
+    return [segs];
+  }
+  if (sh.ty === 'el') {
+    const [cx, cy] = vec(sh.p, f, [0, 0]), [w, h] = vec(sh.s, f, [0, 0]), rx = w / 2, ry = h / 2;
+    return [[[cx, cy - ry, cx + rx * K, cy - ry, cx + rx, cy - ry * K, cx + rx, cy], [cx + rx, cy, cx + rx, cy + ry * K, cx + rx * K, cy + ry, cx, cy + ry],
+      [cx, cy + ry, cx - rx * K, cy + ry, cx - rx, cy + ry * K, cx - rx, cy], [cx - rx, cy, cx - rx, cy - ry * K, cx - rx * K, cy - ry, cx, cy - ry]]];
+  }
+  if (sh.ty === 'rc') {
+    const [cx, cy] = vec(sh.p, f, [0, 0]), [w, h] = vec(sh.s, f, [0, 0]), x = cx - w / 2, y = cy - h / 2;
+    const line = (a, b, c, d) => [a, b, a, b, c, d, c, d];
+    return [[line(x, y, x + w, y), line(x + w, y, x + w, y + h), line(x + w, y + h, x, y + h), line(x, y + h, x, y)]];
+  }
+  return [];
+}
+const cubic = (s, t) => { const u = 1 - t; return [u * u * u * s[0] + 3 * u * u * t * s[2] + 3 * u * t * t * s[4] + t * t * t * s[6], u * u * u * s[1] + 3 * u * u * t * s[3] + 3 * u * t * t * s[5] + t * t * t * s[7]]; };
+/// Draws the part of the contours between fractions a and b (0..1) of their total length.
+function traceTrimmed(ctx, cs, a, b) {
+  const pts = []; // polyline per contour, 16 steps per segment
+  for (const segs of cs) { const line = []; for (const sg of segs) for (let k = line.length ? 1 : 0; k <= 16; k++) line.push(cubic(sg, k / 16)); pts.push(line); }
+  const lens = pts.map((l) => { let d = 0; for (let k = 1; k < l.length; k++) d += Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1]); return d; });
+  const total = lens.reduce((x, y) => x + y, 0); if (!total) return;
+  const draw = (from, to) => { // absolute lengths
+    let base = 0;
+    for (let c = 0; c < pts.length; c++) {
+      const l = pts[c]; let acc = base, pen = false;
+      for (let k = 1; k < l.length; k++) {
+        const d = Math.hypot(l[k][0] - l[k - 1][0], l[k][1] - l[k - 1][1]), s0 = acc, s1 = acc + d; acc = s1;
+        if (s1 < from || s0 > to || !d) continue;
+        const t0 = Math.max(0, (from - s0) / d), t1 = Math.min(1, (to - s0) / d);
+        const p0 = [l[k - 1][0] + (l[k][0] - l[k - 1][0]) * t0, l[k - 1][1] + (l[k][1] - l[k - 1][1]) * t0];
+        const p1 = [l[k - 1][0] + (l[k][0] - l[k - 1][0]) * t1, l[k - 1][1] + (l[k][1] - l[k - 1][1]) * t1];
+        if (!pen) { ctx.moveTo(p0[0], p0[1]); pen = true; }
+        ctx.lineTo(p1[0], p1[1]);
+      }
+      base += lens[c];
+    }
+  };
+  let s0 = a * total, s1 = b * total;
+  if (s1 - s0 >= total - 1e-6) { draw(0, total); return; }
+  s0 = ((s0 % total) + total) % total; s1 = s0 + (b - a) * total;
+  if (s1 <= total) draw(s0, s1); else { draw(s0, total); draw(0, s1 - total); }
+}
+function trimRange(tms, f) {
+  let a = 0, b = 1;
+  for (const tm of tms) {
+    let s0 = num(tm.s, f, 0) / 100, e0 = num(tm.e, f, 100) / 100; if (s0 > e0) [s0, e0] = [e0, s0];
+    const off = num(tm.o, f, 0) / 360, len = b - a;
+    const na = a + len * s0 + off * len, nb = a + len * e0 + off * len; a = na; b = nb;
+  }
+  return [a, b];
+}
 function traceShape(ctx, sh, f) {
   if (sh.ty === 'sh') tracePath(ctx, value(sh.ks, f));
   else if (sh.ty === 'el') {
@@ -139,22 +198,58 @@ function stylePath(ctx, style, f, alpha) {
   else { ctx.strokeStyle = p; ctx.lineWidth = num(style.w, f, 1); ctx.lineCap = LC[style.lc || 2]; ctx.lineJoin = LJ[style.lj || 2]; if (style.ml) ctx.miterLimit = style.ml; ctx.stroke(); }
 }
 const GEOMETRY = new Set(['sh', 'el', 'rc']), STYLES = new Set(['fl', 'st', 'gf', 'gs']);
+const NO_TRIM = [];
 
 /// Draws a list of shape items with the matrix m and opacity alpha.
-function drawShapes(ctx, items, f, m, alpha, inherited) {
+function drawShapes(ctx, items, f, m, alpha, inherited, trims = NO_TRIM) {
   const tr = items.find((x) => x.ty === 'tr');
   if (tr) { const t = transform(tr, f); m = mul(m, t.m); alpha *= t.o; }
   for (let j = items.length - 1; j >= 0; j--) {
     const it = items[j]; if (it.hd) continue;
-    const styles = [...items.slice(j + 1).filter((x) => STYLES.has(x.ty) && !x.hd), ...inherited];
-    if (it.ty === 'gr') drawShapes(ctx, it.it || [], f, m, alpha, styles);
+    const after = items.slice(j + 1).filter((x) => !x.hd);
+    const styles = [...after.filter((x) => STYLES.has(x.ty)), ...inherited];
+    const tms = [...after.filter((x) => x.ty === 'tm'), ...trims];
+    if (it.ty === 'gr') drawShapes(ctx, it.it || [], f, m, alpha, styles, tms);
     else if (GEOMETRY.has(it.ty)) {
+      const range = tms.length ? trimRange(tms, f) : null;
+      if (range && range[1] - range[0] <= 1e-4) continue;
       for (let n = styles.length - 1; n >= 0; n--) {
-        ctx.setTransform(...m); ctx.beginPath(); traceShape(ctx, it, f);
+        ctx.setTransform(...m); ctx.beginPath();
+        if (range) traceTrimmed(ctx, contours(it, f), range[0], range[1]); else traceShape(ctx, it, f);
         stylePath(ctx, styles[n], f, alpha);
       }
     }
   }
+}
+
+function traceContours(ctx, cs) {
+  for (const segs of cs) {
+    if (!segs.length) continue;
+    ctx.moveTo(segs[0][0], segs[0][1]);
+    for (const s of segs) ctx.bezierCurveTo(s[2], s[3], s[4], s[5], s[6], s[7]);
+    ctx.closePath();
+  }
+}
+/// Clips the canvas to the layer's masks (add, subtract, intersect). Returns true when it saved the context.
+function applyMasks(ctx, masks, f, m) {
+  const list = (masks || []).filter((k) => k.mode && k.mode !== 'n');
+  if (!list.length) return false;
+  ctx.save(); ctx.setTransform(...m);
+  const BIG = 1e5;
+  for (let n = 0; n < list.length;) {
+    const k = list[n];
+    if (k.mode === 'a' && !k.inv) { // consecutive adds form one union
+      ctx.beginPath();
+      while (n < list.length && list[n].mode === 'a' && !list[n].inv) { traceContours(ctx, contours(list[n], f)); n++; }
+      ctx.clip();
+      continue;
+    }
+    ctx.beginPath();
+    if (k.mode === 's' || k.inv) { ctx.rect(-BIG, -BIG, 2 * BIG, 2 * BIG); traceContours(ctx, contours(k, f)); ctx.clip('evenodd'); }
+    else { traceContours(ctx, contours(k, f)); ctx.clip(); }
+    n++;
+  }
+  return true;
 }
 
 function layerMatrix(layer, byInd, f, depth = 0) {
@@ -174,12 +269,15 @@ function drawLayers(ctx, layers, assets, f, m, alpha, depth = 0) {
     if (l.hd || f < (l.ip ?? -Infinity) || f >= (l.op ?? Infinity) || l.td) continue;
     const lt = layerMatrix(l, byInd, f), lm = mul(m, lt.m), la = alpha * lt.o;
     if (la <= 0) continue;
+    const masked = applyMasks(ctx, l.masksProperties, f, lm);
+    if (masked === 'empty') continue;
     if (l.ty === 4) drawShapes(ctx, l.shapes || [], f, lm, la, []);
     else if (l.ty === 0) {
       const a = assets.get(l.refId); if (!a?.layers) continue;
       const local = l.tm ? num(l.tm, f, 0) * (a.fr || 60) : (f - (l.st || 0)) / (l.sr || 1);
       drawLayers(ctx, a.layers, assets, local, lm, la, depth + 1);
     }
+    if (masked) ctx.restore();
   }
 }
 
