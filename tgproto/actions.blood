@@ -992,3 +992,27 @@ pub fn req_delete_contact(user_id: i64, access_hash: i64) -> Vec<u8> {
     tgproto.tl.fns.ContactsDeleteContacts { id: [tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash })] }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- forward without the author, message links ----------
+
+/// drop_author: forward as a copy, without "Forwarded from".
+pub fn req_forward2(from_kind: u32, from_id: i64, from_hash: i64, ids: [u8], random_ids: [u8], to_kind: u32, to_id: i64, to_hash: i64, drop_author: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesForwardMessages { drop_author, from_peer: input_peer(from_kind, from_id, from_hash), id: i32s(ids), random_id: i64s(random_ids), to_peer: input_peer(to_kind, to_id, to_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+/// t.me link to a channel or supergroup post.
+pub fn req_message_link(id: i64, access_hash: i64, msg_id: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsExportMessageLink { channel: input_channel(id, access_hash), id: msg_id }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn link_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.ExportedMessageLink.read(mut r) catch { e => fail api("ExportedMessageLink decode at ${e.at}, id ${e.id}") }
+    let out = VInvite { link: "", usage: 0 }
+    if v is .ExportedMessageLink(x) { out.link = x.link.clone() }
+    std.json.encode(out)
+}

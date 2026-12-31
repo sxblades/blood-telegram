@@ -498,7 +498,7 @@ function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', '
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
   const own = m.out;
-  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ['select', '☑'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>` +
@@ -506,7 +506,7 @@ function showCtx(id, x, y) {
   ctx.hidden = false;
   ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 320) + 'px';
   for (const b of ctx.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;
@@ -562,15 +562,19 @@ function removeMessages(k, ids) {
 function forwardMsg(id) {
   const from = st.open, ids = Array.isArray(id) ? id : [id];
   const list = [...st.dialogs.values()].filter((d) => canWrite(d.peer)).sort(byDate);
-  const sheet = modal(`<h3>${t('forwardTo')}</h3><input id="fw-q" type="search" placeholder="${t('search')}"><ul id="fw-list" style="list-style:none;margin:0;padding:0">${list.map(chatRow).join('')}</ul>`);
+  const sheet = modal(`<h3>${t('forwardTo')}</h3><input id="fw-q" type="search" placeholder="${t('search')}"><label class="item"><input type="checkbox" class="switch" id="fw-hide"> <span class="k">${t('hideSender')}</span></label><ul id="fw-list" style="list-style:none;margin:0;padding:0">${list.map(chatRow).join('')}</ul>`);
   fillAvatars(sheet);
   sheet.querySelector('#fw-q').oninput = (e) => { const q = e.target.value.toLowerCase(); for (const li of sheet.querySelectorAll('.row')) li.hidden = !nameOf(li.dataset.k).toLowerCase().includes(q); };
   for (const li of sheet.querySelectorAll('.row')) li.onclick = async () => {
+    const dropAuthor = !!sheet.querySelector('#fw-hide')?.checked;
     $('modal').hidden = true;
     const to = li.dataset.k;
-    try { const ev = await tg.forward(core, s, peer(from) || { is_self: true }, ids, peer(to) || { is_self: true }); st.selected = null; updateSelect(); applyEvents(ev); toast(`${t('forward')} → ${nameOf(to)}`); }
+    try { const ev = await tg.forward(core, s, peer(from) || { is_self: true }, ids, peer(to) || { is_self: true }, { dropAuthor }); st.selected = null; updateSelect(); applyEvents(ev); toast(`${t('forward')} → ${nameOf(to)}`); }
     catch (err) { toast(err.message); }
   };
+}
+async function copyLink(id) {
+  try { const r = await tg.messageLink(core, s, peer(st.open), id); st.lastLink = r.link; try { await globalThis.navigator?.clipboard?.writeText(r.link); } catch {} toast(t('linkCopied')); } catch (err) { toast(err.message); }
 }
 async function toggleReaction(id, emoji) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
@@ -1227,6 +1231,7 @@ function wire() {
   $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; attach(f); };
   $('chat').ondragover = (e) => { e.preventDefault(); };
   $('chat').ondrop = (e) => { e.preventDefault(); attach([...(e.dataTransfer?.files || [])]); };
+  $('text').onpaste = (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length && st.open && canWrite(st.open)) { e.preventDefault(); attach(files); } };
   $('emoji-grid').innerHTML = ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
   for (const tab of $('emoji').querySelectorAll('[data-tab]')) tab.onclick = (e) => { e.stopPropagation();
     for (const x of $('emoji').querySelectorAll('[data-tab]')) x.classList.toggle('on', x === tab);

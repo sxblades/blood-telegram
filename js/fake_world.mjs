@@ -25,7 +25,7 @@ export class FakeWorld {
     ]);
     this.chats = new Map([[9n, { title: 'Team', members: 3 }]]);
     this.channels = new Map([
-      [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000 }],
+      [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000, username: 'bloodnews' }],
       [200n, { title: 'Old group', hash: 4321n, megagroup: true, members: 12 }],
     ]);
     this.files = new Map(); // id -> { bytes, ref, dc }
@@ -118,7 +118,7 @@ export class FakeWorld {
     const id = BigInt(key.slice(1));
     if (key[0] === 'c') { const c = this.chats.get(id); return { _: 'chat', id, title: c.title, photo: { _: 'chatPhotoEmpty' }, participants_count: (c.users || [SELF, 42n, 43n]).length, date: BASE, version: 1, ...((c.users || [SELF])[0] === SELF ? { creator: true } : {}) }; }
     const c = this.channels.get(id);
-    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}) };
+    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}) };
   }
   msgTL(peer, m) {
     const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
@@ -253,7 +253,7 @@ export class FakeWorld {
         const from = this.keyOf(q.from_peer), to = this.keyOf(q.to_peer), d = this.ensureDialog(to), ups = [];
         q.id.forEach((id, i) => {
           const src = this.findMsg(from, id); if (!src) return;
-          const m = { id: this.newId(to), out: true, text: src.text, media: src.media, entities: src.entities, date: this.now(), fwd: src.from || from };
+          const m = { id: this.newId(to), out: true, text: src.text, media: src.media, entities: src.entities, date: this.now(), ...(q.drop_author ? {} : { fwd: src.from || from }) };
           d.msgs.push(m); ups.push({ _: 'updateMessageID', id: m.id, random_id: q.random_id[i] }, { _: to[0] === 'h' ? 'updateNewChannelMessage' : 'updateNewMessage', message: this.msgTL(to, m), pts: 1, pts_count: 1 });
         });
         return { _: 'updates', updates: ups, ...this.related([to, from], d.msgs.map((m) => [to, m])), date: this.now(), seq: 0 };
@@ -265,6 +265,7 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'channels.exportMessageLink': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); return { _: 'exportedMessageLink', link: c.username ? `https://t.me/${c.username}/${q.id}` : `https://t.me/c/${key.slice(1)}/${q.id}`, html: '' }; }
       case 'contacts.importContacts': {
         const imported = [], users = [];
         for (const c of q.contacts) {

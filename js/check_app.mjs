@@ -445,6 +445,28 @@ click($('mute-btn'));
 await until('unmuted', () => !world.dialogs.get('h100').muted && $('mute-btn').textContent === 'Выключить уведомления');
 check('unmute from the channel button', $('mute-btn').textContent === 'Выключить уведомления');
 
+// channel post: copy link, forward without the author, paste a picture
+T.app.showCtx(2, 10, 10);
+check('channel posts have Copy link', !!$('ctx').querySelector('[data-a="link"]'));
+click($('ctx').querySelector('[data-a="link"]'));
+await until('link copied', () => T.app.st.lastLink === 'https://t.me/bloodnews/2');
+check('copy link to a channel post', true);
+T.app.showCtx(1, 10, 10); click($('ctx').querySelector('[data-a="forward"]'));
+await until('forward sheet', () => $('fw-hide'));
+$('fw-hide').checked = true;
+click($$('#modal .row').find((r) => r.textContent.includes('Избранное')));
+await until('forwarded copy', () => world.dialogs.get('u1000').msgs.at(-1).text === 'Новости дня');
+check('forward without the author', !world.dialogs.get('u1000').msgs.at(-1).fwd);
+click(row('Избранное'));
+await until('saved open', () => $('title').textContent === 'Избранное');
+const pasteEv = new w.Event('paste', { cancelable: true });
+pasteEv.clipboardData = { files: [new w.File([new Uint8Array([0xff, 0xd8, 9, 9])], 'pasted.jpg', { type: 'image/jpeg' })] };
+$('text').dispatchEvent(pasteEv);
+await until('paste upload sheet', () => !$('modal').hidden && $('modal').textContent.includes('pasted.jpg'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('pasted sent', () => world.lastUpload && Buffer.from(world.lastUpload).equals(Buffer.from([0xff, 0xd8, 9, 9])));
+check('a pasted picture goes through the upload sheet', pasteEv.defaultPrevented);
+
 // search: people and messages
 await T.app.runSearch('привет');
 check('search finds messages across chats', $$('#results .row').filter((r) => r.dataset.m).length >= 2);

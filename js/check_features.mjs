@@ -236,6 +236,14 @@ const alan = await tg.addContact(core, s3, '+1 555 0144', 'Алан', 'Тьюр�
 check('add a contact by phone number', alan.keys.join() === 'u44' && alan.peers[0].name === 'Алан Тьюринг' && (await tg.contacts(core, s3)).keys.includes('u44'));
 await tg.deleteContact(core, s3, alan.peers[0]);
 check('delete a contact', !(await tg.contacts(core, s3)).keys.includes('u44'));
+
+// forward without the author, link to a channel post
+const fNews = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'h100');
+const fSaved = (await tg.dialogs(core, s3)).peers.find((p) => p.is_self);
+const fw2 = await tg.forward(core, s3, fNews, [1], fSaved, { dropAuthor: true });
+const copy = fw2.events.find((e) => e.kind === 'new')?.msg;
+check('forward without the author', copy && !copy.fwd_from && copy.text === 'Новости дня');
+check('link to a channel post', (await tg.messageLink(core, s3, fNews, 2)).link === 'https://t.me/bloodnews/2' && fNews.username === 'bloodnews');
 s3.close();
 console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
 process.exit(fails.length ? 1 : 0);

@@ -114,9 +114,14 @@ export async function readHistory(core, s, peer, maxId) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_read_history(...peerArgs(peer), maxId, a, b)));
 }
 
-export async function forward(core, s, from, ids, to) {
+/// dropAuthor: send as a copy, without "Forwarded from".
+export async function forward(core, s, from, ids, to, { dropAuthor = false } = {}) {
   const r = new Uint8Array(ids.length * 8); crypto.getRandomValues(r);
-  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_forward(...peerArgs(from), ...core.put(i32s(ids)), ...core.put(r), ...peerArgs(to), a, b))));
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_forward2(...peerArgs(from), ...core.put(i32s(ids)), ...core.put(r), ...peerArgs(to), dropAuthor ? 1 : 0, a, b))));
+}
+/// {link} to a post in a channel or supergroup.
+export async function messageLink(core, s, peer, msgId) {
+  return json(core, core.e.tg_link_json, await s.invoke(build(core, (a, b) => core.e.tg_req_message_link(BigInt(peer.id), BigInt(peer.access_hash), msgId, a, b))));
 }
 
 /// An empty emoji takes your reaction off.

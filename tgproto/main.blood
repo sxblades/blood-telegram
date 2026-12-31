@@ -652,6 +652,20 @@ pub fn tg_imported_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_delete_contact")
 pub fn tg_req_delete_contact(user_id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_delete_contact(user_id, access_hash), mut out) }
 
+@export("tg_req_forward2")
+pub fn tg_req_forward2(from_kind: u32, from_id: i64, from_hash: i64, ids: [u8], random_ids: [u8], to_kind: u32, to_id: i64, to_hash: i64, drop_author: u32, mut out: [u8]) -> i32 {
+    put_out(req_forward2(from_kind, from_id, from_hash, ids, random_ids, to_kind, to_id, to_hash, drop_author != 0), mut out)
+}
+
+@export("tg_req_message_link")
+pub fn tg_req_message_link(id: i64, access_hash: i64, msg_id: i32, mut out: [u8]) -> i32 { put_out(req_message_link(id, access_hash, msg_id), mut out) }
+
+@export("tg_link_json")
+pub fn tg_link_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = link_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }
