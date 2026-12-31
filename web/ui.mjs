@@ -57,6 +57,8 @@ const STR = {
     searchFrom: 'Сообщения от',
     replyPrivately: 'Ответить лично',
     saveGif: 'Сохранить GIF', gifSaved: 'GIF сохранён', removeGif: 'Удалить из GIF',
+    membersP: ['участник', 'участника', 'участников'], subscribersP: ['подписчик', 'подписчика', 'подписчиков'], bot: 'бот',
+    seenJustNow: 'был(а) только что', seenMinAgo: (n) => `был(а) ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'минуту' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'минуты' : 'минут'} назад`, seenTodayAt: (c) => `был(а) сегодня в ${c}`, seenYesterdayAt: (c) => `был(а) вчера в ${c}`,
     tabChats: 'Чаты', tabMedia: 'Медиа', tabLinks: 'Ссылки', tabFiles: 'Файлы', tabMusic: 'Музыка', tabVoice: 'Голосовые',
     send: 'Отправить', photoOrVideo: 'Фото или видео', fileItem: 'Файл', location: 'Геопозиция', liveLocation: 'Трансляция геопозиции', contactItem: 'Контакт', openMap: 'Открыть карту', sendMessageTo: 'Написать', sendLocation: 'Отправить геопозицию', locating: 'Определяю местоположение…', noLocation: 'Браузер не дал доступ к геопозиции', shareContact: 'Отправить контакт', newPoll: 'Новый опрос', pollQuestion: 'Вопрос', pollOption: 'Вариант ответа', addOption: 'Добавить вариант', anonymous: 'Анонимное голосование', multipleAnswers: 'Несколько вариантов ответа', quizMode: 'Режим викторины', rightAnswer: 'Отметьте правильный ответ', pollNeeds: 'Нужен вопрос и хотя бы два варианта', dice: 'Кубик', diceValue: (v) => `Выпало: ${v}`,
     pinMsg: 'Закрепить', unpinMsg: 'Открепить', pinForBoth: 'Также закрепить для', notifyAll: 'Уведомить всех участников',
@@ -117,6 +119,8 @@ const STR = {
     searchFrom: 'Повідомлення від',
     replyPrivately: 'Відповісти особисто',
     saveGif: 'Зберегти GIF', gifSaved: 'GIF збережено', removeGif: 'Видалити з GIF',
+    membersP: ['учасник', 'учасники', 'учасників'], subscribersP: ['підписник', 'підписники', 'підписників'], bot: 'бот',
+    seenJustNow: 'був(ла) щойно', seenMinAgo: (n) => `був(ла) ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'хвилину' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'хвилини' : 'хвилин'} тому`, seenTodayAt: (c) => `був(ла) сьогодні о ${c}`, seenYesterdayAt: (c) => `був(ла) вчора о ${c}`,
     tabChats: 'Чати', tabMedia: 'Медіа', tabLinks: 'Посилання', tabFiles: 'Файли', tabMusic: 'Музика', tabVoice: 'Голосові',
     send: 'Надіслати', photoOrVideo: 'Фото або відео', fileItem: 'Файл', location: 'Геопозиція', liveLocation: 'Трансляція геопозиції', contactItem: 'Контакт', openMap: 'Відкрити мапу', sendMessageTo: 'Написати', sendLocation: 'Надіслати геопозицію', locating: 'Визначаю місцезнаходження…', noLocation: 'Браузер не дав доступу до геопозиції', shareContact: 'Надіслати контакт', newPoll: 'Нове опитування', pollQuestion: 'Питання', pollOption: 'Варіант відповіді', addOption: 'Додати варіант', anonymous: 'Анонімне голосування', multipleAnswers: 'Кілька варіантів відповіді', quizMode: 'Режим вікторини', rightAnswer: 'Позначте правильну відповідь', pollNeeds: 'Потрібне питання й щонайменше два варіанти', dice: 'Кубик', diceValue: (v) => `Випало: ${v}`,
     pinMsg: 'Закріпити', unpinMsg: 'Відкріпити', pinForBoth: 'Також закріпити для', notifyAll: 'Сповістити всіх учасників',
@@ -177,6 +181,8 @@ const STR = {
     searchFrom: 'Messages from',
     replyPrivately: 'Reply privately',
     saveGif: 'Save GIF', gifSaved: 'GIF saved', removeGif: 'Remove from GIFs',
+    membersP: ['member', 'members'], subscribersP: ['subscriber', 'subscribers'], bot: 'bot',
+    seenJustNow: 'last seen just now', seenMinAgo: (n) => `last seen ${n} minute${n === 1 ? '' : 's'} ago`, seenTodayAt: (c) => `last seen today at ${c}`, seenYesterdayAt: (c) => `last seen yesterday at ${c}`,
     tabChats: 'Chats', tabMedia: 'Media', tabLinks: 'Links', tabFiles: 'Files', tabMusic: 'Music', tabVoice: 'Voice',
     send: 'Send', photoOrVideo: 'Photo or video', fileItem: 'File', location: 'Location', liveLocation: 'Live location', contactItem: 'Contact', openMap: 'Open map', sendMessageTo: 'Message', sendLocation: 'Send location', locating: 'Finding your location…', noLocation: 'The browser did not share the location', shareContact: 'Share contact', newPoll: 'New poll', pollQuestion: 'Question', pollOption: 'Option', addOption: 'Add an option', anonymous: 'Anonymous voting', multipleAnswers: 'Multiple answers', quizMode: 'Quiz mode', rightAnswer: 'Mark the right answer', pollNeeds: 'A question and at least two options are needed', dice: 'Dice', diceValue: (v) => `Rolled: ${v}`,
     pinMsg: 'Pin', unpinMsg: 'Unpin', pinForBoth: 'Also pin for', notifyAll: 'Notify all members',
@@ -211,17 +217,32 @@ export const dayKey = (unix) => { const d = new Date(unix * 1000); return `${d.g
 export const size = (n) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' GB' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' B';
 export const duration = (s) => `${Math.floor(s / 60)}:${pad(s % 60)}`;
 
+/// Russian and Ukrainian plural forms: one, few (2–4), many; English: one, other.
+export function plural(n, key) {
+  const forms = t(key); if (!Array.isArray(forms)) return forms;
+  if (forms.length === 2) return forms[n === 1 ? 0 : 1];
+  const a = n % 10, b = n % 100;
+  return forms[a === 1 && b !== 11 ? 0 : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? 1 : 2];
+}
 export function statusText(p, now = Date.now() / 1000) {
   if (!p) return '';
-  if (p.kind === 'channel') return p.members ? `${p.members.toLocaleString(lang)} ${p.broadcast ? t('subscribers') : t('members')}` : '';
-  if (p.kind === 'chat') return p.members ? `${p.members} ${t('members')}` : '';
-  if (p.bot) return 'bot';
+  if (p.kind === 'channel') return p.members ? `${p.members.toLocaleString(lang)} ${plural(p.members, p.broadcast ? 'subscribersP' : 'membersP')}` : '';
+  if (p.kind === 'chat') return p.members ? `${p.members} ${plural(p.members, 'membersP')}` : '';
+  if (p.bot) return t('bot');
   const s = p.status || '';
   if (s === 'online') return t('online');
   if (s === 'recently') return t('recently');
   if (s === 'last week') return t('lastWeek');
   if (s === 'last month') return t('lastMonth');
-  if (s.startsWith('offline:')) { const ts = Number(s.slice(8)); return `${t('lastSeen')} ${now - ts < 86400 ? clock(ts) : listTime(ts)}`; }
+  if (s.startsWith('offline:')) {
+    // As Telegram says it: just now, N minutes ago, today/yesterday at 14:30, or the date.
+    const ts = Number(s.slice(8)), ago = now - ts, day = dayKey(ts);
+    if (ago < 60) return t('seenJustNow');
+    if (ago < 3600) return t('seenMinAgo', Math.floor(ago / 60));
+    if (day === dayKey(now)) return t('seenTodayAt', clock(ts));
+    if (day === dayKey(now - 86400)) return t('seenYesterdayAt', clock(ts));
+    return `${t('lastSeen')} ${new Date(ts * 1000).toLocaleDateString(lang, { day: '2-digit', month: '2-digit', year: '2-digit' })}`;
+  }
   return '';
 }
 
