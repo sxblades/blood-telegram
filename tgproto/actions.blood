@@ -89,6 +89,13 @@ pub fn req_send_message2(kind: u32, id: i64, access_hash: i64, text: str, random
     vec_of(move b)
 }
 
+/// A text message with options: flags 1 silent (no sound for the others), 2 no link preview.
+pub fn req_send_opts(kind: u32, id: i64, access_hash: i64, text: str, random_id: i64, reply_to: i32, entities: str, flags: u32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSendMessage { silent: flags & 1 != 0, no_webpage: flags & 2 != 0, peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), message: text.clone(), random_id, entities: entities_in(entities) }.write(mut b)
+    vec_of(move b)
+}
+
 pub fn req_edit_message(kind: u32, id: i64, access_hash: i64, msg_id: i32, text: str, entities: str) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
     tgproto.tl.fns.MessagesEditMessage { peer: input_peer(kind, id, access_hash), id: msg_id, message: .Some(text.clone()), entities: entities_in(entities) }.write(mut b)

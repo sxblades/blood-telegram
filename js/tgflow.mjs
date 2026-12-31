@@ -110,12 +110,15 @@ export function events(core, data) {
 
 /// entities: [{ type, offset, length, url? }] in UTF-16 units, as Telegram counts them.
 /// quote: { text, offset } — the part of the replied message to quote.
-export async function sendText(core, s, peer, message, { replyTo = 0, entities = [], quote = null, replyPeer = null } = {}) {
+/// silent: the others get it without sound; noPreview: no link preview.
+export async function sendText(core, s, peer, message, { replyTo = 0, entities = [], quote = null, replyPeer = null, silent = false, noPreview = false } = {}) {
   const rid = randomId(), ents = entities.length ? JSON.stringify(entities) : '';
   const res = replyPeer && replyTo
     ? await s.invoke(build(core, (a, b) => core.e.tg_req_send_reply_in(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), ...peerArgs(replyPeer), a, b)))
     : quote?.text && replyTo
     ? await s.invoke(build(core, (a, b) => core.e.tg_req_send_quoted(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), ...putStr(core, quote.text), quote.offset || 0, a, b)))
+    : silent || noPreview
+    ? await s.invoke(build(core, (a, b) => core.e.tg_req_send_opts(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), (silent ? 1 : 0) | (noPreview ? 2 : 0), a, b)))
     : await s.invoke(build(core, (a, b) => core.e.tg_req_send_message2(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, ents), a, b)));
   return { randomId: rid, ...events(core, res) };
 }

@@ -354,6 +354,7 @@ export class FakeWorld {
           const to = d.msgs.find((x) => x.id === m.reply), root = to?.service?._ === 'messageActionTopicCreate';
           m.topic = root ? to.id : to?.topic; if (root) delete m.reply; if (!m.topic) delete m.topic;
         }
+        if (q.silent) m.silent = true; if (q.no_webpage) m.noWebpage = true;
         d.msgs.push(m); this.logPts(peer, m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
         if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
         return this.newMessageUpdates(peer, m, q.random_id);

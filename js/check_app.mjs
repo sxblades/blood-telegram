@@ -522,6 +522,20 @@ $('set-q').value = 'соб'; $('set-q').dispatchEvent(new w.Event('input'));
 await until('found sets', () => $('set-found').querySelector('[data-add-set="9101"]'));
 check('find a set by name with an Add button', true);
 $('settings').hidden = true;
+// send without sound, and without the link preview after closing it
+await T.app.openChat('u43');
+$('text').value = 'смотри https://example.org/page'; $('text').dispatchEvent(new w.Event('input'));
+check('a link in the field shows the preview bar', !$('link-bar').hidden && $('link-bar').textContent.includes('https://example.org/page'));
+click($('link-bar').querySelector('.close'));
+check('the preview bar can be closed', $('link-bar').hidden);
+$('send').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 300 }));
+check('the send button menu has Send without sound', !$('ctx').hidden && $('ctx').querySelector('[data-a="silent"]').textContent.includes('Отправить без звука'));
+click($('ctx').querySelector('[data-a="silent"]'));
+await until('silent sent', () => world.dialogs.get('u43').msgs.at(-1).text === 'смотри https://example.org/page');
+check('sent without sound and without a preview', world.dialogs.get('u43').msgs.at(-1).silent === true && world.dialogs.get('u43').msgs.at(-1).noWebpage === true && $('link-bar').hidden);
+$('text').value = 'обычное'; $('text').dispatchEvent(new w.Event('input')); click($('send'));
+await until('plain sent', () => world.dialogs.get('u43').msgs.at(-1).text === 'обычное');
+check('a plain send has no flags', !world.dialogs.get('u43').msgs.at(-1).silent);
 // one emoji alone in the field: stickers for it above the field
 await T.app.openChat('u43');
 const sentBefore = world.dialogs.get('u43').msgs.length;

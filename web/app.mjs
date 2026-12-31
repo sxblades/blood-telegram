@@ -1065,8 +1065,11 @@ async function toggleReaction(id, emoji) {
 
 // ---------- composer ----------
 function grow() { const ta = $('text'); ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; updateSendButton(); }
-async function send() {
+/// silent: send without sound. A link preview the person closed above the field is left out.
+async function send({ silent = false } = {}) {
   const k = st.open, raw = $('text').value; if (!k || !raw.trim()) return;
+  const noPreview = !!st.noPreview && st.noPreview === raw.match(URL_RE)?.[0];
+  st.noPreview = null; $('link-bar').hidden = true;
   const { text, entities: ents0 } = ui.parseMarkdown(raw.trim());
   // [Name](tg://user?id=42), as the @ picker inserts it, mentions a user without a username.
   const entities = ents0.map((e) => { const m = e.type === 'text_url' && /^tg:\/\/user\?id=(\d+)$/.exec(e.url); const u = m && peer('u' + m[1]); return u ? { ...e, type: 'mention_name', url: `${u.id}:${u.access_hash}` } : e; });
@@ -1080,7 +1083,7 @@ async function send() {
   const replyTo = replyTarget(), quote = st.reply ? st.quote : null, replyPeer = st.reply && st.replyPeer && st.replyPeer !== k ? peer(st.replyPeer) : null;
   st.reply = null; st.quote = null; st.replyPeer = null; showBar();
   try {
-    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote, replyPeer });
+    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote, replyPeer, silent, noPreview });
     const sent = res.events.find((e) => e.kind === 'sent');
     if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, reply_peer: replyPeer?.key || '', quote: quote?.text || '', reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
     applyEvents(res);
@@ -1803,6 +1806,13 @@ async function members(k) {
   (st.members ||= {})[k] = f.keys.filter((x) => x !== st.me);
   return st.members[k];
 }
+/// A link in the field: a bar above it says a preview will be sent, with ✕ to send without one.
+const URL_RE = /https?:\/\/[^\s]+/i;
+function linkBar() {
+  const url = $('text').value.match(URL_RE)?.[0], bar = $('link-bar');
+  if (!url || st.edit || st.noPreview === url) { bar.hidden = true; return; }
+  bar.querySelector('b').textContent = t('linkPreview'); bar.querySelector('span').textContent = url; bar.hidden = false;
+}
 /// One emoji alone in the field: stickers for it above the field, as in Telegram (Settings > Stickers can turn this off).
 const ONE_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2})(?:\uFE0F|\u200D(?:\p{Extended_Pictographic})\uFE0F?|\p{Emoji_Modifier})*$/u;
 async function suggestStickers() {
@@ -2416,7 +2426,7 @@ function wire() {
     if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
-  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); suggestStickers(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); suggestStickers(); linkBar(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
   $('attach-btn').onclick = (e) => { e.stopPropagation(); const m = $('attach-menu'), open = m.hidden; closePopups(); m.hidden = !open; };
   for (const b of $('attach-menu').querySelectorAll('[data-att]')) b.onclick = (e) => {
     e.stopPropagation(); $('attach-menu').hidden = true;
@@ -2442,7 +2452,14 @@ function wire() {
     const k = st.open, m = [...sorted(k)].reverse().find((x) => !x.out && x.buttons?.[0]?.[0]?.kind === 'reply'); if (!m) return;
     st.kbHidden ||= {}; st.kbHidden[k] = st.kbHidden[k] === m.id ? 0 : m.id; renderReplyKeyboard(k, sorted(k));
   };
-  $('send').oncontextmenu = (e) => { e.preventDefault(); const ctx = $('ctx'); ctx.innerHTML = `<button data-a="later">📅 ${t('sendLater')}</button>`; ctx.hidden = false; ctx.style.left = Math.max(0, e.clientX - 200) + 'px'; ctx.style.top = Math.max(0, e.clientY - 60) + 'px'; ctx.querySelector('[data-a]').onclick = () => { closePopups(); scheduleSend(); }; };
+  $('send').oncontextmenu = (e) => {
+    e.preventDefault(); const ctx = $('ctx');
+    ctx.innerHTML = `<button data-a="silent">🔕 ${t('sendSilent')}</button><button data-a="later">📅 ${t('sendLater')}</button>`;
+    ctx.hidden = false; ctx.style.left = Math.max(0, e.clientX - 200) + 'px'; ctx.style.top = Math.max(0, e.clientY - 90) + 'px';
+    ctx.querySelector('[data-a="later"]').onclick = () => { closePopups(); scheduleSend(); };
+    ctx.querySelector('[data-a="silent"]').onclick = () => { closePopups(); send({ silent: true }); };
+  };
+  $('link-bar').querySelector('.close').onclick = () => { st.noPreview = $('text').value.match(URL_RE)?.[0] || null; $('link-bar').hidden = true; };
   $('sched-btn').onclick = () => showScheduled();
   $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };
   for (const b of $('new-menu').querySelectorAll('[data-new]')) b.onclick = () => newChat(b.dataset.new);

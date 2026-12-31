@@ -931,6 +931,9 @@ pub fn tg_admin_log_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_send_opts")
+pub fn tg_req_send_opts(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, reply_to: i32, entities: [u8], flags: u32, mut out: [u8]) -> i32 { put_out(req_send_opts(kind, id, access_hash, utf8(text), random_id, reply_to, utf8(entities), flags), mut out) }
+
 pub fn main() -> u8 {
     0
 }
