@@ -638,6 +638,8 @@ click($('ctx').querySelector('[data-a="saveGif"]'));
 await until('gif saved', () => world.savedGifIds[0] === 4002n);
 check('Save GIF adds it to my GIFs', true);
 
+check('server errors read as plain words', T.app.friendly('FLOOD_WAIT_30') === 'Слишком много запросов, подождите 30 с' && T.app.friendly('FLOOD_WAIT_600') === 'Слишком много запросов, подождите 10 мин' && T.app.friendly('400: CHAT_WRITE_FORBIDDEN') === 'Вы не можете писать в этот чат');
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

@@ -201,6 +201,7 @@ export class FakeWorld {
 
   // Returns { result: Buffer } or { error: [code, text] }. ctx: { keyDc, imported }.
   call(q, ctx) {
+    if (this.floodNext && this.floodNext.method === q._) { const f = this.floodNext; if (--f.times <= 0) this.floodNext = null; this.floods = (this.floods || 0) + 1; return { error: [420, 'FLOOD_WAIT_' + f.sec] }; }
     try { const r = this.handle(q, ctx); return r.error ? r : { result: encode(r) }; }
     catch (e) { if (e && e.error) return e; throw e; }
   }

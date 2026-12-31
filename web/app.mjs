@@ -2058,7 +2058,16 @@ async function showSettings(page = 'main') {
 
 // ---------- wiring ----------
 let toastTimer;
-function toast(msg) { const el = $('toast'); el.textContent = msg; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2500); }
+/// Server errors people can act on, in their words (the rest stay as the server wrote them).
+function friendly(msg) {
+  const m = /FLOOD(?:_PREMIUM)?_WAIT_(\d+)/.exec(msg || '');
+  if (m) { const sec = Number(m[1]); return sec < 120 ? t('floodSec', sec) : t('floodMin', Math.ceil(sec / 60)); }
+  const known = { CHAT_WRITE_FORBIDDEN: 'errWriteForbidden', USER_BANNED_IN_CHANNEL: 'errBanned', CHAT_ADMIN_REQUIRED: 'errAdminRequired', PEER_FLOOD: 'errPeerFlood',
+    MESSAGE_TOO_LONG: 'errTooLong', USERNAME_OCCUPIED: 'usernameTaken', CHANNELS_TOO_MUCH: 'errTooManyChannels', SLOWMODE_WAIT: 'errSlowmode' };
+  for (const [code, key] of Object.entries(known)) if ((msg || '').includes(code)) return t(key);
+  return msg;
+}
+function toast(msg) { const el = $('toast'); el.textContent = friendly(msg); el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2500); }
 
 let wired = false;
 function wire() {
@@ -2143,5 +2152,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, friendly, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

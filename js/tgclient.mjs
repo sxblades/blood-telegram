@@ -18,7 +18,8 @@ export async function loadCore(wasmBytes) {
   return { e, mem, put, out, keep, get, release, errBuf, errText };
 }
 
-export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, onUpdate = null, onClose = null, pingEvery = 30000, log = () => {} }) {
+export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, onUpdate = null, onClose = null, pingEvery = 30000, log = () => {},
+  floodMax = 60, floodWait = (sec) => new Promise((ok) => setTimeout(ok, sec * 1000 + 300)) }) {
   const { e, put, out, keep, get, release, errBuf, errText, mem } = core;
   const ws = new WebSocket(url, 'binary');
   ws.binaryType = 'arraybuffer';
@@ -142,6 +143,19 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
     const timer = setTimeout(() => { try { ws.close(); } catch {} lost('ping timeout'); }, 15000);
     invoke(body).then(() => clearTimeout(timer), () => clearTimeout(timer));
   }, pingEvery);
-  return { ws, authKey, sessionId, handshakeMs, pingMs, invoke, updates, get closed() { return closed; },
+  // FLOOD_WAIT_X: the server asks to wait X seconds; short waits are waited out and the request is
+  // sent again (up to 3 times), longer ones fail with err.wait set so the page can say how long.
+  const invokeWaiting = async (body) => {
+    for (let tries = 0; ; tries++) {
+      try { return await invoke(body); } catch (err) {
+        const m = /^FLOOD(?:_PREMIUM)?_WAIT_(\d+)$/.exec(err.message || '');
+        if (!m) throw err;
+        const sec = Number(m[1]); err.wait = sec;
+        if (sec > floodMax || tries >= 3 || closed) throw err;
+        log(`flood wait ${sec} s`); await floodWait(sec);
+      }
+    }
+  };
+  return { ws, authKey, sessionId, handshakeMs, pingMs, invoke: invokeWaiting, updates, get closed() { return closed; },
     close: () => { closed = true; clearInterval(keepalive); if (!dropped) { dropped = true; e.tg_session_drop(h); } try { ws.close(); } catch {} } };
 }

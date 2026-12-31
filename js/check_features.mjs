@@ -150,6 +150,12 @@ await tg.saveGif(core, s, gifs0[0], true);
 check('remove a saved GIF', (await tg.savedGifs(core, s)).length === gifs0.length - 1);
 await tg.saveGif(core, s, gifs0[0]);
 check('save a GIF again, first in the list', (await tg.savedGifs(core, s))[0].id === gifs0[0].id);
+w.floodNext = { method: 'messages.getHistory', sec: 1, times: 1 };
+const t0f = Date.now(), afterFlood = await tg.history(core, s, grace, { limit: 5 });
+check('a short FLOOD_WAIT is waited out and the request sent again', w.floods === 1 && afterFlood.messages.length > 0 && Date.now() - t0f >= 1000);
+w.floodNext = { method: 'messages.getHistory', sec: 300, times: 1 };
+let longWait = null; try { await tg.history(core, s, grace, { limit: 5 }); } catch (err) { longWait = err; }
+check('a long FLOOD_WAIT fails at once and says how long', longWait?.wait === 300 && w.floods === 2);
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);
