@@ -371,6 +371,11 @@ export async function searchMembers(core, s, peer, q, limit = 50) {
   return json(core, core.e.tg_participants_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search_participants(BigInt(peer.id), BigInt(peer.access_hash), ...putStr(core, q), limit, a, b))));
 }
 
+/// Who reacted to a message: { count, reactors: [{peer, emoji, date, my}], peers, next }; emoji narrows it to one reaction.
+export async function reactors(core, s, peer, msgId, { emoji = '', offset = '', limit = 100 } = {}) {
+  return json(core, core.e.tg_reactors_json, await s.invoke(build(core, (a, b) => core.e.tg_req_reactors(...peerArgs(peer), msgId, ...putStr(core, emoji), ...putStr(core, offset), limit, a, b))));
+}
+
 /// Installed sticker sets: [{ id, access_hash, title, count }]; stickerSet() adds { stickers }.
 /// Recently sent stickers, newest first.
 export async function recentStickers(core, s) {

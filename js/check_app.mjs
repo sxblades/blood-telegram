@@ -1339,16 +1339,18 @@ await until('chats after import', () => shown($('main')) && $$('#chats .row').le
 check('imported session opens the chats with no code and no new handshake', dc.log.filter((x) => x === 'req_pq_multi').length === hs);
 
 // clear history: a private chat for both sides, a supergroup for everyone; the chats stay in the list
-row('Linus').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+// The earlier page instances live on in this test (a reload is an import here), so open the menu through the newest one.
+await until('the newest page has the chats', () => T.app.st.dialogs.has('u43') && T.app.st.dialogs.has('h400'));
+T.app.chatCtx('u43', 5, 5);
 check('the chat menu has Clear history', $('ctx').querySelector('[data-a="clearHistory"]'));
 click($('ctx').querySelector('[data-a="clearHistory"]'));
 await until('clear sheet', () => !$('modal').hidden && $('clear-both'));
 $('clear-both').checked = true; click($('modal').querySelector('[data-x="ok"]'));
-await until('cleared', () => world.cleared === 1 && !world.dialogs.get('u43').msgs.length);
+await until('cleared', () => world.cleared === 1 && !world.dialogs.get('u43').msgs.length && !T.app.st.msgs.get('u43')?.byId.size);
 check('clear a private chat for both sides, and it stays in the list', world.lastRevoke === true && row('Linus'));
 await T.app.openChat('u43');
 check('the cleared chat opens empty', !bubbles().length);
-row('Blood Dev').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+T.app.chatCtx('h400', 5, 5);
 click($('ctx').querySelector('[data-a="clearHistory"]'));
 await until('clear sheet 2', () => !$('modal').hidden && $('clear-all'));
 $('clear-all').checked = true; click($('modal').querySelector('[data-x="ok"]'));
@@ -1614,6 +1616,24 @@ $('settings').hidden = true;
   $('info').hidden = true;
 }
 
+// who reacted: the message menu counts the reactions and opens the list, with a tab per reaction
+{
+  await T.app.openChat('c9');
+  const mm = world.dialogs.get('c9').msgs.filter((x) => !x.service).at(-1), d0 = 1767620000;
+  mm.reactions = { '👍': 2, '❤': 1 }; mm.reactors = [[42n, '👍', d0], [43n, '👍', d0 + 1], [1000n, '❤', d0 + 2]];
+  const pm = T.app.st.msgs.get('c9').byId.get(mm.id); pm.reactions = [{ emoji: '👍', count: 2, chosen: false }, { emoji: '❤', count: 1, chosen: true }];
+  T.app.showCtx(mm.id, 10, 10);
+  await until('reactors line', () => $('ctx').querySelector('[data-r="reactors"]'));
+  check('the menu says how many reacted', /3 (reactions|реакции)/.test($('ctx').querySelector('[data-r="reactors"]').textContent));
+  click($('ctx').querySelector('[data-r="reactors"]'));
+  await until('reactors list', () => $$('#rx-list [data-k]').length === 3);
+  check('the list shows each person with their reaction, me as You', $('rx-list').textContent.includes('Grace') && /You|Вы/.test($('rx-list').textContent));
+  click($$('#rx-tabs [data-rx]').find((b) => b.dataset.rx === '👍'));
+  await until('thumbs tab', () => $$('#rx-list [data-k]').length === 2);
+  check('a reaction tab shows only who chose it', $$('#rx-list [data-k]').every((li) => li.dataset.k !== 'u1000'));
+  $('modal').hidden = true;
+}
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();
@@ -1693,7 +1713,9 @@ $('settings').hidden = true;
 const LS = w.localStorage, accts = () => JSON.parse(LS.getItem('blood-telegram:accounts') || '[]');
 const r0 = reloaded;
 T.app.renderAccounts();
-check('the menu lists this account, ticked, and Add account', $$('#menu-accounts [data-acct]').map((b) => b.dataset.acct).join() === 'me,add' && $('menu-accounts').textContent.includes('Ada Lovelace'));
+const menuOk = () => $$('#menu-accounts [data-acct]').map((b) => b.dataset.acct).join() === 'me,add' && $('menu-accounts').textContent.includes('Ada Lovelace');
+await until('menu accounts', () => { if (!menuOk()) T.app.renderAccounts(); return menuOk(); }, 5000).catch(() => {});
+check('the menu lists this account, ticked, and Add account', menuOk());
 click($('menu-accounts').querySelector('[data-acct="add"]'));
 check('Add account keeps this session among the others and opens sign-in', reloaded === r0 + 1 && LS.getItem('blood-telegram:session') === null && accts().length === 1 && accts()[0].session.name === 'Ada Lovelace');
 $('main').hidden = true; $('login-log').textContent = '';

@@ -1209,6 +1209,13 @@ function showCtx(id, x, y) {
       };
     }).catch(() => {});
   }
+  // Who reacted: in groups and private chats (in channels only for admins), a line with the count opens the list.
+  const nReact = (m.reactions || []).reduce((n, r) => n + r.count, 0);
+  if (nReact && (k[0] !== 'h' || !peer(k)?.broadcast || peer(k)?.admin)) {
+    const b = document.createElement('button'); b.dataset.r = 'reactors'; b.textContent = `❤ ${nReact} ${ui.plural(nReact, 'reactionsP')}`;
+    ctx.querySelector('.react').after(b);
+    b.onclick = () => { closePopups(); showReactors(k, id); };
+  }
   for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, saveGif: saveGifFrom, favAdd: faveFrom, favRemove: faveFrom, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg, stopPoll: stopPollAsk })[b.dataset.a](id); };
 }
 function showBar() {
@@ -2572,6 +2579,23 @@ function stickerMenu(doc, kind, e) {
     if (b.dataset.s === 'fav') return faveToggle(doc);
     try { await tg.unsaveRecentSticker(core, s, doc); delete $('sticker-grid').dataset.loaded; showStickers(); } catch (err) { toast(friendly(err)); }
   };
+}
+/// The list of who reacted, with a tab for all and one for each reaction.
+async function showReactors(k, id) {
+  const m = cache(k).byId.get(id), kinds = (m?.reactions || []).filter((r) => r.count);
+  const sheet = modal(`<h3>${t('reactionsTitle')}</h3><nav class="chips" id="rx-tabs"><button data-rx="" class="on">❤ ${kinds.reduce((n, r) => n + r.count, 0)}</button>${kinds.map((r) => `<button data-rx="${esc(r.emoji)}">${esc(r.emoji)} ${r.count}</button>`).join('')}</nav><ul class="pick-list" id="rx-list"><li class="muted">${t('loading')}</li></ul><div class="actions"><button data-x="close">${t('close')}</button></div>`);
+  sheet.querySelector('[data-x="close"]').onclick = () => { $('modal').hidden = true; };
+  const load = async (emoji) => {
+    const box = sheet.querySelector('#rx-list'); box.innerHTML = `<li class="muted">${t('loading')}</li>`;
+    try {
+      const r = await tg.reactors(core, s, peer(k) || { is_self: true }, id, { emoji }); addPeers(r.peers);
+      box.innerHTML = r.reactors.map((x) => `<li class="row" data-k="${esc(x.peer)}">${avatar(x.peer)}<span class="name">${esc(x.peer === st.me ? t('you') : nameOf(x.peer))}</span><span class="time">${esc(x.emoji === 'custom' ? '✨' : x.emoji === 'star' ? '⭐' : x.emoji)}</span><span class="sub">${esc(ui.dayLabel(x.date))} ${esc(ui.clock(x.date))}</span><span></span></li>`).join('') || `<li class="muted">${t('nothing')}</li>`;
+      fillAvatars(box);
+      for (const li of box.querySelectorAll('[data-k]')) li.onclick = () => { if (li.dataset.k === st.me) return; $('modal').hidden = true; openChat(li.dataset.k); };
+    } catch (err) { box.innerHTML = `<li class="muted">${esc(friendly(err))}</li>`; }
+  };
+  for (const b of sheet.querySelectorAll('[data-rx]')) b.onclick = () => { for (const x of sheet.querySelectorAll('[data-rx]')) x.classList.toggle('on', x === b); load(b.dataset.rx); };
+  load('');
 }
 const faveFrom = (id) => { const m = cache(st.open).byId.get(id); if (m?.media) faveToggle(m.media); };
 const sendSticker = async (st0) => { try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };

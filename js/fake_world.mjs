@@ -458,6 +458,11 @@ export class FakeWorld {
         });
         return { _: 'updates', updates: ups, ...this.related([to, from], d.msgs.map((m) => [to, m])), date: this.now(), seq: 0 };
       }
+      case 'messages.getMessageReactionsList': {
+        const k = this.keyOf(q.peer), m = this.findMsg(k, q.id), want = q.reaction?.emoticon;
+        const list = (m?.reactors || []).filter(([, e]) => !want || e === want).slice(0, q.limit);
+        return { _: 'messages.messageReactionsList', count: list.length, reactions: list.map(([u, e, d]) => ({ _: 'messagePeerReaction', ...(u === SELF ? { my: true } : {}), peer_id: peerTL('u' + u), date: d, reaction: { _: 'reactionEmoji', emoticon: e } })), chats: [], users: list.map(([u]) => this.userTL(u)) };
+      }
       case 'messages.sendReaction': {
         const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.msg_id); m.reactions ||= {};
         if (m.chosen) { m.reactions[m.chosen]--; if (!m.reactions[m.chosen]) delete m.reactions[m.chosen]; m.chosen = null; }

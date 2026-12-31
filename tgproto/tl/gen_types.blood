@@ -48398,7 +48398,7 @@ pub struct tgproto.tl.types.MessageReactions {
     pub can_see_list: bool = false
     pub reactions_as_tags: bool = false
     pub results: Vec<tgproto.tl.enums.ReactionCount>
-    pub recent_reactions: Option<Vec<tgproto.tl.Raw>> = .None
+    pub recent_reactions: Option<Vec<tgproto.tl.enums.MessagePeerReaction>> = .None
     pub top_reactors: Option<Vec<tgproto.tl.Raw>> = .None
 }
 pub fn tgproto.tl.types.MessageReactions.write(x: tgproto.tl.types.MessageReactions, mut out: std.bytes.Bytes) {
@@ -48420,7 +48420,7 @@ pub fn tgproto.tl.types.MessageReactions.write_bare(x: tgproto.tl.types.MessageR
     if x.recent_reactions is .Some(v) {
         tgproto.tl.put_vector_len(mut out, v.len())
         for e_0 in v {
-            tgproto.tl.put_raw(mut out, e_0)
+            e_0.write(mut out)
         }
     }
     if x.top_reactors is .Some(v) {
@@ -48441,14 +48441,12 @@ pub fn tgproto.tl.types.MessageReactions.read(mut r: tgproto.tl.Reader) -> tgpro
         let e_0 = tgproto.tl.enums.ReactionCount.read(mut r)?
         r_results.push(move e_0)
     }
-    let r_recent_reactions: Option<Vec<tgproto.tl.Raw>> = .None
+    let r_recent_reactions: Option<Vec<tgproto.tl.enums.MessagePeerReaction>> = .None
     if f_flags & 0x00000002 != 0 {
-        let o_v: Vec<tgproto.tl.Raw> = []
+        let o_v: Vec<tgproto.tl.enums.MessagePeerReaction> = []
         let n_0 = r.vector_len()?
         for _ in 0..n_0 {
-            let s_1 = r.offset()
-            tgproto.tl.enums.MessagePeerReaction.skip(mut r)?
-            let e_0 = r.since(s_1)
+            let e_0 = tgproto.tl.enums.MessagePeerReaction.read(mut r)?
             o_v.push(move e_0)
         }
         r_recent_reactions = .Some(move o_v)
@@ -48490,7 +48488,7 @@ pub fn tgproto.tl.types.MessageReactions.skip_bare(mut r: tgproto.tl.Reader) fai
 /// `messages.messageReactionsList` = messages.MessageReactionsList
 pub struct tgproto.tl.types.MessagesMessageReactionsList {
     pub count: i32
-    pub reactions: Vec<tgproto.tl.Raw>
+    pub reactions: Vec<tgproto.tl.enums.MessagePeerReaction>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
     pub next_offset: Option<str> = .None
@@ -48506,7 +48504,7 @@ pub fn tgproto.tl.types.MessagesMessageReactionsList.write_bare(x: tgproto.tl.ty
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.reactions.len())
     for e_0 in x.reactions {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
@@ -48523,12 +48521,10 @@ pub fn tgproto.tl.types.MessagesMessageReactionsList.write_bare(x: tgproto.tl.ty
 pub fn tgproto.tl.types.MessagesMessageReactionsList.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesMessageReactionsList fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
     let r_count = r.i32()?
-    let r_reactions: Vec<tgproto.tl.Raw> = []
+    let r_reactions: Vec<tgproto.tl.enums.MessagePeerReaction> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.MessagePeerReaction.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.MessagePeerReaction.read(mut r)?
         r_reactions.push(move e_0)
     }
     let r_chats: Vec<tgproto.tl.enums.Chat> = []

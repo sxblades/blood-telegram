@@ -1983,6 +1983,18 @@ pub fn stickers_json(data: [u8]) -> str fails { ApiError } {
     std.json.encode(out)
 }
 
+// ---------- who reacted ----------
+
+/// messages.getMessageReactionsList: everyone who reacted (emoji empty) or only with that emoji; reactors_json reads it.
+pub fn req_reactors(kind: u32, id: i64, access_hash: i64, msg_id: i32, emoji: str, offset: str, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let f = tgproto.tl.fns.MessagesGetMessageReactionsList { peer: input_peer(kind, id, access_hash), id: msg_id, limit }
+    if !emoji.is_empty() { f.reaction = .Some(tgproto.tl.enums.Reaction.ReactionEmoji(tgproto.tl.types.ReactionEmoji { emoticon: emoji.clone() })) }
+    if !offset.is_empty() { f.offset = .Some(offset.clone()) }
+    f.write(mut b)
+    vec_of(move b)
+}
+
 // ---------- Saved Messages by chat ----------
 
 pub fn req_saved_dialogs(limit: i32) -> Vec<u8> {

@@ -635,6 +635,47 @@ priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
     }
 }
 
+priv fn reaction_emoji(r: tgproto.tl.enums.Reaction) -> str {
+    match r {
+        .ReactionEmoji(e) => e.emoticon.clone()
+        .ReactionCustomEmoji(_) => "custom"
+        .ReactionPaid(_) => "star"
+        _ => ""
+    }
+}
+
+/// Who reacted to a message and with what.
+@derive(std.Json)
+pub struct VReactor {
+    pub peer: str
+    pub emoji: str
+    pub date: i32
+    pub my: bool
+}
+
+@derive(std.Json)
+pub struct VReactors {
+    pub count: i32
+    pub reactors: Vec<VReactor>
+    pub peers: Vec<VPeer>
+    pub next: str
+}
+
+/// messages.MessageReactionsList -> { count, reactors: [{peer, emoji, date, my}], peers, next (offset for more) }.
+pub fn reactors_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesMessageReactionsList.read(mut r) catch { e => fail api("messages.MessageReactionsList decode at ${e.at}, id ${e.id}") }
+    let .MessagesMessageReactionsList(x) = v
+    let me = ""
+    let peers = peers_of(x.users, x.chats, mut me)
+    let out: Vec<VReactor> = []
+    for pr in x.reactions {
+        let .MessagePeerReaction(y) = pr
+        out.push(VReactor { peer: peer_key(y.peer_id), emoji: reaction_emoji(y.reaction), date: y.date, my: y.my })
+    }
+    std.json.encode(VReactors { count: x.count, reactors: out, peers, next: (x.next_offset ?? "").clone() })
+}
+
 priv fn reaction_views(r: Option<tgproto.tl.enums.MessageReactions>) -> Vec<VReaction> {
     let out: Vec<VReaction> = []
     let .Some(rs) = r else { return out }
