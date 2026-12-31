@@ -1278,3 +1278,57 @@ pub fn req_reset_sessions() -> Vec<u8> {
     tgproto.tl.fns.AuthResetAuthorizations {}.write(mut b)
     vec_of(move b)
 }
+
+// ---------- sharing a location or a contact ----------
+
+/// Sends a point on the map (from the browser's geolocation).
+pub fn req_send_geo(kind: u32, id: i64, access_hash: i64, lat: f64, long: f64, random_id: i64, reply_to: i32) -> Vec<u8> {
+    let media = tgproto.tl.enums.InputMedia.InputMediaGeoPoint(tgproto.tl.types.InputMediaGeoPoint { geo_point: tgproto.tl.enums.InputGeoPoint.InputGeoPoint(tgproto.tl.types.InputGeoPoint { lat, long }) })
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: "", random_id }.write(mut b)
+    vec_of(move b)
+}
+
+/// Shares a contact card (name and phone; user_id 0 when they aren't on Telegram).
+pub fn req_send_contact(kind: u32, id: i64, access_hash: i64, phone: str, first: str, last: str, random_id: i64, reply_to: i32) -> Vec<u8> {
+    let media = tgproto.tl.enums.InputMedia.InputMediaContact(tgproto.tl.types.InputMediaContact { phone_number: phone.clone(), first_name: first.clone(), last_name: last.clone(), vcard: "" })
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: "", random_id }.write(mut b)
+    vec_of(move b)
+}
+
+// ---------- new polls ----------
+
+priv fn split_lines(s: str) -> Vec<str> {
+    let b = std.bytes.of_str(s)
+    let out: Vec<str> = []
+    let cur: Vec<u8> = []
+    for i in 0..b.len() {
+        if b[i] == 10 { out.push((std.text.from_utf8_slice(cur.view_of()) ?? "").clone()); cur = [] } else { cur.push(b[i]) }
+    }
+    out.push((std.text.from_utf8_slice(cur.view_of()) ?? "").clone())
+    out
+}
+
+priv fn plain_text(t: str) -> tgproto.tl.enums.TextWithEntities {
+    tgproto.tl.enums.TextWithEntities.TextWithEntities(tgproto.tl.types.TextWithEntities { text: t.clone(), entities: [] })
+}
+
+/// A poll: `answers` one per line; flags 1 multiple choice, 2 quiz (`correct` is the right answer's
+/// index), 4 public votes.
+pub fn req_send_poll(kind: u32, id: i64, access_hash: i64, question: str, answers: str, flags: u32, correct: i32, random_id: i64, reply_to: i32) -> Vec<u8> {
+    let list: Vec<tgproto.tl.Raw> = []
+    for a in split_lines(answers) {
+        let ab = std.bytes.Bytes.new()
+        tgproto.tl.enums.PollAnswer.InputPollAnswer(tgproto.tl.types.InputPollAnswer { text: plain_text(a) }).write(mut ab)
+        list.push(tgproto.tl.Raw { data: std.bytes.Bytes.into_vec(move ab) })
+    }
+    let quiz = (flags & 2) != 0
+    let pb = std.bytes.Bytes.new()
+    tgproto.tl.enums.Poll.Poll(tgproto.tl.types.Poll { id: 0, multiple_choice: (flags & 1) != 0 && !quiz, quiz, public_voters: (flags & 4) != 0, question: plain_text(question), answers: list, hash: 0 }).write(mut pb)
+    let correct_answers: Option<Vec<i32>> = if quiz { .Some([correct]) } else { .None }
+    let media = tgproto.tl.enums.InputMedia.InputMediaPoll(tgproto.tl.types.InputMediaPoll { poll: tgproto.tl.Raw { data: std.bytes.Bytes.into_vec(move pb) }, correct_answers })
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: "", random_id }.write(mut b)
+    vec_of(move b)
+}

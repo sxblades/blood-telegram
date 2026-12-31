@@ -110,7 +110,7 @@ export class FakeWorld {
 
   pollTL(p) {
     const opt = (i) => Buffer.from([48 + i]);
-    return { _: 'messageMediaPoll', poll: { _: 'poll', id: 77n, question: { _: 'textWithEntities', text: p.question, entities: [] },
+    return { _: 'messageMediaPoll', poll: { _: 'poll', id: 77n, ...(p.quiz ? { quiz: true } : {}), ...(p.multiple ? { multiple_choice: true } : {}), ...(p.public ? { public_voters: true } : {}), question: { _: 'textWithEntities', text: p.question, entities: [] },
       answers: p.answers.map((a, i) => ({ _: 'pollAnswer', text: { _: 'textWithEntities', text: a, entities: [] }, option: opt(i) })), hash: 0n },
       results: { _: 'pollResults', results: p.answers.map((a, i) => ({ _: 'pollAnswerVoters', chosen: p.chosen === i, option: opt(i), voters: p.votes[i], recent_voters: [] })), total_voters: p.votes.reduce((x, y) => x + y, 0) } };
   }
@@ -250,6 +250,24 @@ export class FakeWorld {
           const peer = this.keyOf(q.peer), d = this.ensureDialog(peer), f = this.files.get(String(q.media.id.id));
           if (!f || !Buffer.from(q.media.id.file_reference).equals(f.ref)) return { error: [400, 'FILE_REFERENCE_EXPIRED'] };
           const m = { id: this.newId(peer), out: true, date: this.now(), media: this.docX(f.id, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😺', stickerset: { _: 'inputStickerSetEmpty' } }]) };
+          d.msgs.push(m); this.logPts(peer, m);
+          return this.newMessageUpdates(peer, m, q.random_id);
+        }
+        if (q.media._ === 'inputMediaPoll') {
+          const peer = this.keyOf(q.peer), d = this.ensureDialog(peer), pl = q.media.poll;
+          if (pl.answers.length < 2) return { error: [400, 'POLL_ANSWERS_INVALID'] };
+          if (pl.quiz && !q.media.correct_answers?.length) return { error: [400, 'QUIZ_CORRECT_ANSWERS_EMPTY'] };
+          const m = { id: this.newId(peer), out: true, date: this.now(), poll: { question: pl.question.text, answers: pl.answers.map((a) => a.text.text), votes: pl.answers.map(() => 0), chosen: null,
+            quiz: !!pl.quiz, multiple: !!pl.multiple_choice, public: !!pl.public_voters, correct: q.media.correct_answers?.[0] } };
+          d.msgs.push(m); this.logPts(peer, m);
+          return this.newMessageUpdates(peer, m, q.random_id);
+        }
+        if (q.media._ === 'inputMediaGeoPoint' || q.media._ === 'inputMediaContact') {
+          const peer = this.keyOf(q.peer), d = this.ensureDialog(peer);
+          const media = q.media._ === 'inputMediaGeoPoint'
+            ? { _: 'messageMediaGeo', geo: { _: 'geoPoint', lat: q.media.geo_point.lat, long: q.media.geo_point.long, access_hash: 1n } }
+            : { _: 'messageMediaContact', phone_number: q.media.phone_number, first_name: q.media.first_name, last_name: q.media.last_name, vcard: '', user_id: [...this.users].find(([, u]) => u.phone === q.media.phone_number.replace(/\D/g, ''))?.[0] || 0n };
+          const m = { id: this.newId(peer), out: true, date: this.now(), media };
           d.msgs.push(m); this.logPts(peer, m);
           return this.newMessageUpdates(peer, m, q.random_id);
         }

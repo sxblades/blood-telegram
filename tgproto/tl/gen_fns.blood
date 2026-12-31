@@ -1753,7 +1753,7 @@ pub fn tgproto.tl.fns.AccountUpdateBusinessWorkHours.write(x: tgproto.tl.fns.Acc
 
 /// `account.updateBusinessLocation` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBusinessLocation {
-    pub geo_point: Option<tgproto.tl.Raw> = .None
+    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint> = .None
     pub address: Option<str> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBusinessLocation.write(x: tgproto.tl.fns.AccountUpdateBusinessLocation, mut out: std.bytes.Bytes) {
@@ -1763,7 +1763,7 @@ pub fn tgproto.tl.fns.AccountUpdateBusinessLocation.write(x: tgproto.tl.fns.Acco
     if x.address.is_some() { f_flags |= 0x00000001 }
     out.push_u32_le(f_flags)
     if x.geo_point is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.address is .Some(v) {
         tgproto.tl.put_string(mut out, v)
@@ -2587,7 +2587,7 @@ pub fn tgproto.tl.fns.ContactsAcceptContact.write(x: tgproto.tl.fns.ContactsAcce
 /// `contacts.getLocated` -> Updates
 pub struct tgproto.tl.fns.ContactsGetLocated {
     pub background: bool = false
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub self_expires: Option<i32> = .None
 }
 pub fn tgproto.tl.fns.ContactsGetLocated.write(x: tgproto.tl.fns.ContactsGetLocated, mut out: std.bytes.Bytes) {
@@ -2596,7 +2596,7 @@ pub fn tgproto.tl.fns.ContactsGetLocated.write(x: tgproto.tl.fns.ContactsGetLoca
     if x.background { f_flags |= 0x00000002 }
     if x.self_expires.is_some() { f_flags |= 0x00000001 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     if x.self_expires is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
     }
@@ -3744,7 +3744,7 @@ pub fn tgproto.tl.fns.MessagesSaveGif.write(x: tgproto.tl.fns.MessagesSaveGif, m
 pub struct tgproto.tl.fns.MessagesGetInlineBotResults {
     pub bot: tgproto.tl.enums.InputUser
     pub peer: tgproto.tl.enums.InputPeer
-    pub geo_point: Option<tgproto.tl.Raw> = .None
+    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint> = .None
     pub query: str
     pub offset: str
 }
@@ -3756,7 +3756,7 @@ pub fn tgproto.tl.fns.MessagesGetInlineBotResults.write(x: tgproto.tl.fns.Messag
     x.bot.write(mut out)
     x.peer.write(mut out)
     if x.geo_point is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     tgproto.tl.put_string(mut out, x.query)
     tgproto.tl.put_string(mut out, x.offset)
@@ -8057,7 +8057,7 @@ pub struct tgproto.tl.fns.ChannelsCreateChannel {
     pub forum: bool = false
     pub title: str
     pub about: str
-    pub geo_point: Option<tgproto.tl.Raw> = .None
+    pub geo_point: Option<tgproto.tl.enums.InputGeoPoint> = .None
     pub address: Option<str> = .None
     pub ttl_period: Option<i32> = .None
 }
@@ -8075,7 +8075,7 @@ pub fn tgproto.tl.fns.ChannelsCreateChannel.write(x: tgproto.tl.fns.ChannelsCrea
     tgproto.tl.put_string(mut out, x.title)
     tgproto.tl.put_string(mut out, x.about)
     if x.geo_point is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.address is .Some(v) {
         tgproto.tl.put_string(mut out, v)
@@ -8369,13 +8369,13 @@ pub fn tgproto.tl.fns.ChannelsSetDiscussionGroup.write(x: tgproto.tl.fns.Channel
 /// `channels.editLocation` -> Bool
 pub struct tgproto.tl.fns.ChannelsEditLocation {
     pub channel: tgproto.tl.enums.InputChannel
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub address: str
 }
 pub fn tgproto.tl.fns.ChannelsEditLocation.write(x: tgproto.tl.fns.ChannelsEditLocation, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x58E63F6D)
     x.channel.write(mut out)
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     tgproto.tl.put_string(mut out, x.address)
 }
 

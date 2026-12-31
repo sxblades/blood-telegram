@@ -363,6 +363,22 @@ export async function savedGifs(core, s) {
   return json(core, core.e.tg_gifs_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_saved_gifs(a, b))));
 }
 /// Uploads a recording and sends it as a voice message.
+/// A new poll: { question, answers: [text], multiple, quiz, correct (index), public }.
+export async function sendPoll(core, s, peer, { question, answers, multiple = false, quiz = false, correct = 0, public: pub = false }, { replyTo = 0 } = {}) {
+  const rid = randomId(), list = answers.map((a) => a.replace(/\n/g, ' ')).join('\n');
+  const flags = (multiple ? 1 : 0) | (quiz ? 2 : 0) | (pub ? 4 : 0);
+  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_poll(...peerArgs(peer), ...putStr(core, question), ...putStr(core, list), flags, correct, rid, replyTo, a, b), (question.length + list.length) * 3 + 512))) };
+}
+/// Shares a point on the map.
+export async function sendLocation(core, s, peer, lat, long, { replyTo = 0 } = {}) {
+  const rid = randomId();
+  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_geo(...peerArgs(peer), lat, long, rid, replyTo, a, b)))) };
+}
+/// Shares a contact card: { phone, first, last }.
+export async function sendContact(core, s, peer, { phone, first, last = '' }, { replyTo = 0 } = {}) {
+  const rid = randomId();
+  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_contact(...peerArgs(peer), ...putStr(core, phone), ...putStr(core, first), ...putStr(core, last), rid, replyTo, a, b), 1024))) };
+}
 export async function sendVoice(core, s, peer, bytes, { mime = 'audio/ogg', duration = 0, replyTo = 0 } = {}) {
   const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART));
   for (let i = 0; i < parts; i++) {

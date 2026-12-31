@@ -739,6 +739,15 @@ pub fn tg_req_slow_mode(id: i64, access_hash: i64, seconds: i32, mut out: [u8]) 
 @export("tg_req_reset_sessions")
 pub fn tg_req_reset_sessions(mut out: [u8]) -> i32 { put_out(req_reset_sessions(), mut out) }
 
+@export("tg_req_send_geo")
+pub fn tg_req_send_geo(kind: u32, id: i64, access_hash: i64, lat: f64, long: f64, random_id: i64, reply_to: i32, mut out: [u8]) -> i32 { put_out(req_send_geo(kind, id, access_hash, lat, long, random_id, reply_to), mut out) }
+
+@export("tg_req_send_contact")
+pub fn tg_req_send_contact(kind: u32, id: i64, access_hash: i64, phone: [u8], first: [u8], last: [u8], random_id: i64, reply_to: i32, mut out: [u8]) -> i32 { put_out(req_send_contact(kind, id, access_hash, utf8(phone), utf8(first), utf8(last), random_id, reply_to), mut out) }
+
+@export("tg_req_send_poll")
+pub fn tg_req_send_poll(kind: u32, id: i64, access_hash: i64, question: [u8], answers: [u8], flags: u32, correct: i32, random_id: i64, reply_to: i32, mut out: [u8]) -> i32 { put_out(req_send_poll(kind, id, access_hash, utf8(question), utf8(answers), flags, correct, random_id, reply_to), mut out) }
+
 pub fn main() -> u8 {
     0
 }

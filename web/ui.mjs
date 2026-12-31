@@ -45,6 +45,7 @@ const STR = {
     scopeUsers: 'Личные чаты', scopeGroups: 'Группы', scopeChannels: 'Каналы', exceptions: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'исключение' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'исключения' : 'исключений'}`,
     autoDelete: 'Автоудаление сообщений', autoDeleteHint: 'Новые сообщения в этом чате будут удаляться через выбранное время.', slowMode: 'Медленный режим', slowModeHint: 'Участники смогут отправлять одно сообщение в выбранный промежуток.', endOthers: 'Завершить все другие сеансы', endOthersAsk: 'Завершить все сеансы, кроме этого?', othersEnded: 'Другие сеансы завершены',
     apiHint: 'my.telegram.org → API development tools. Хранится только в этом браузере.', continue: 'Продолжить', importLabel: 'Уже вошли через js/tg.mjs? Загрузите session.json', importHint: 'Файл ~/.config/blood-telegram/session.json читается в этой вкладке и хранится только в этом браузере; код не нужен.', importing: (dc) => `загружаю сеанс для DC${dc}`, importFailed: 'не удалось загрузить', askPhone: 'Номер телефона (в международном формате)', askCode: 'Код из Telegram', askPassword: 'Облачный пароль', sentVia: (how) => `отправлен через ${how}`, signedInAs: 'вход выполнен:', error: 'ошибка',
+    send: 'Отправить', photoOrVideo: 'Фото или видео', fileItem: 'Файл', location: 'Геопозиция', liveLocation: 'Трансляция геопозиции', contactItem: 'Контакт', openMap: 'Открыть карту', sendMessageTo: 'Написать', sendLocation: 'Отправить геопозицию', locating: 'Определяю местоположение…', noLocation: 'Браузер не дал доступ к геопозиции', shareContact: 'Отправить контакт', newPoll: 'Новый опрос', pollQuestion: 'Вопрос', pollOption: 'Вариант ответа', addOption: 'Добавить вариант', anonymous: 'Анонимное голосование', multipleAnswers: 'Несколько вариантов ответа', quizMode: 'Режим викторины', rightAnswer: 'Отметьте правильный ответ', pollNeeds: 'Нужен вопрос и хотя бы два варианта', dice: 'Кубик', diceValue: (v) => `Выпало: ${v}`,
     pinMsg: 'Закрепить', unpinMsg: 'Открепить', pinForBoth: 'Также закрепить для', notifyAll: 'Уведомить всех участников',
     pin: 'Закрепить', unpin: 'Открепить', markRead: 'Отметить прочитанным', markUnread: 'Отметить непрочитанным', toArchive: 'В архив', fromArchive: 'Вернуть из архива',
     deleteChat: 'Удалить чат', leave: 'Покинуть', alsoFor: 'Также удалить для', select: 'Выбрать', selected: 'выбрано', gifs: 'GIF', recording: 'Запись…', micDenied: 'Нет доступа к микрофону',
@@ -91,6 +92,7 @@ const STR = {
     scopeUsers: 'Private chats', scopeGroups: 'Groups', scopeChannels: 'Channels', exceptions: (n) => `${n} exception${n === 1 ? '' : 's'}`,
     autoDelete: 'Auto-delete messages', autoDeleteHint: 'New messages in this chat will be deleted after the chosen time.', slowMode: 'Slow mode', slowModeHint: 'Members can send one message per chosen interval.', endOthers: 'Terminate all other sessions', endOthersAsk: 'Terminate all sessions except this one?', othersEnded: 'Other sessions terminated',
     apiHint: 'my.telegram.org → API development tools. Kept in this browser only.', continue: 'Continue', importLabel: 'Already signed in with js/tg.mjs? Import session.json', importHint: '~/.config/blood-telegram/session.json is read in this tab and kept in this browser only; no code needed.', importing: (dc) => `importing session for DC${dc}`, importFailed: 'import failed', askPhone: 'Phone number (international format)', askCode: 'Code from Telegram', askPassword: '2FA password', sentVia: (how) => `sent via ${how}`, signedInAs: 'signed in as', error: 'error',
+    send: 'Send', photoOrVideo: 'Photo or video', fileItem: 'File', location: 'Location', liveLocation: 'Live location', contactItem: 'Contact', openMap: 'Open map', sendMessageTo: 'Message', sendLocation: 'Send location', locating: 'Finding your location…', noLocation: 'The browser did not share the location', shareContact: 'Share contact', newPoll: 'New poll', pollQuestion: 'Question', pollOption: 'Option', addOption: 'Add an option', anonymous: 'Anonymous voting', multipleAnswers: 'Multiple answers', quizMode: 'Quiz mode', rightAnswer: 'Mark the right answer', pollNeeds: 'A question and at least two options are needed', dice: 'Dice', diceValue: (v) => `Rolled: ${v}`,
     pinMsg: 'Pin', unpinMsg: 'Unpin', pinForBoth: 'Also pin for', notifyAll: 'Notify all members',
     pin: 'Pin', unpin: 'Unpin', markRead: 'Mark as read', markUnread: 'Mark as unread', toArchive: 'Archive', fromArchive: 'Unarchive',
     deleteChat: 'Delete chat', leave: 'Leave', alsoFor: 'Also delete for', select: 'Select', selected: 'selected', gifs: 'GIFs', recording: 'Recording…', micDenied: 'No access to the microphone',
@@ -227,6 +229,10 @@ export function mediaLabel(m) {
   if (!m) return '';
   if (m.type === 'photo') return t('photo');
   if (m.type === 'other') return m.label;
+  if (m.type === 'geo') return m.duration ? t('liveLocation') : t('location');
+  if (m.type === 'venue') return `📍 ${m.title}`;
+  if (m.type === 'contact') return `${t('contactItem')}: ${m.name}`;
+  if (m.type === 'dice') return m.emoji;
   if (m.type === 'poll') return `📊 ${m.label}`;
   if (m.type === 'webpage') return '';
   if (m.type === 'doc') {

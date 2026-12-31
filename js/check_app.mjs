@@ -451,6 +451,36 @@ await until('slow set', () => world.channels.get(200n).slowmode === 30 && $('slo
 check('slow mode for a supergroup', true);
 $('info').hidden = true;
 
+// attach menu: a quiz, a location and a contact card in Saved Messages
+$('settings').hidden = true; $('modal').hidden = true;
+await T.app.openChat('u1000');
+click($('attach-btn'));
+check('attach menu offers media, file, poll, location and contact', !$('attach-menu').hidden && $$('#attach-menu [data-att]').map((b) => b.dataset.att).join() === 'media,file,poll,geo,contact');
+click($('attach-menu').querySelector('[data-att="poll"]'));
+await until('poll sheet', () => $('poll-q'));
+$('poll-q').value = 'Сколько будет 2+2?';
+const pollInputs = $$('#poll-opts [type=text]'); pollInputs[0].value = '3'; pollInputs[1].value = '4';
+$('poll-quiz').checked = true; $('poll-quiz').dispatchEvent(new w.Event('change'));
+$$('#poll-opts [type=radio]')[1].checked = true;
+click($('modal').querySelector('[data-x="ok"]'));
+await until('quiz sent', () => world.dialogs.get('u1000').msgs.at(-1).poll?.quiz && $$('#msgs .poll').some((x) => x.textContent.includes('Сколько будет 2+2?')));
+check('create a quiz from the attach menu', world.dialogs.get('u1000').msgs.at(-1).poll.correct === 1 && world.dialogs.get('u1000').msgs.at(-1).poll.answers.join() === '3,4');
+for (const nav of [w.navigator, globalThis.navigator]) Object.defineProperty(nav, 'geolocation', { configurable: true, value: { getCurrentPosition: (ok) => ok({ coords: { latitude: 48.4647, longitude: 35.0462 } }) } });
+click($('attach-btn')); click($('attach-menu').querySelector('[data-att="geo"]'));
+await until('location sheet', () => !$('modal').hidden && $('modal').textContent.includes('48.46470'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('location sent', () => $$('#msgs .geo').length === 1);
+check('share my location: a map card that opens OpenStreetMap', $('msgs').querySelector('.geo').getAttribute('href').startsWith('https://www.openstreetmap.org/?mlat=48.4647&mlon=35.0462'));
+world.users.get(43n).phone = '15550143';
+click($('attach-btn')); click($('attach-menu').querySelector('[data-att="contact"]'));
+await until('contact picker', () => $$('#modal .row').some((r) => r.textContent.includes('Linus')));
+click($$('#modal .row').find((r) => r.textContent.includes('Linus')));
+await until('contact sent', () => $$('#msgs .contact-card').length === 1);
+check('share a contact: a card with name and phone', $('msgs').querySelector('.contact-card').textContent.includes('Linus') && $('msgs').querySelector('.contact-card').textContent.includes('15550143'));
+click($('msgs').querySelector('.contact-card [data-open]'));
+await until('contact opens chat', () => T.app.st.open === 'u43');
+check('the contact card opens a chat with them', true);
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

@@ -393,6 +393,17 @@ function msgHtml(m, first, last) {
       (voted ? p.answers.map((a) => { const pc = Math.round(100 * a.voters / total); return `<span class="res"><span class="pc">${pc}%</span><span class="${a.chosen ? 'mine' : ''}">${esc(a.text)}</span><span class="bar" style="width:${pc}%"></span></span>`; }).join('') +
         `<span class="total">${p.total} ${t('votes')}</span>${!p.closed && !p.quiz ? `<button class="retract">${t('retract')}</button>` : ''}`
       : p.answers.map((a) => `<button class="opt" data-o="${esc(a.option)}">${esc(a.text)}</button>`).join('')) + '</span>';
+  } else if (md?.type === 'geo' || md?.type === 'venue') {
+    const [lat, lon] = (md.label || '0,0').split(',').map(Number);
+    const url = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
+    const head = md.type === 'venue' ? md.title : md.duration ? t('liveLocation') : t('location');
+    const sub = md.type === 'venue' ? md.description : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    body += `<a class="geo" href="${url}" target="_blank" rel="noopener noreferrer"><span class="pin">📍</span><b>${esc(head)}</b><small>${esc(sub)} · ${t('openMap')}</small></a>`;
+  } else if (md?.type === 'contact') {
+    const ck = md.id || '';
+    body += `<span class="contact-card"><span class="avatar" style="background:${ui.avatarColor(Number(ck.slice(1)) || md.name.length)}">${esc(ui.initials(md.name))}</span><b>${esc(md.name)}</b><small>${esc(md.label)}</small>${ck && ck !== st.me ? `<button data-open="${esc(ck)}">${t('sendMessageTo')}</button>` : ''}</span>`;
+  } else if (md?.type === 'dice') {
+    body += `<span class="dice">${esc(md.emoji)}<small>${t('diceValue', md.w)}</small></span>`;
   } else if (md?.type === 'other') body += `<span class="doc"><span class="ic">ⓘ</span><span class="nm">${esc(md.label)}</span></span>`;
   const checks = m.out && k !== st.me ? `<span class="checks">${d && m.id <= d.read_outbox_max_id ? '✓✓' : '✓'}</span>` : '';
   const meta = `<span class="meta">${m.views ? `<span class="views">👁 ${m.views}</span>` : ''}${m.edit_date ? t('edited') + ' ' : ''}${ui.clock(m.date)}${checks}</span>`;
@@ -428,6 +439,7 @@ function wireMsg(li) {
   for (const mm of li.querySelectorAll('.mention[data-peer], .mention[data-user], .mention[data-tag]')) mm.onclick = (e) => { if (st.selected) return; e.stopPropagation(); onMentionClick(mm); };
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
+  for (const b of li.querySelectorAll('.contact-card [data-open]')) b.onclick = (e) => { e.stopPropagation(); const ck = b.dataset.open; if (!peer(ck)) { toast(t('nothing')); return; } openChat(ck); };
   for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
   const rt = li.querySelector('.poll .retract'); if (rt) rt.onclick = () => castVote(id, []);
   const vid = li.querySelector('.video[data-id]'); if (vid && !vid.dataset.gif) vid.onclick = () => playVideo(Number(vid.dataset.id), vid);
@@ -627,7 +639,7 @@ async function markRead() {
 function onShortcut(e) {
   const field = e.target?.closest?.('input, textarea, select, [contenteditable]');
   if (e.key === 'Escape') {
-    const popup = ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop'].some((id) => !$(id).hidden);
+    const popup = ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop', 'attach-menu'].some((id) => !$(id).hidden);
     if (popup || !$('modal').hidden) { closePopups(); $('modal').hidden = true; return; }
     if (!$('settings').hidden) { const b = $('settings').querySelector('[data-back]'); if (b) b.click(); else $('settings').hidden = true; return; }
     if (st.reply || st.edit) { st.reply = null; st.edit = null; showBar(); return; }
@@ -656,7 +668,55 @@ function onShortcut(e) {
   }
 }
 
-function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop']) $(id).hidden = true; }
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop', 'attach-menu']) $(id).hidden = true; }
+
+// ---------- polls, locations and contacts from the attach menu ----------
+function newPollSheet() {
+  const k = st.open; if (!k) return;
+  const sheet = modal(`<h3>${t('newPoll')}</h3><div class="poll-form"><input type="text" id="poll-q" placeholder="${t('pollQuestion')}" maxlength="255">
+    <div class="opts" id="poll-opts"></div><button type="button" id="poll-add">＋ ${t('addOption')}</button>
+    <label class="item"><input type="checkbox" class="switch" id="poll-anon" checked> <span class="k">${t('anonymous')}</span></label>
+    <label class="item"><input type="checkbox" class="switch" id="poll-multi"> <span class="k">${t('multipleAnswers')}</span></label>
+    <label class="item"><input type="checkbox" class="switch" id="poll-quiz"> <span class="k">${t('quizMode')}<small id="poll-quiz-hint" hidden>${t('rightAnswer')}</small></span></label></div>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('create')}</button></div>`);
+  const opts = sheet.querySelector('#poll-opts');
+  const addOpt = () => { if (opts.children.length >= 10) return; const r = document.createElement('div'); r.className = 'row2'; r.innerHTML = `<input type="radio" name="poll-right" hidden><input type="text" placeholder="${t('pollOption')}" maxlength="100">`; opts.append(r); };
+  addOpt(); addOpt();
+  sheet.querySelector('#poll-add').onclick = addOpt;
+  const quiz = sheet.querySelector('#poll-quiz'), multi = sheet.querySelector('#poll-multi');
+  quiz.onchange = () => { for (const r of opts.querySelectorAll('[type=radio]')) r.hidden = !quiz.checked; sheet.querySelector('#poll-quiz-hint').hidden = !quiz.checked; if (quiz.checked) multi.checked = false; };
+  multi.onchange = () => { if (multi.checked && quiz.checked) { quiz.checked = false; quiz.onchange(); } };
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const rows = [...opts.children].map((r) => ({ text: r.querySelector('[type=text]').value.trim(), right: r.querySelector('[type=radio]').checked })).filter((r) => r.text);
+    const question = sheet.querySelector('#poll-q').value.trim();
+    if (!question || rows.length < 2 || (quiz.checked && !rows.some((r) => r.right))) { toast(quiz.checked && rows.length >= 2 && question ? t('rightAnswer') : t('pollNeeds')); return; }
+    $('modal').hidden = true;
+    try {
+      applyEvents(await tg.sendPoll(core, s, peer(k) || { is_self: true }, { question, answers: rows.map((r) => r.text), multiple: multi.checked, quiz: quiz.checked, correct: Math.max(0, rows.findIndex((r) => r.right)), public: !sheet.querySelector('#poll-anon').checked }, { replyTo: st.reply || 0 }));
+      st.reply = null; showBar();
+    } catch (err) { toast(err.message); }
+  };
+  sheet.querySelector('#poll-q').focus();
+}
+function shareLocation() {
+  const k = st.open, geo = globalThis.navigator?.geolocation; if (!k) return;
+  if (!geo) { toast(t('noLocation')); return; }
+  toast(t('locating'));
+  geo.getCurrentPosition((pos) => {
+    const { latitude: lat, longitude: lon } = pos.coords;
+    const sheet = modal(`<h3>${t('sendLocation')}</h3><p class="muted">${lat.toFixed(5)}, ${lon.toFixed(5)}</p><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('send')}</button></div>`);
+    sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+    sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { applyEvents(await tg.sendLocation(core, s, peer(k) || { is_self: true }, lat, lon, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+  }, () => toast(t('noLocation')), { enableHighAccuracy: true, timeout: 15000 });
+}
+async function shareContact() {
+  const k = st.open; if (!k) return;
+  const [ck] = await pickContacts(false, t('shareContact')); if (!ck) return;
+  const p = peer(ck); if (!p?.phone) { toast(t('nothing')); return; }
+  const [first, ...rest] = (p.name || '').split(' ');
+  try { applyEvents(await tg.sendContact(core, s, peer(k) || { is_self: true }, { phone: p.phone, first, last: rest.join(' ') }, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
+}
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
   // Text selected inside this message becomes the quote of a reply.
@@ -1616,7 +1676,12 @@ function wire() {
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
   $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
-  $('attach-btn').onclick = () => $('file').click();
+  $('attach-btn').onclick = (e) => { e.stopPropagation(); const m = $('attach-menu'), open = m.hidden; closePopups(); m.hidden = !open; };
+  for (const b of $('attach-menu').querySelectorAll('[data-att]')) b.onclick = (e) => {
+    e.stopPropagation(); $('attach-menu').hidden = true;
+    const f = $('file');
+    ({ media: () => { f.accept = 'image/*,video/*'; f.click(); }, file: () => { f.accept = ''; f.click(); }, poll: newPollSheet, geo: shareLocation, contact: shareContact })[b.dataset.att]();
+  };
   $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; attach(f); };
   $('chat').ondragover = (e) => { e.preventDefault(); };
   $('chat').ondrop = (e) => { e.preventDefault(); attach([...(e.dataTransfer?.files || [])]); };

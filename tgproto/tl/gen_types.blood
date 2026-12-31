@@ -1698,19 +1698,17 @@ pub fn tgproto.tl.types.InputMediaPhoto.skip_bare(mut r: tgproto.tl.Reader) fail
 
 /// `inputMediaGeoPoint` = InputMedia
 pub struct tgproto.tl.types.InputMediaGeoPoint {
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
 }
 pub fn tgproto.tl.types.InputMediaGeoPoint.write(x: tgproto.tl.types.InputMediaGeoPoint, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xF9C44144)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.InputMediaGeoPoint.write_bare(x: tgproto.tl.types.InputMediaGeoPoint, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
 }
 pub fn tgproto.tl.types.InputMediaGeoPoint.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputMediaGeoPoint fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     tgproto.tl.types.InputMediaGeoPoint { geo_point: move r_geo_point, }
 }
 pub fn tgproto.tl.types.InputMediaGeoPoint.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -1959,7 +1957,7 @@ pub fn tgproto.tl.types.InputMediaDocument.skip_bare(mut r: tgproto.tl.Reader) f
 
 /// `inputMediaVenue` = InputMedia
 pub struct tgproto.tl.types.InputMediaVenue {
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub title: str
     pub address: str
     pub provider: str
@@ -1971,7 +1969,7 @@ pub fn tgproto.tl.types.InputMediaVenue.write(x: tgproto.tl.types.InputMediaVenu
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.InputMediaVenue.write_bare(x: tgproto.tl.types.InputMediaVenue, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     tgproto.tl.put_string(mut out, x.title)
     tgproto.tl.put_string(mut out, x.address)
     tgproto.tl.put_string(mut out, x.provider)
@@ -1979,9 +1977,7 @@ pub fn tgproto.tl.types.InputMediaVenue.write_bare(x: tgproto.tl.types.InputMedi
     tgproto.tl.put_string(mut out, x.venue_type)
 }
 pub fn tgproto.tl.types.InputMediaVenue.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputMediaVenue fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     let r_title = r.string()?
     let r_address = r.string()?
     let r_provider = r.string()?
@@ -2227,7 +2223,7 @@ pub fn tgproto.tl.types.InputMediaInvoice.skip_bare(mut r: tgproto.tl.Reader) fa
 /// `inputMediaGeoLive` = InputMedia
 pub struct tgproto.tl.types.InputMediaGeoLive {
     pub stopped: bool = false
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub heading: Option<i32> = .None
     pub period: Option<i32> = .None
     pub proximity_notification_radius: Option<i32> = .None
@@ -2243,7 +2239,7 @@ pub fn tgproto.tl.types.InputMediaGeoLive.write_bare(x: tgproto.tl.types.InputMe
     if x.period.is_some() { f_flags |= 0x00000002 }
     if x.proximity_notification_radius.is_some() { f_flags |= 0x00000008 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     if x.heading is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
     }
@@ -2257,9 +2253,7 @@ pub fn tgproto.tl.types.InputMediaGeoLive.write_bare(x: tgproto.tl.types.InputMe
 pub fn tgproto.tl.types.InputMediaGeoLive.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputMediaGeoLive fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
     let r_stopped = f_flags & 0x00000001 != 0
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     let r_heading: Option<i32> = .None
     if f_flags & 0x00000004 != 0 {
         let o_v = r.i32()?
@@ -6790,19 +6784,17 @@ pub fn tgproto.tl.types.MessageMediaPhoto.skip_bare(mut r: tgproto.tl.Reader) fa
 
 /// `messageMediaGeo` = MessageMedia
 pub struct tgproto.tl.types.MessageMediaGeo {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
 }
 pub fn tgproto.tl.types.MessageMediaGeo.write(x: tgproto.tl.types.MessageMediaGeo, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x56E0D474)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.MessageMediaGeo.write_bare(x: tgproto.tl.types.MessageMediaGeo, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
 }
 pub fn tgproto.tl.types.MessageMediaGeo.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessageMediaGeo fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     tgproto.tl.types.MessageMediaGeo { geo: move r_geo, }
 }
 pub fn tgproto.tl.types.MessageMediaGeo.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -7008,7 +7000,7 @@ pub fn tgproto.tl.types.MessageMediaWebPage.skip_bare(mut r: tgproto.tl.Reader) 
 
 /// `messageMediaVenue` = MessageMedia
 pub struct tgproto.tl.types.MessageMediaVenue {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub title: str
     pub address: str
     pub provider: str
@@ -7020,7 +7012,7 @@ pub fn tgproto.tl.types.MessageMediaVenue.write(x: tgproto.tl.types.MessageMedia
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.MessageMediaVenue.write_bare(x: tgproto.tl.types.MessageMediaVenue, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     tgproto.tl.put_string(mut out, x.title)
     tgproto.tl.put_string(mut out, x.address)
     tgproto.tl.put_string(mut out, x.provider)
@@ -7028,9 +7020,7 @@ pub fn tgproto.tl.types.MessageMediaVenue.write_bare(x: tgproto.tl.types.Message
     tgproto.tl.put_string(mut out, x.venue_type)
 }
 pub fn tgproto.tl.types.MessageMediaVenue.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessageMediaVenue fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_title = r.string()?
     let r_address = r.string()?
     let r_provider = r.string()?
@@ -7158,7 +7148,7 @@ pub fn tgproto.tl.types.MessageMediaInvoice.skip_bare(mut r: tgproto.tl.Reader) 
 
 /// `messageMediaGeoLive` = MessageMedia
 pub struct tgproto.tl.types.MessageMediaGeoLive {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub heading: Option<i32> = .None
     pub period: i32
     pub proximity_notification_radius: Option<i32> = .None
@@ -7172,7 +7162,7 @@ pub fn tgproto.tl.types.MessageMediaGeoLive.write_bare(x: tgproto.tl.types.Messa
     if x.heading.is_some() { f_flags |= 0x00000001 }
     if x.proximity_notification_radius.is_some() { f_flags |= 0x00000002 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     if x.heading is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
     }
@@ -7183,9 +7173,7 @@ pub fn tgproto.tl.types.MessageMediaGeoLive.write_bare(x: tgproto.tl.types.Messa
 }
 pub fn tgproto.tl.types.MessageMediaGeoLive.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessageMediaGeoLive fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_heading: Option<i32> = .None
     if f_flags & 0x00000001 != 0 {
         let o_v = r.i32()?
@@ -15408,7 +15396,7 @@ pub struct tgproto.tl.types.UpdateBotInlineQuery {
     pub query_id: i64
     pub user_id: i64
     pub query: str
-    pub geo: Option<tgproto.tl.Raw> = .None
+    pub geo: Option<tgproto.tl.enums.GeoPoint> = .None
     pub peer_type: Option<tgproto.tl.Raw> = .None
     pub offset: str
 }
@@ -15425,7 +15413,7 @@ pub fn tgproto.tl.types.UpdateBotInlineQuery.write_bare(x: tgproto.tl.types.Upda
     tgproto.tl.put_i64(mut out, x.user_id)
     tgproto.tl.put_string(mut out, x.query)
     if x.geo is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.peer_type is .Some(v) {
         tgproto.tl.put_raw(mut out, v)
@@ -15437,11 +15425,9 @@ pub fn tgproto.tl.types.UpdateBotInlineQuery.read(mut r: tgproto.tl.Reader) -> t
     let r_query_id = r.i64()?
     let r_user_id = r.i64()?
     let r_query = r.string()?
-    let r_geo: Option<tgproto.tl.Raw> = .None
+    let r_geo: Option<tgproto.tl.enums.GeoPoint> = .None
     if f_flags & 0x00000001 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.GeoPoint.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.GeoPoint.read(mut r)?
         r_geo = .Some(move o_v)
     }
     let r_peer_type: Option<tgproto.tl.Raw> = .None
@@ -15472,7 +15458,7 @@ pub fn tgproto.tl.types.UpdateBotInlineQuery.skip_bare(mut r: tgproto.tl.Reader)
 pub struct tgproto.tl.types.UpdateBotInlineSend {
     pub user_id: i64
     pub query: str
-    pub geo: Option<tgproto.tl.Raw> = .None
+    pub geo: Option<tgproto.tl.enums.GeoPoint> = .None
     pub id: str
     pub msg_id: Option<tgproto.tl.Raw> = .None
 }
@@ -15488,7 +15474,7 @@ pub fn tgproto.tl.types.UpdateBotInlineSend.write_bare(x: tgproto.tl.types.Updat
     tgproto.tl.put_i64(mut out, x.user_id)
     tgproto.tl.put_string(mut out, x.query)
     if x.geo is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     tgproto.tl.put_string(mut out, x.id)
     if x.msg_id is .Some(v) {
@@ -15499,11 +15485,9 @@ pub fn tgproto.tl.types.UpdateBotInlineSend.read(mut r: tgproto.tl.Reader) -> tg
     let f_flags = r.u32()?
     let r_user_id = r.i64()?
     let r_query = r.string()?
-    let r_geo: Option<tgproto.tl.Raw> = .None
+    let r_geo: Option<tgproto.tl.enums.GeoPoint> = .None
     if f_flags & 0x00000001 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.GeoPoint.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.GeoPoint.read(mut r)?
         r_geo = .Some(move o_v)
     }
     let r_id = r.string()?
@@ -28875,7 +28859,7 @@ pub fn tgproto.tl.types.InputBotInlineMessageText.skip_bare(mut r: tgproto.tl.Re
 
 /// `inputBotInlineMessageMediaGeo` = InputBotInlineMessage
 pub struct tgproto.tl.types.InputBotInlineMessageMediaGeo {
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub heading: Option<i32> = .None
     pub period: Option<i32> = .None
     pub proximity_notification_radius: Option<i32> = .None
@@ -28892,7 +28876,7 @@ pub fn tgproto.tl.types.InputBotInlineMessageMediaGeo.write_bare(x: tgproto.tl.t
     if x.proximity_notification_radius.is_some() { f_flags |= 0x00000008 }
     if x.reply_markup.is_some() { f_flags |= 0x00000004 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     if x.heading is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
     }
@@ -28908,9 +28892,7 @@ pub fn tgproto.tl.types.InputBotInlineMessageMediaGeo.write_bare(x: tgproto.tl.t
 }
 pub fn tgproto.tl.types.InputBotInlineMessageMediaGeo.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputBotInlineMessageMediaGeo fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     let r_heading: Option<i32> = .None
     if f_flags & 0x00000001 != 0 {
         let o_v = r.i32()?
@@ -28952,7 +28934,7 @@ pub fn tgproto.tl.types.InputBotInlineMessageMediaGeo.skip_bare(mut r: tgproto.t
 
 /// `inputBotInlineMessageMediaVenue` = InputBotInlineMessage
 pub struct tgproto.tl.types.InputBotInlineMessageMediaVenue {
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub title: str
     pub address: str
     pub provider: str
@@ -28968,7 +28950,7 @@ pub fn tgproto.tl.types.InputBotInlineMessageMediaVenue.write_bare(x: tgproto.tl
     let f_flags: u32 = 0
     if x.reply_markup.is_some() { f_flags |= 0x00000004 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     tgproto.tl.put_string(mut out, x.title)
     tgproto.tl.put_string(mut out, x.address)
     tgproto.tl.put_string(mut out, x.provider)
@@ -28980,9 +28962,7 @@ pub fn tgproto.tl.types.InputBotInlineMessageMediaVenue.write_bare(x: tgproto.tl
 }
 pub fn tgproto.tl.types.InputBotInlineMessageMediaVenue.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputBotInlineMessageMediaVenue fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     let r_title = r.string()?
     let r_address = r.string()?
     let r_provider = r.string()?
@@ -29853,7 +29833,7 @@ pub fn tgproto.tl.types.BotInlineMessageText.skip_bare(mut r: tgproto.tl.Reader)
 
 /// `botInlineMessageMediaGeo` = BotInlineMessage
 pub struct tgproto.tl.types.BotInlineMessageMediaGeo {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub heading: Option<i32> = .None
     pub period: Option<i32> = .None
     pub proximity_notification_radius: Option<i32> = .None
@@ -29870,7 +29850,7 @@ pub fn tgproto.tl.types.BotInlineMessageMediaGeo.write_bare(x: tgproto.tl.types.
     if x.proximity_notification_radius.is_some() { f_flags |= 0x00000008 }
     if x.reply_markup.is_some() { f_flags |= 0x00000004 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     if x.heading is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
     }
@@ -29886,9 +29866,7 @@ pub fn tgproto.tl.types.BotInlineMessageMediaGeo.write_bare(x: tgproto.tl.types.
 }
 pub fn tgproto.tl.types.BotInlineMessageMediaGeo.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.BotInlineMessageMediaGeo fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_heading: Option<i32> = .None
     if f_flags & 0x00000001 != 0 {
         let o_v = r.i32()?
@@ -29930,7 +29908,7 @@ pub fn tgproto.tl.types.BotInlineMessageMediaGeo.skip_bare(mut r: tgproto.tl.Rea
 
 /// `botInlineMessageMediaVenue` = BotInlineMessage
 pub struct tgproto.tl.types.BotInlineMessageMediaVenue {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub title: str
     pub address: str
     pub provider: str
@@ -29946,7 +29924,7 @@ pub fn tgproto.tl.types.BotInlineMessageMediaVenue.write_bare(x: tgproto.tl.type
     let f_flags: u32 = 0
     if x.reply_markup.is_some() { f_flags |= 0x00000004 }
     out.push_u32_le(f_flags)
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     tgproto.tl.put_string(mut out, x.title)
     tgproto.tl.put_string(mut out, x.address)
     tgproto.tl.put_string(mut out, x.provider)
@@ -29958,9 +29936,7 @@ pub fn tgproto.tl.types.BotInlineMessageMediaVenue.write_bare(x: tgproto.tl.type
 }
 pub fn tgproto.tl.types.BotInlineMessageMediaVenue.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.BotInlineMessageMediaVenue fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_title = r.string()?
     let r_address = r.string()?
     let r_provider = r.string()?
@@ -34375,7 +34351,7 @@ pub fn tgproto.tl.types.PageBlockRelatedArticles.skip_bare(mut r: tgproto.tl.Rea
 
 /// `pageBlockMap` = PageBlock
 pub struct tgproto.tl.types.PageBlockMap {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub zoom: i32
     pub w: i32
     pub h: i32
@@ -34386,16 +34362,14 @@ pub fn tgproto.tl.types.PageBlockMap.write(x: tgproto.tl.types.PageBlockMap, mut
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.PageBlockMap.write_bare(x: tgproto.tl.types.PageBlockMap, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     tgproto.tl.put_i32(mut out, x.zoom)
     tgproto.tl.put_i32(mut out, x.w)
     tgproto.tl.put_i32(mut out, x.h)
     tgproto.tl.put_raw(mut out, x.caption)
 }
 pub fn tgproto.tl.types.PageBlockMap.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.PageBlockMap fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_zoom = r.i32()?
     let r_w = r.i32()?
     let r_h = r.i32()?
@@ -34580,7 +34554,7 @@ pub fn tgproto.tl.types.PageBlockThinking.skip_bare(mut r: tgproto.tl.Reader) fa
 
 /// `inputPageBlockMap` = PageBlock
 pub struct tgproto.tl.types.InputPageBlockMap {
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.InputGeoPoint
     pub zoom: i32
     pub w: i32
     pub h: i32
@@ -34591,16 +34565,14 @@ pub fn tgproto.tl.types.InputPageBlockMap.write(x: tgproto.tl.types.InputPageBlo
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.InputPageBlockMap.write_bare(x: tgproto.tl.types.InputPageBlockMap, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     tgproto.tl.put_i32(mut out, x.zoom)
     tgproto.tl.put_i32(mut out, x.w)
     tgproto.tl.put_i32(mut out, x.h)
     tgproto.tl.put_raw(mut out, x.caption)
 }
 pub fn tgproto.tl.types.InputPageBlockMap.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputPageBlockMap fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     let r_zoom = r.i32()?
     let r_w = r.i32()?
     let r_h = r.i32()?
@@ -35296,7 +35268,7 @@ pub fn tgproto.tl.types.InputWebFileLocation.skip_bare(mut r: tgproto.tl.Reader)
 
 /// `inputWebFileGeoPointLocation` = InputWebFileLocation
 pub struct tgproto.tl.types.InputWebFileGeoPointLocation {
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.InputGeoPoint
     pub access_hash: i64
     pub w: i32
     pub h: i32
@@ -35308,7 +35280,7 @@ pub fn tgproto.tl.types.InputWebFileGeoPointLocation.write(x: tgproto.tl.types.I
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.InputWebFileGeoPointLocation.write_bare(x: tgproto.tl.types.InputWebFileGeoPointLocation, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     tgproto.tl.put_i64(mut out, x.access_hash)
     tgproto.tl.put_i32(mut out, x.w)
     tgproto.tl.put_i32(mut out, x.h)
@@ -35316,9 +35288,7 @@ pub fn tgproto.tl.types.InputWebFileGeoPointLocation.write_bare(x: tgproto.tl.ty
     tgproto.tl.put_i32(mut out, x.scale)
 }
 pub fn tgproto.tl.types.InputWebFileGeoPointLocation.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.InputWebFileGeoPointLocation fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.InputGeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.InputGeoPoint.read(mut r)?
     let r_access_hash = r.i64()?
     let r_w = r.i32()?
     let r_h = r.i32()?
@@ -43181,7 +43151,7 @@ pub fn tgproto.tl.types.ChannelLocationEmpty.skip_bare(mut r: tgproto.tl.Reader)
 
 /// `channelLocation` = ChannelLocation
 pub struct tgproto.tl.types.ChannelLocation {
-    pub geo_point: tgproto.tl.Raw
+    pub geo_point: tgproto.tl.enums.GeoPoint
     pub address: str
 }
 pub fn tgproto.tl.types.ChannelLocation.write(x: tgproto.tl.types.ChannelLocation, mut out: std.bytes.Bytes) {
@@ -43189,13 +43159,11 @@ pub fn tgproto.tl.types.ChannelLocation.write(x: tgproto.tl.types.ChannelLocatio
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.ChannelLocation.write_bare(x: tgproto.tl.types.ChannelLocation, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.geo_point)
+    x.geo_point.write(mut out)
     tgproto.tl.put_string(mut out, x.address)
 }
 pub fn tgproto.tl.types.ChannelLocation.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelLocation fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo_point = r.since(s_0)
+    let r_geo_point = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_address = r.string()?
     tgproto.tl.types.ChannelLocation { geo_point: move r_geo_point, address: move r_address, }
 }
@@ -54344,7 +54312,7 @@ pub fn tgproto.tl.types.MediaAreaCoordinates.skip_bare(mut r: tgproto.tl.Reader)
 /// `mediaAreaVenue` = MediaArea
 pub struct tgproto.tl.types.MediaAreaVenue {
     pub coordinates: tgproto.tl.Raw
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub title: str
     pub address: str
     pub provider: str
@@ -54357,7 +54325,7 @@ pub fn tgproto.tl.types.MediaAreaVenue.write(x: tgproto.tl.types.MediaAreaVenue,
 }
 pub fn tgproto.tl.types.MediaAreaVenue.write_bare(x: tgproto.tl.types.MediaAreaVenue, mut out: std.bytes.Bytes) {
     tgproto.tl.put_raw(mut out, x.coordinates)
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     tgproto.tl.put_string(mut out, x.title)
     tgproto.tl.put_string(mut out, x.address)
     tgproto.tl.put_string(mut out, x.provider)
@@ -54368,9 +54336,7 @@ pub fn tgproto.tl.types.MediaAreaVenue.read(mut r: tgproto.tl.Reader) -> tgproto
     let s_0 = r.offset()
     tgproto.tl.enums.MediaAreaCoordinates.skip(mut r)?
     let r_coordinates = r.since(s_0)
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_title = r.string()?
     let r_address = r.string()?
     let r_provider = r.string()?
@@ -54420,7 +54386,7 @@ pub fn tgproto.tl.types.InputMediaAreaVenue.skip_bare(mut r: tgproto.tl.Reader) 
 /// `mediaAreaGeoPoint` = MediaArea
 pub struct tgproto.tl.types.MediaAreaGeoPoint {
     pub coordinates: tgproto.tl.Raw
-    pub geo: tgproto.tl.Raw
+    pub geo: tgproto.tl.enums.GeoPoint
     pub address: Option<tgproto.tl.Raw> = .None
 }
 pub fn tgproto.tl.types.MediaAreaGeoPoint.write(x: tgproto.tl.types.MediaAreaGeoPoint, mut out: std.bytes.Bytes) {
@@ -54432,7 +54398,7 @@ pub fn tgproto.tl.types.MediaAreaGeoPoint.write_bare(x: tgproto.tl.types.MediaAr
     if x.address.is_some() { f_flags |= 0x00000001 }
     out.push_u32_le(f_flags)
     tgproto.tl.put_raw(mut out, x.coordinates)
-    tgproto.tl.put_raw(mut out, x.geo)
+    x.geo.write(mut out)
     if x.address is .Some(v) {
         tgproto.tl.put_raw(mut out, v)
     }
@@ -54442,9 +54408,7 @@ pub fn tgproto.tl.types.MediaAreaGeoPoint.read(mut r: tgproto.tl.Reader) -> tgpr
     let s_0 = r.offset()
     tgproto.tl.enums.MediaAreaCoordinates.skip(mut r)?
     let r_coordinates = r.since(s_0)
-    let s_0 = r.offset()
-    tgproto.tl.enums.GeoPoint.skip(mut r)?
-    let r_geo = r.since(s_0)
+    let r_geo = tgproto.tl.enums.GeoPoint.read(mut r)?
     let r_address: Option<tgproto.tl.Raw> = .None
     if f_flags & 0x00000001 != 0 {
         let s_0 = r.offset()
@@ -56957,7 +56921,7 @@ pub fn tgproto.tl.types.BusinessWorkHours.skip_bare(mut r: tgproto.tl.Reader) fa
 
 /// `businessLocation` = BusinessLocation
 pub struct tgproto.tl.types.BusinessLocation {
-    pub geo_point: Option<tgproto.tl.Raw> = .None
+    pub geo_point: Option<tgproto.tl.enums.GeoPoint> = .None
     pub address: str
 }
 pub fn tgproto.tl.types.BusinessLocation.write(x: tgproto.tl.types.BusinessLocation, mut out: std.bytes.Bytes) {
@@ -56969,17 +56933,15 @@ pub fn tgproto.tl.types.BusinessLocation.write_bare(x: tgproto.tl.types.Business
     if x.geo_point.is_some() { f_flags |= 0x00000001 }
     out.push_u32_le(f_flags)
     if x.geo_point is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     tgproto.tl.put_string(mut out, x.address)
 }
 pub fn tgproto.tl.types.BusinessLocation.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.BusinessLocation fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
-    let r_geo_point: Option<tgproto.tl.Raw> = .None
+    let r_geo_point: Option<tgproto.tl.enums.GeoPoint> = .None
     if f_flags & 0x00000001 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.GeoPoint.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.GeoPoint.read(mut r)?
         r_geo_point = .Some(move o_v)
     }
     let r_address = r.string()?

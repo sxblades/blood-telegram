@@ -369,6 +369,14 @@ priv fn empty_media(t: str) -> VMedia {
     VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "", poll: .None, site: "", title: "", description: "" }
 }
 
+/// A point on the map: `label` holds "lat,long"; `duration` is a live location's period in seconds.
+priv fn geo_media(t: str, geo: tgproto.tl.enums.GeoPoint, period: i32) -> VMedia {
+    let m = empty_media(t)
+    m.duration = period.to_i64()
+    if geo is .GeoPoint(p) { m.label = "${p.lat},${p.long}" }
+    m
+}
+
 priv fn other_media(label: str) -> VMedia {
     let m = empty_media("other")
     m.label = label.clone()
@@ -496,12 +504,28 @@ priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
         .MessageMediaWebPage(x) => webpage_view(x.webpage)
         .MessageMediaPhoto(x) => .Some(if x.photo is .Some(p) { photo_view(p) } else { other_media("photo") })
         .MessageMediaDocument(x) => .Some(if x.document is .Some(d) { doc_view(d, x.voice, x.round) } else { other_media("file") })
-        .MessageMediaGeo(_) => .Some(other_media("location"))
-        .MessageMediaGeoLive(_) => .Some(other_media("live location"))
-        .MessageMediaVenue(x) => .Some(other_media("place: ${x.title}"))
-        .MessageMediaContact(x) => .Some(other_media("contact: ${x.first_name} ${x.last_name}"))
+        .MessageMediaGeo(x) => .Some(geo_media("geo", x.geo, 0))
+        .MessageMediaGeoLive(x) => .Some(geo_media("geo", x.geo, x.period))
+        .MessageMediaVenue(x) => {
+            let m = geo_media("venue", x.geo, 0)
+            m.title = x.title.clone()
+            m.description = x.address.clone()
+            .Some(m)
+        }
+        .MessageMediaContact(x) => {
+            let m = empty_media("contact")
+            m.name = if x.last_name.len() == 0 { x.first_name.clone() } else { "${x.first_name} ${x.last_name}" }
+            m.label = x.phone_number.clone()
+            if x.user_id != 0 { m.id = "u${x.user_id}" }
+            .Some(m)
+        }
         .MessageMediaPoll(x) => .Some(poll_view(x.poll, x.results))
-        .MessageMediaDice(x) => .Some(other_media("${x.emoticon} ${x.value}"))
+        .MessageMediaDice(x) => {
+            let m = empty_media("dice")
+            m.emoji = x.emoticon.clone()
+            m.w = x.value
+            .Some(m)
+        }
         .MessageMediaStory(_) => .Some(other_media("story"))
         .MessageMediaGame(_) => .Some(other_media("game"))
         .MessageMediaInvoice(x) => .Some(other_media("invoice: ${x.title}"))

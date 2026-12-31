@@ -72,6 +72,17 @@ const before = (await tg.sessions(core, s)).length, savedSessions = [...w.sessio
 await tg.endOtherSessions(core, s);
 check('terminate all other sessions keeps only this one', before > 1 && (await tg.sessions(core, s)).length === 1);
 w.sessions = savedSessions;
+const geoEv = await tg.sendLocation(core, s, grace, 48.4647, 35.0462);
+const geoMsg = geoEv.events.find((e) => e.msg)?.msg;
+check('share a location: the point comes back as a map item', geoMsg?.media?.type === 'geo' && geoMsg.media.label.startsWith('48.4647,35.0462'));
+const cEv = await tg.sendContact(core, s, grace, { phone: '+1 555 0144', first: 'Alan', last: 'Turing' });
+const cMsg = cEv.events.find((e) => e.msg)?.msg;
+check('share a contact: name, phone and the Telegram account', cMsg?.media?.type === 'contact' && cMsg.media.name === 'Alan Turing' && cMsg.media.label === '+1 555 0144' && cMsg.media.id === 'u44');
+const pollEv = await tg.sendPoll(core, s, self, { question: 'Куда идём?', answers: ['Кино', 'Парк', 'Домой'], multiple: true });
+const newPoll = pollEv.events.find((e) => e.msg)?.msg;
+check('create a poll with several answers', newPoll?.media?.poll?.question === 'Куда идём?' && newPoll.media.poll.answers.map((a) => a.text).join() === 'Кино,Парк,Домой' && newPoll.media.poll.multiple);
+const quizEv = await tg.sendPoll(core, s, self, { question: '2+2?', answers: ['3', '4'], quiz: true, correct: 1 });
+check('create a quiz with the right answer', quizEv.events.find((e) => e.msg)?.msg.media.poll.quiz && w.dialogs.get('u1000').msgs.at(-1).poll.correct === 1);
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

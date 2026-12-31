@@ -87,6 +87,13 @@
       <textarea id="text" rows="1"></textarea>
       <button type="button" id="attach-btn" class="icon" aria-label="Attach">📎</button>
       <input id="file" type="file" multiple hidden>
+      <div id="attach-menu" class="popup" hidden>
+        <button data-att="media">🖼 <span data-t="photoOrVideo"></span></button>
+        <button data-att="file">📄 <span data-t="fileItem"></span></button>
+        <button data-att="poll">📊 <span data-t="poll"></span></button>
+        <button data-att="geo">📍 <span data-t="location"></span></button>
+        <button data-att="contact">👤 <span data-t="contactItem"></span></button>
+      </div>
       <button type="button" id="kb-toggle" class="icon" aria-label="Keyboard" hidden>⌨</button>
       <button type="button" id="mic" class="send" aria-label="Record">🎤</button>
       <button id="send" class="send" aria-label="Send" hidden>➤</button>
