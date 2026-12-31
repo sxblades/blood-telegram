@@ -475,7 +475,7 @@ function msgHtml(m, first, last) {
     const p = md.poll, voted = p.answers.some((a) => a.chosen) || p.closed, total = Math.max(1, p.total);
     body += `<span class="poll" data-id="${m.id}"><span class="q">${esc(p.question)}</span><span class="kind">${p.quiz ? t('quiz') : t('poll')}</span>` +
       (voted ? p.answers.map((a) => { const pc = Math.round(100 * a.voters / total); return `<span class="res"><span class="pc">${pc}%</span><span class="${a.chosen ? 'mine' : ''}">${esc(a.text)}</span><span class="bar" style="width:${pc}%"></span></span>`; }).join('') +
-        `<span class="total">${p.total} ${ui.plural(p.total, 'votesP')}</span>${!p.closed && !p.quiz ? `<button class="retract">${t('retract')}</button>` : ''}`
+        `<span class="total">${p.closed ? t('pollClosed') + ' · ' : ''}${p.total} ${ui.plural(p.total, 'votesP')}</span>${p.public && p.total ? `<button class="voters">${t('showVotes')}</button>` : ''}${!p.closed && !p.quiz ? `<button class="retract">${t('retract')}</button>` : ''}`
       : p.answers.map((a) => `<button class="opt" data-o="${esc(a.option)}">${esc(a.text)}</button>`).join('')) + '</span>';
   } else if (md?.type === 'geo' || md?.type === 'venue') {
     const [lat, lon] = (md.label || '0,0').split(',').map(Number);
@@ -532,9 +532,34 @@ function wireMsg(li) {
   for (const b of li.querySelectorAll('.contact-card [data-open]')) b.onclick = (e) => { e.stopPropagation(); const ck = b.dataset.open; if (!peer(ck)) { toast(t('nothing')); return; } openChat(ck); };
   for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
   const rt = li.querySelector('.poll .retract'); if (rt) rt.onclick = () => castVote(id, []);
+  const pvb = li.querySelector('.poll .voters'); if (pvb) pvb.onclick = () => showVoters(id);
   const vid = li.querySelector('.video[data-id]'); if (vid && !vid.dataset.gif) vid.onclick = () => playVideo(Number(vid.dataset.id), vid);
 }
 
+/// Closing my poll: asks first, since it can't be reopened.
+function stopPollAsk(id) {
+  const k = st.open, m = cache(k).byId.get(id); if (!m?.media?.poll) return;
+  const sheet = modal(`<h3>${t(m.media.poll.quiz ? 'stopQuiz' : 'stopPoll')}?</h3><p>${t('stopPollNote')}</p><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('stopPollBtn')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    $('modal').hidden = true;
+    try { applyEvents(await tg.stopPoll(core, s, peer(k) || { is_self: true }, id, m.media.poll.id)); } catch (err) { toast(err.message); }
+  };
+}
+/// Who chose each answer, for a poll with public votes.
+async function showVoters(id) {
+  const k = st.open, m = cache(k).byId.get(id), p = m?.media?.poll; if (!p) return;
+  const sheet = modal(`<h3>${esc(p.question)}</h3><div id="voters-body">${t('loading')}</div><div class="actions"><button data-x="ok">${t('done')}</button></div>`);
+  sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; };
+  try {
+    const r = await tg.pollVotes(core, s, peer(k) || { is_self: true }, id); addPeers(r.peers);
+    sheet.querySelector('#voters-body').innerHTML = p.answers.map((a) => {
+      const who = r.votes.filter((v) => v.options.includes(a.option));
+      return `<div class="sect" data-answer="${esc(a.option)}"><h4>${esc(a.text)} · ${a.voters} ${ui.plural(a.voters, 'votesP')}</h4>${who.map((v) => `<div class="row" data-k="${esc(v.key)}">${avatar(v.key)}<span class="name">${esc(nameOf(v.key))}</span><span class="time">${ui.listTime(v.date)}</span><span></span><span></span></div>`).join('')}</div>`;
+    }).join('');
+    fillAvatars(sheet);
+  } catch (err) { sheet.querySelector('#voters-body').textContent = friendly(err.message); }
+}
 /// The automatic-download settings for a chat's kind.
 function autoFor(k) {
   const kind = !k || k[0] === 'u' ? 'u' : peer(k)?.broadcast ? 'c' : 'g';
@@ -944,7 +969,7 @@ function showCtx(id, x, y) {
   st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
   const prot = !!peer(k)?.noforwards;
-  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text && !prot ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' && !prot ? [['saveGif', '🎞']] : []), ...(prot ? [] : [['forward', '↪']]), ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text && !prot ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' && !prot ? [['saveGif', '🎞']] : []), ...(prot ? [] : [['forward', '↪']]), ...(own && m.media?.type === 'poll' && m.media.poll && !m.media.poll.closed ? [['stopPoll', '⏹']] : []), ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   const quick = quickReactions(k), cfg = st.reactCfg?.[k];
@@ -975,7 +1000,7 @@ function showCtx(id, x, y) {
       };
     }).catch(() => {});
   }
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, saveGif: saveGifFrom, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, saveGif: saveGifFrom, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg, stopPoll: stopPollAsk })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;

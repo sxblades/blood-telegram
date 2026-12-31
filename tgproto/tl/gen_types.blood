@@ -44033,7 +44033,7 @@ pub fn tgproto.tl.types.WebPageAttributeAiComposeTone.skip_bare(mut r: tgproto.t
 /// `messages.votesList` = messages.VotesList
 pub struct tgproto.tl.types.MessagesVotesList {
     pub count: i32
-    pub votes: Vec<tgproto.tl.Raw>
+    pub votes: Vec<tgproto.tl.enums.MessagePeerVote>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
     pub next_offset: Option<str> = .None
@@ -44049,7 +44049,7 @@ pub fn tgproto.tl.types.MessagesVotesList.write_bare(x: tgproto.tl.types.Message
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.votes.len())
     for e_0 in x.votes {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
@@ -44066,12 +44066,10 @@ pub fn tgproto.tl.types.MessagesVotesList.write_bare(x: tgproto.tl.types.Message
 pub fn tgproto.tl.types.MessagesVotesList.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesVotesList fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
     let r_count = r.i32()?
-    let r_votes: Vec<tgproto.tl.Raw> = []
+    let r_votes: Vec<tgproto.tl.enums.MessagePeerVote> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.MessagePeerVote.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.MessagePeerVote.read(mut r)?
         r_votes.push(move e_0)
     }
     let r_chats: Vec<tgproto.tl.enums.Chat> = []

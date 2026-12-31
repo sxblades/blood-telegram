@@ -19,6 +19,9 @@ pub struct VPoll {
     pub multiple: bool
     pub total: i32
     pub answers: Vec<VPollAnswer>
+    /// The poll's own id (to close it) and whether votes are public.
+    pub id: str = ""
+    pub public: bool = false
 }
 
 @derive(std.Json)
@@ -534,7 +537,7 @@ priv fn poll_view(poll: tgproto.tl.Raw, results: tgproto.tl.Raw) -> VMedia {
     let pv = try tgproto.tl.enums.Poll.read(mut r)
     let .Ok(.Poll(p)) = pv else { return other_media("poll") }
     let .TextWithEntities(q) = p.question
-    let v = VPoll { question: q.text.clone(), closed: p.closed, quiz: p.quiz, multiple: p.multiple_choice, total: 0, answers: [] }
+    let v = VPoll { question: q.text.clone(), closed: p.closed, quiz: p.quiz, multiple: p.multiple_choice, total: 0, answers: [], id: "${p.id}", public: p.public_voters }
     for a in p.answers {
         let ar = tgproto.tl.Reader.new(a.data.view_of())
         if (try tgproto.tl.enums.PollAnswer.read(mut ar)) is .Ok(.PollAnswer(x)) {

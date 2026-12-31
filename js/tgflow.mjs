@@ -615,6 +615,14 @@ export const BANNED = { text: 1, media: 2, stickers: 4, links: 8, polls: 16, add
 export async function setPermissions(core, s, peer, bits) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_default_banned(...peerArgs(peer), bits, a, b))));
 }
+/// Closes my poll (or quiz); returns the edit as events.
+export async function stopPoll(core, s, peer, msgId, pollId) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_stop_poll(...peerArgs(peer), msgId, BigInt(pollId), a, b))));
+}
+/// Who voted in a poll with public votes: { count, votes: [{ key, options, date }], peers }.
+export async function pollVotes(core, s, peer, msgId, limit = 50) {
+  return json(core, core.e.tg_votes_json, await s.invoke(build(core, (a, b) => core.e.tg_req_poll_votes(...peerArgs(peer), msgId, limit, a, b))));
+}
 /// Recent actions of admins in a channel or supergroup, newest first: { events: [{ id, date, user, kind, a, b }], peers }.
 export async function adminLog(core, s, peer, { q = '', maxId = 0n, limit = 50 } = {}) {
   return json(core, core.e.tg_admin_log_json, await s.invoke(build(core, (a, b) => core.e.tg_req_admin_log(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, q), BigInt(maxId), limit, a, b))));

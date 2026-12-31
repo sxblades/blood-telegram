@@ -127,7 +127,7 @@ export class FakeWorld {
 
   pollTL(p) {
     const opt = (i) => Buffer.from([48 + i]);
-    return { _: 'messageMediaPoll', poll: { _: 'poll', id: 77n, ...(p.quiz ? { quiz: true } : {}), ...(p.multiple ? { multiple_choice: true } : {}), ...(p.public ? { public_voters: true } : {}), question: { _: 'textWithEntities', text: p.question, entities: [] },
+    return { _: 'messageMediaPoll', poll: { _: 'poll', id: 77n, ...(p.closed ? { closed: true } : {}), ...(p.quiz ? { quiz: true } : {}), ...(p.multiple ? { multiple_choice: true } : {}), ...(p.public ? { public_voters: true } : {}), question: { _: 'textWithEntities', text: p.question, entities: [] },
       answers: p.answers.map((a, i) => ({ _: 'pollAnswer', text: { _: 'textWithEntities', text: a, entities: [] }, option: opt(i) })), hash: 0n },
       results: { _: 'pollResults', results: p.answers.map((a, i) => ({ _: 'pollAnswerVoters', chosen: p.chosen === i, option: opt(i), voters: p.votes[i], recent_voters: [] })), total_voters: p.votes.reduce((x, y) => x + y, 0) } };
   }
@@ -403,7 +403,9 @@ export class FakeWorld {
         const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.id);
         if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };
         if (!m.out && m.from !== 'u' + SELF) return { error: [403, 'MESSAGE_AUTHOR_REQUIRED'] };
-        m.text = q.message; m.entities = q.entities; m.edit = this.now();
+        if (q.media?._ === 'inputMediaPoll') { if (!m.poll) return { error: [400, 'MEDIA_INVALID'] }; if (q.media.poll.closed) m.poll.closed = true; }
+        else { m.text = q.message; m.entities = q.entities; }
+        m.edit = this.now();
         return { _: 'updates', updates: [{ _: peer[0] === 'h' ? 'updateEditChannelMessage' : 'updateEditMessage', message: this.msgTL(peer, m), pts: 1, pts_count: 1 }], ...this.related([peer], [[peer, m]]), date: m.edit, seq: 0 };
       }
       case 'messages.deleteMessages': {
@@ -581,10 +583,17 @@ export class FakeWorld {
         this.savedGifIds = q.unsave ? ids.filter((x) => x !== id) : [id, ...ids.filter((x) => x !== id)];
         return { _: 'boolTrue' };
       }
+      case 'messages.getPollVotes': {
+        const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.id), p = m?.poll;
+        if (!p?.public) return { error: [400, 'POLL_VOTE_REQUIRED'] };
+        const list = p.voters || [];
+        return { _: 'messages.votesList', count: list.length, votes: list.map((v) => ({ _: 'messagePeerVote', peer: peerTL('u' + v.user), option: Buffer.from([48 + v.option]), date: v.date })), chats: [], users: list.map((v) => this.userTL(v.user)) };
+      }
       case 'messages.sendVote': {
         const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.msg_id); const p = m.poll;
         if (p.chosen !== null) p.votes[p.chosen]--;
         p.chosen = q.options.length ? q.options[0][0] - 48 : null; if (p.chosen !== null) p.votes[p.chosen]++;
+        if (p.public) { p.voters = (p.voters || []).filter((v) => v.user !== SELF); if (p.chosen !== null) p.voters.push({ user: SELF, option: p.chosen, date: this.now() }); }
         return { _: 'updates', updates: [{ _: 'updateEditMessage', message: this.msgTL(peer, m), pts: 1, pts_count: 1 }], ...this.related([peer], [[peer, m]]), date: this.now(), seq: 0 };
       }
       case 'contacts.getContacts': return { _: 'contacts.contacts', contacts: this.contactIds.map((id) => ({ _: 'contact', user_id: id, mutual: true })), saved_count: 0, users: this.contactIds.map((id) => this.userTL(id)) };
