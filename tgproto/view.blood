@@ -167,6 +167,8 @@ pub struct VPeer {
     pub forum: bool = false
     /// A public channel or group I am not in (seen through a link or a search).
     pub left: bool = false
+    /// What members may not do (the group's default permissions), as banned_bits.
+    pub banned: u32 = 0
 }
 
 @derive(std.Json)
@@ -297,6 +299,26 @@ priv fn chat_photo(p: tgproto.tl.enums.ChatPhoto, mut photo: str, mut dc: i32, m
     }
 }
 
+/// A group's default permissions as bits, set where members may NOT: 1 send text, 2 send media,
+/// 4 stickers and GIFs, 8 link previews, 16 polls, 32 add members, 64 pin, 128 change info, 256 create topics.
+pub fn banned_bits(x: tgproto.tl.types.ChatBannedRights) -> u32 {
+    let n: u32 = 0
+    if x.send_plain || x.send_messages { n = n | 1 }
+    if x.send_media || x.send_photos || x.send_videos || x.send_docs { n = n | 2 }
+    if x.send_stickers || x.send_gifs { n = n | 4 }
+    if x.embed_links { n = n | 8 }
+    if x.send_polls { n = n | 16 }
+    if x.invite_users { n = n | 32 }
+    if x.pin_messages { n = n | 64 }
+    if x.change_info { n = n | 128 }
+    if x.manage_topics { n = n | 256 }
+    n
+}
+
+priv fn banned_of(r: Option<tgproto.tl.enums.ChatBannedRights>) -> u32 {
+    match r { .Some(.ChatBannedRights(x)) => banned_bits(x), .None => 0 }
+}
+
 priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
     let photo = ""
     let dc: i32 = 0
@@ -307,7 +329,7 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "c${x.id}", kind: "chat", id: "${x.id}", access_hash: "0", name: x.title.clone(), username: "",
                 is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: dc, thumb, status: "",
-                members: x.participants_count, phone: "", admin: x.creator || x.admin_rights.is_some()
+                members: x.participants_count, phone: "", admin: x.creator || x.admin_rights.is_some(), banned: banned_of(x.default_banned_rights)
             })
         }
         .Channel(x) => {
@@ -315,7 +337,7 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name: x.title.clone(),
                 username: (x.username ?? "").clone(), is_self: false, bot: false, verified: x.verified, broadcast: x.broadcast,
-                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some(), forum: x.forum, left: x.left
+                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some(), forum: x.forum, left: x.left, banned: banned_of(x.default_banned_rights)
             })
         }
         .ChatForbidden(x) => .Some(VPeer {

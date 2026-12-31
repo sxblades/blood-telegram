@@ -814,6 +814,35 @@ click($('modal').querySelector('[data-x="dismiss"]'));
 await until('dismissed', () => !world.channels.get(400n).admins.has(43n));
 check('dismiss from the rights sheet', true);
 $('info').hidden = true;
+// a group's permissions: what every member may do
+await T.app.openChat('c9'); T.app.showInfo();
+await until('permissions row', () => $('adm-perm'));
+check('the admin section has Permissions with a count', $('adm-perm').textContent.includes('8/8'));
+click($('adm-perm'));
+await until('permissions sheet', () => !$('modal').hidden && $$('#modal [data-perm]').length === 8);
+const permBox = (r) => $('modal').querySelector(`[data-perm="${r}"]`);
+check('all permissions start on', $$('#modal [data-perm]').every((b) => b.checked));
+permBox('text').checked = false; permBox('text').dispatchEvent(new w.Event('change'));
+check('turning off messages turns off media, stickers, links and polls', !permBox('media').checked && !permBox('polls').checked && permBox('pin').checked);
+permBox('pin').checked = false;
+click($('modal').querySelector('[data-x="ok"]'));
+await until('permissions saved', () => world.chats.get(9n).banned?.send_plain === true);
+check('the permissions are sent', world.chats.get(9n).banned.send_media === true && world.chats.get(9n).banned.send_stickers === true && world.chats.get(9n).banned.pin_messages === true && !world.chats.get(9n).banned.invite_users);
+await until('permissions count', () => $('adm-perm')?.textContent.includes('2/8'));
+$('info').hidden = true;
+T.app.st.peers.get('c9').admin = false;
+await T.app.openChat('c9');
+check('members can\'t write when messages are off', $('composer').hidden && $('mute-btn').textContent === 'Отправка сообщений ограничена' && $('mute-btn').disabled);
+T.app.st.peers.get('c9').admin = true;
+await T.app.openChat('c9'); T.app.showInfo();
+await until('permissions row again', () => $('adm-perm'));
+click($('adm-perm'));
+await until('permissions sheet again', () => !$('modal').hidden && $$('#modal [data-perm]').length === 8);
+for (const b of $$('#modal [data-perm]')) b.checked = true;
+click($('modal').querySelector('[data-x="ok"]'));
+await until('permissions back on', () => world.chats.get(9n).banned && !world.chats.get(9n).banned.send_plain && !world.chats.get(9n).banned.pin_messages);
+check('turn the permissions back on', true);
+$('info').hidden = true;
 
 // folders: create one with Grace and contacts, open it, then delete it
 await T.app.showSettings('folders');

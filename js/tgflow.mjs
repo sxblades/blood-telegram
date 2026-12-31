@@ -585,6 +585,11 @@ export const RIGHTS = { changeInfo: 1, post: 2, editPosts: 4, deleteMsgs: 8, ban
 export async function setAdminRights(core, s, peer, user, bits, rank = '') {
   await s.invoke(build(core, (a, b) => core.e.tg_req_edit_admin_rights(BigInt(peer.id), BigInt(peer.access_hash || 0), BigInt(user.id), BigInt(user.access_hash || 0), bits, ...putStr(core, rank), a, b)));
 }
+/// A group's default permissions: bits (as peer.banned) are what members may not do.
+export const BANNED = { text: 1, media: 2, stickers: 4, links: 8, polls: 16, addMembers: 32, pin: 64, changeInfo: 128, topics: 256 };
+export async function setPermissions(core, s, peer, bits) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_default_banned(...peerArgs(peer), bits, a, b))));
+}
 export async function removeMember(core, s, peer, user) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_remove_member(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
 }

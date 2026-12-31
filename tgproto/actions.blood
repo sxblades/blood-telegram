@@ -1723,3 +1723,17 @@ pub fn stickers_json(data: [u8]) -> str fails { ApiError } {
     if v is .MessagesStickers(x) { for d in x.stickers { out.push(doc_view(d, false, false)) } }
     std.json.encode(out)
 }
+
+// ---------- a group's default permissions ----------
+
+/// messages.editChatDefaultBannedRights: `bits` (as banned_bits) are what members may not do.
+pub fn req_set_default_banned(kind: u32, id: i64, access_hash: i64, bits: u32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let media = bits & 2 != 0
+    let stick = bits & 4 != 0
+    let r = tgproto.tl.types.ChatBannedRights { send_plain: bits & 1 != 0, send_media: media, send_photos: media, send_videos: media, send_roundvideos: media, send_audios: media, send_voices: media, send_docs: media,
+        send_stickers: stick, send_gifs: stick, send_games: stick, send_inline: stick, embed_links: bits & 8 != 0, send_polls: bits & 16 != 0,
+        invite_users: bits & 32 != 0, pin_messages: bits & 64 != 0, change_info: bits & 128 != 0, manage_topics: bits & 256 != 0, until_date: 0 }
+    tgproto.tl.fns.MessagesEditChatDefaultBannedRights { peer: input_peer(kind, id, access_hash), banned_rights: tgproto.tl.enums.ChatBannedRights.ChatBannedRights(r) }.write(mut b)
+    vec_of(move b)
+}

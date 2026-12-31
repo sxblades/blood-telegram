@@ -871,6 +871,9 @@ pub fn tg_stickers_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_edit_admin_rights")
 pub fn tg_req_edit_admin_rights(id: i64, access_hash: i64, user_id: i64, user_hash: i64, bits: u32, rank: [u8], mut out: [u8]) -> i32 { put_out(req_edit_admin_rights(id, access_hash, user_id, user_hash, bits, utf8(rank)), mut out) }
 
+@export("tg_req_set_default_banned")
+pub fn tg_req_set_default_banned(kind: u32, id: i64, access_hash: i64, bits: u32, mut out: [u8]) -> i32 { put_out(req_set_default_banned(kind, id, access_hash, bits), mut out) }
+
 pub fn main() -> u8 {
     0
 }

@@ -174,7 +174,9 @@ const nameOf = (k) => k === st.me ? t('saved') : (peer(k)?.name || k);
 const isGroup = (k) => k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast);
 /// A closed forum topic: only admins write there.
 const topicClosed = (k) => !!(st.topic && st.open === k && !peer(k)?.admin && st.topics?.[k]?.topics.find((x) => x.id === st.topic)?.closed);
-const canWrite = (k) => !(k[0] === 'h' && (peer(k)?.broadcast || peer(k)?.left)) && !topicClosed(k);
+/// The group's permissions don't let members write (admins still can).
+const textBanned = (k) => !!(k && k[0] !== 'u' && !peer(k)?.admin && (peer(k)?.banned || 0) & 1);
+const canWrite = (k) => !(k[0] === 'h' && (peer(k)?.broadcast || peer(k)?.left)) && !topicClosed(k) && !textBanned(k);
 function cache(k) { if (!st.msgs.has(k)) st.msgs.set(k, { byId: new Map(), all: false }); return st.msgs.get(k); }
 
 /// The message that holds this media, read again from the server; its media has a fresh file reference.
@@ -1251,6 +1253,26 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+/// "8/9": how many of a group's permissions members have.
+function permSummary(p) { const list = permList(p); return `${list.filter((r) => !((p.banned || 0) & tg.BANNED[r])).length}/${list.length}`; }
+function permList(p) { return ['text', 'media', 'stickers', 'links', 'polls', 'addMembers', 'pin', 'changeInfo', ...(p.forum ? ['topics'] : [])]; }
+/// What every member of a group may do (its default permissions), as in Telegram's Permissions page.
+function permissionsSheet(k) {
+  const p = peer(k), B = tg.BANNED, list = permList(p), banned = p.banned || 0;
+  const sheet = modal(`<h3>${t('permissions')}</h3><div class="sect"><h4>${t('whatCanMembers')}</h4>${list.map((r) => `<label class="item"><span class="k">${t('perm_' + r)}</span><input type="checkbox" class="switch" data-perm="${r}" ${banned & B[r] ? '' : 'checked'}></label>`).join('')}</div>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  // Without text, nothing else can be sent either, as in Telegram.
+  const text = sheet.querySelector('[data-perm="text"]'), sends = ['media', 'stickers', 'links', 'polls'].map((r) => sheet.querySelector(`[data-perm="${r}"]`));
+  text.onchange = () => { if (!text.checked) for (const b of sends) b.checked = false; };
+  for (const b of sends) b.addEventListener('change', () => { if (b.checked) text.checked = true; });
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    let bits = banned & ~list.reduce((n, r) => n | B[r], 0);
+    for (const b of sheet.querySelectorAll('[data-perm]')) if (!b.checked) bits |= B[b.dataset.perm];
+    $('modal').hidden = true;
+    try { const ev = await tg.setPermissions(core, s, p, bits); addPeers(ev.peers || []); peer(k).banned = bits; toast(t('permissions') + ' ✓'); showInfo(); } catch (err) { toast(err.message); }
+  };
+}
 /// What an admin may do in a channel or supergroup, and their title (supergroups), as in Telegram's admin page.
 function adminSheet(chat, m, isAdmin, bits, rank) {
   const R = tg.RIGHTS, broadcast = !!chat.broadcast;
@@ -1319,9 +1341,11 @@ async function showInfo() {
         const adm = document.createElement('div'); adm.className = 'sect';
         adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
           <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
-          <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>`;
+          <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
+          ${me.broadcast ? '' : `<button class="item" id="adm-perm"><span>🔐</span><span class="k">${t('permissions')}<small>${permSummary(me)}</small></span></button>`}`;
         panel.querySelector('.panel').append(adm);
         adm.querySelector('#adm-edit').onclick = () => editChatInfo(k, f.about);
+        const pb = adm.querySelector('#adm-perm'); if (pb) pb.onclick = () => permissionsSheet(k);
         adm.querySelector('#adm-link').onclick = async () => {
           try { const inv = await tg.inviteLink(core, s, me); adm.querySelector('#adm-link-v').textContent = inv.link; try { await globalThis.navigator?.clipboard?.writeText(inv.link); toast(t('linkCopied')); } catch {} } catch (err) { toast(err.message); }
         };
@@ -1566,7 +1590,7 @@ function scopeNote(i) {
   const n = [...st.dialogs.values()].filter((d) => d.mute_set && scopeOf(d.peer) === i && (d.mute_until > Date.now() / 1000) === on).length;
   return n ? t('exceptions', n) : (on ? t('on') : t('off'));
 }
-function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').disabled = topicClosed(st.open); $('mute-btn').textContent = topicClosed(st.open) ? t('topicClosedNote') : peer(st.open)?.left ? t(peer(st.open).broadcast ? 'joinChannel' : 'joinGroup') : d?.muted ? t('unmute') : t('mute'); }
+function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').disabled = topicClosed(st.open) || textBanned(st.open); $('mute-btn').textContent = topicClosed(st.open) ? t('topicClosedNote') : textBanned(st.open) ? t('writingOff') : peer(st.open)?.left ? t(peer(st.open).broadcast ? 'joinChannel' : 'joinGroup') : d?.muted ? t('unmute') : t('mute'); }
 
 // ---------- bot buttons ----------
 function openLinkAsk(url) {

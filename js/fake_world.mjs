@@ -149,9 +149,9 @@ export class FakeWorld {
   chatUpdates(key) { return { _: 'updates', updates: [], users: [], chats: [this.chatTL(key)], date: this.now(), seq: 0 }; }
   chatTL(key) {
     const id = BigInt(key.slice(1));
-    if (key[0] === 'c') { const c = this.chats.get(id); return { _: 'chat', id, title: c.title, photo: { _: 'chatPhotoEmpty' }, participants_count: (c.users || [SELF, 42n, 43n]).length, date: BASE, version: 1, ...((c.users || [SELF])[0] === SELF ? { creator: true } : {}) }; }
+    if (key[0] === 'c') { const c = this.chats.get(id); return { _: 'chat', id, title: c.title, photo: { _: 'chatPhotoEmpty' }, participants_count: (c.users || [SELF, 42n, 43n]).length, date: BASE, version: 1, ...((c.users || [SELF])[0] === SELF ? { creator: true } : {}), ...(c.banned ? { default_banned_rights: c.banned } : {}) }; }
     const c = this.channels.get(id);
-    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}), ...(c.forum ? { forum: true } : {}), ...(c.left ? { left: true } : {}) };
+    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}), ...(c.forum ? { forum: true } : {}), ...(c.left ? { left: true } : {}), ...(c.banned ? { default_banned_rights: c.banned } : {}) };
   }
   msgTL(peer, m) {
     const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.mention ? { mentioned: true, media_unread: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
@@ -449,6 +449,10 @@ export class FakeWorld {
         return { _raw: Buffer.concat([head, ...readers.map(([u, d]) => encode({ _: 'readParticipantDate', user_id: u, date: d }))]) };
       }
       case 'messages.editChatAdmin': { const c = this.chats.get(q.chat_id); c.admins ||= new Set(); q.is_admin ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); return ok; }
+      case 'messages.editChatDefaultBannedRights': {
+        const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1)));
+        c.banned = q.banned_rights; return this.chatUpdates(key);
+      }
       case 'channels.editAdmin': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.admins ||= new Set(); c.rights ||= new Map(); const on = Object.entries(q.admin_rights).some(([k, v]) => k !== '_' && v === true); const u = q.user_id.user_id; if (on) { c.admins.add(u); c.rights.set(u, { rights: q.admin_rights, rank: q.rank }); } else { c.admins.delete(u); c.rights.delete(u); } this.lastRights = q.admin_rights; this.lastRank = q.rank; return this.chatUpdates(key); }
       case 'channels.exportMessageLink': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); return { _: 'exportedMessageLink', link: c.username ? `https://t.me/${c.username}/${q.id}` : `https://t.me/c/${key.slice(1)}/${q.id}`, html: '' }; }
       case 'contacts.importContacts': {
