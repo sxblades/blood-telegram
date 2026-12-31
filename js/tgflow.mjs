@@ -495,6 +495,14 @@ export const topicHistory = (core, s, peer, topicId, opts) => comments(core, s, 
 export async function createTopic(core, s, peer, title) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_create_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, title), randomId(), a, b))));
 }
+/// The unread messages that mention me in a chat, oldest first.
+export async function unreadMentions(core, s, peer, limit = 20) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_unread_mentions(...peerArgs(peer), limit, a, b))));
+}
+/// Marks messages as seen, which clears their mentions.
+export async function readContents(core, s, peer, ids) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_read_contents(...peerArgs(peer), ...core.put(i32s(ids)), a, b)));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));

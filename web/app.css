@@ -121,6 +121,8 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
 .reactions button.mine { background: var(--accent); color: #fff; }
 .views { margin-right: 4px; }
 .fab { position: absolute; right: 20px; bottom: 80px; width: 46px; height: 46px; border-radius: 50%; background: var(--side); box-shadow: var(--shadow); color: var(--muted); font-size: 22px; }
+.fab.at { bottom: 136px; color: var(--accent); font-weight: 700; }
+#jump[hidden] + .fab.at { bottom: 80px; }
 .fab span:not(:empty) { position: absolute; top: -6px; right: -4px; background: var(--accent); color: #fff; font-size: 11px; border-radius: 10px; padding: 0 6px; }
 
 .compose-bar { display: flex; gap: 10px; align-items: center; margin: 0 auto; width: min(760px, 100%); padding: 6px 16px 0; background: var(--side); border-radius: 12px 12px 0 0; }

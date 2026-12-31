@@ -58,7 +58,7 @@ export class FakeWorld {
       ['c9', { msgs: [
         { id: 3, from: 'u43', service: { _: 'messageActionChatCreate', title: 'Team', users: [43n, 1000n] }, date: BASE + 3 },
         { id: 11, from: 'u43', text: 'привет команде', date: BASE + 11 * 60, entities: [bold(0, 6)] },
-        { id: 12, from: 'u42', text: 'Ada, смотри файл', entities: [{ _: 'messageEntityMentionName', offset: 0, length: 3, user_id: 1000n }], date: BASE + 12 * 60, media: this.docMedia(777n, 'report.pdf', 'application/pdf'), reply: 11 },
+        { id: 12, from: 'u42', mention: true, text: 'Ada, смотри файл', entities: [{ _: 'messageEntityMentionName', offset: 0, length: 3, user_id: 1000n }], date: BASE + 12 * 60, media: this.docMedia(777n, 'report.pdf', 'application/pdf'), reply: 11 },
         { id: 13, from: 'u43', date: BASE + 13 * 60, poll: { question: 'Когда созвон?', answers: ['Утром', 'Вечером'], votes: [1, 0], chosen: null } },
       ], unread: 1, mentions: 1 }],
       ['h100', { msgs: [
@@ -149,7 +149,7 @@ export class FakeWorld {
     return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}), ...(c.forum ? { forum: true } : {}) };
   }
   msgTL(peer, m) {
-    const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
+    const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.mention ? { mentioned: true, media_unread: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
     if (m.service) return { _: 'messageService', ...base, action: m.service };
     const reactions = m.reactions && Object.keys(m.reactions).length ? { reactions: { _: 'messageReactions', results: Object.entries(m.reactions).map(([e, n]) =>
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
@@ -355,7 +355,20 @@ export class FakeWorld {
         this.lastRevoke = q.revoke; return affected;
       }
       case 'channels.deleteMessages': { const d = this.dialogs.get(this.keyOf(q.channel)); d.msgs = d.msgs.filter((m) => !q.id.includes(m.id)); return affected; }
-      case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) { d.unread = 0; d.mentions = 0; } return affected; }
+      case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) d.unread = 0; return affected; }
+      case 'messages.getUnreadMentions': {
+        const key = this.keyOf(q.peer), list = (this.dialogs.get(key)?.msgs || []).filter((m) => m.mention).sort((a, b) => a.id - b.id).slice(0, q.limit);
+        return this.messagesTL(list.map((m) => [key, m]));
+      }
+      case 'messages.readMessageContents': case 'channels.readMessageContents': {
+        const only = q._ === 'channels.readMessageContents' ? this.keyOf(q.channel) : null;
+        for (const [k, d] of this.dialogs) {
+          if (only ? k !== only : k[0] === 'h') continue;
+          for (const m of d.msgs) if (q.id.includes(m.id)) m.mention = false;
+          d.mentions = d.msgs.filter((m) => m.mention).length;
+        }
+        return only ? ok : affected;
+      }
       case 'channels.readHistory': { const d = this.dialogs.get(this.keyOf(q.channel)); if (d) d.unread = 0; return ok; }
       case 'messages.forwardMessages': {
         const from = this.keyOf(q.from_peer), to = this.keyOf(q.to_peer), d = this.ensureDialog(to), ups = [];

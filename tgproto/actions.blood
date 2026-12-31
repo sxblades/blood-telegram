@@ -1477,3 +1477,20 @@ pub fn topics_json(data: [u8]) -> str fails { ApiError } {
     for m in x.messages { if msg_view(m, me) is .Some(mv) { msgs.push(mv) } }
     std.json.encode(VTopics { me, count: x.count, topics, messages: msgs, peers })
 }
+
+// ---------- unread mentions ----------
+
+/// The unread messages that mention me, oldest first (history_json reads them).
+pub fn req_unread_mentions(kind: u32, id: i64, access_hash: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetUnreadMentions { peer: input_peer(kind, id, access_hash), offset_id: 0, add_offset: 0 - limit, limit, max_id: 0, min_id: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+/// Marks messages as seen (their mentions count as read); `ids` are little-endian i32s.
+pub fn req_read_contents(kind: u32, id: i64, access_hash: i64, ids: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if kind == 3 { tgproto.tl.fns.ChannelsReadMessageContents { channel: input_channel(id, access_hash), id: i32s(ids) }.write(mut b) }
+    else { tgproto.tl.fns.MessagesReadMessageContents { id: i32s(ids) }.write(mut b) }
+    vec_of(move b)
+}

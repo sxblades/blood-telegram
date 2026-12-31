@@ -275,7 +275,7 @@ function chatRow(d) {
   const draft = st.open !== k && drafts()[k];
   const sub = typing ? `<span class="mention">${actionText(st.typing.get(k))}</span>` : draft ? `<span class="draft">${t('draft')}: </span>${esc(draft.replace(/\s+/g, ' '))}` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
   const checks = top?.out && k !== st.me ? (top.id <= d.read_outbox_max_id ? '✓✓ ' : '✓ ') : '';
-  const badge = d.unread ? `<span class="badges">${d.mentions ? '<span class="badge at">@</span>' : ''}<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span></span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
+  const badge = d.unread || d.mentions ? `<span class="badges">${d.mentions ? '<span class="badge at">@</span>' : ''}${d.unread ? `<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span>` : ''}</span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
   return `<li class="row ${st.open === k ? 'on' : ''}" data-k="${esc(k)}">${avatar(k)}
     <span class="name">${esc(nameOf(k))}${p?.verified ? '<span class="verified">✔</span>' : ''}${d.muted ? '<span class="ico">🔇</span>' : ''}</span>
     <span class="time">${checks}${top ? ui.listTime(top.date) : ''}</span><span class="sub">${sub}</span>${badge}</li>`;
@@ -715,6 +715,22 @@ function updateJump() {
   const d = st.dialogs.get(st.open);
   $('jump').hidden = st.atBottom && !cache(st.open).detached;
   $('jump-n').textContent = d?.unread || '';
+  $('jump-at').hidden = !d?.mentions;
+  $('jump-at-n').textContent = d?.mentions > 1 ? d.mentions : '';
+}
+/// The @ button: jumps to the oldest unread message that mentions me and marks it seen.
+async function nextMention() {
+  const k = st.open, d = st.dialogs.get(k); if (!k || !d?.mentions) return;
+  try {
+    const res = await tg.unreadMentions(core, s, peer(k) || { is_self: true }, 1);
+    addPeers(res.peers);
+    const m = res.messages[0];
+    if (!m) { d.mentions = 0; updateJump(); renderChats(); return; }
+    cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
+    jumpTo(m.id);
+    await tg.readContents(core, s, peer(k) || { is_self: true }, [m.id]);
+    d.mentions = Math.max(0, d.mentions - 1); updateJump(); renderChats();
+  } catch (err) { toast(err.message); }
 }
 async function loadOlder() {
   const k = st.open, c = cache(k), topic = st.topic;
@@ -740,7 +756,7 @@ async function markRead() {
   const k = st.open, d = st.dialogs.get(k);
   if (!k || !d || !d.unread || document.hidden) return;
   const max = sorted(k).at(-1)?.id || d.top_message;
-  d.unread = 0; d.mentions = 0; renderChats(); updateJump();
+  d.unread = 0; renderChats(); updateJump();
   await tg.readHistory(core, s, peer(k) || { is_self: true }, max).catch(() => {});
 }
 
@@ -1034,7 +1050,7 @@ function applyEvents(ev, pushed = false) {
       if (e.msg.peer === st.open) redraw = true; list = true;
     } else if (e.kind === 'delete') removeMessages(e.peer || null, e.ids);
     else if (e.kind === 'read_out') { const d = st.dialogs.get(e.peer); if (d) { d.read_outbox_max_id = Math.max(d.read_outbox_max_id, e.max_id); list = true; if (e.peer === st.open) redraw = true; } }
-    else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; d.mentions = 0; list = true; } }
+    else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; list = true; } }
     else if (e.kind === 'typing') {
       clearTimeout(st.typing.get(e.peer)?.timer);
       if (e.action === 'cancel') { st.typing.delete(e.peer); list = true; if (e.peer === st.open) renderHead(); continue; }
@@ -1950,6 +1966,7 @@ function wire() {
   $('chat-search').querySelector('.close').onclick = () => { $('chat-search').hidden = true; $('chat-search-q').value = ''; chatSearchHits = []; $('chat-search-n').textContent = ''; };
   let cdeb; $('chat-search-q').oninput = (e) => { clearTimeout(cdeb); cdeb = setTimeout(() => runChatSearch(e.target.value.trim()), 300); };
   $('chat-search-q').onkeydown = (e) => { if (e.key === 'Enter' && chatSearchHits.length) { chatSearchAt = (chatSearchAt + 1) % chatSearchHits.length; $('chat-search-n').textContent = `${chatSearchAt + 1} / ${chatSearchHits.length}`; jumpTo(chatSearchHits[chatSearchAt]); } };
+  $('jump-at').onclick = nextMention;
   $('msgs-wrap').onscroll = () => { updateJump(); if ($('msgs-wrap').scrollTop < 200) loadOlder(); if (st.atBottom) markRead(); };
   $('jump').onclick = () => { if (cache(st.open).detached) { cache(st.open).byId.clear(); cache(st.open).loaded = false; openChat(st.open); } else { $('msgs-wrap').scrollTop = $('msgs-wrap').scrollHeight; } };
   $('bar').querySelector('.close').onclick = () => { if (st.edit) $('text').value = ''; st.reply = null; st.edit = null; showBar(); };

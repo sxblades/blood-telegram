@@ -553,6 +553,14 @@ await until('devices page', () => $('sess') && $('sess').textContent.includes('b
 check('Devices lists the sessions', true);
 $('settings').hidden = true;
 
+// the @ button: an unread mention stays after the chat is read, until I go to it
+await T.app.openChat('c9');
+await until('team open with @', () => !$('jump-at').hidden);
+check('a read chat keeps its unread mention, with an @ button', row('Team').querySelector('.badge.at') && !row('Team').querySelector('.badge:not(.at)'));
+click($('jump-at'));
+await until('mention seen', () => !world.findMsg('c9', 12).mention && $('jump-at').hidden);
+check('the @ button goes to the mention and clears it', !row('Team').querySelector('.badge.at') && $('msgs').querySelector('[data-id="12"]'));
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;
