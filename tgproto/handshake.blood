@@ -32,24 +32,6 @@ pub fn plain_body(msg: [u8]) -> Vec<u8> fails { HsError } {
 
 // ---------- pq factorization (Pollard rho, Brent) ----------
 
-priv fn addmod(a: u64, b: u64, m: u64) -> u64 {
-    // a, b < m < 2^63, so a + b cannot overflow.
-    let s = a + b
-    if s >= m { s - m } else { s }
-}
-
-priv fn mulmod(a: u64, b: u64, m: u64) -> u64 {
-    let r: u64 = 0
-    let x = a % m
-    let y = b
-    while y > 0 {
-        if y & 1 == 1 { r = addmod(r, x, m) }
-        x = addmod(x, x, m)
-        y = y >> 1
-    }
-    r
-}
-
 priv fn gcd(a: u64, b: u64) -> u64 {
     let x = a
     let y = b
@@ -61,25 +43,75 @@ priv fn gcd(a: u64, b: u64) -> u64 {
     x
 }
 
-/// Splits pq (product of two primes, < 2^63) into p < q.
+/// -m^-1 mod 2^64 for odd m.
+priv fn neg_inv64(m: u64) -> u64 {
+    let x: u64 = 1
+    for _ in 0..6 { x = x.wrapping_mul(2u64.wrapping_sub(m.wrapping_mul(x))) }
+    x.wrapping_neg()
+}
+
+/// a * b * 2^-64 mod m, for a, b < m < 2^63, m odd.
+priv fn mont64(a: u64, b: u64, m: u64, minv: u64) -> u64 {
+    let lo = a.wrapping_mul(b)
+    let hi = a.mul_hi(b)
+    let u = lo.wrapping_mul(minv)
+    let carry: u64 = if lo != 0 { 1 } else { 0 }
+    let t = hi + u.mul_hi(m) + carry
+    if t >= m { t - m } else { t }
+}
+
+/// Splits pq (product of two primes, < 2^63) into p < q: Pollard-Brent in Montgomery form,
+/// with gcds batched over 128 steps.
 pub fn factor_pq(pq: u64) -> (u64, u64) fails { HsError } {
     if pq < 4 || pq >= (1u64 << 63) { fail hs("pq out of range") }
     if pq % 2 == 0 { return (2, pq / 2) }
-    for c in 1..64 {
-        let x: u64 = 2
-        let y: u64 = 2
-        let d: u64 = 1
+    let n = pq
+    let minv = neg_inv64(n)
+    let one = (std.u64.MAX % n + 1) % n
+    for attempt in 1..32 {
+        let c = (attempt * 0x9e3779b9) % n
+        let y = (one * 2) % n
+        let g: u64 = 1
+        let r: u64 = 1
+        let q = one
+        let x = y
+        let ys = y
         let steps: u64 = 0
-        while d == 1 && steps < 2000000 {
-            x = addmod(mulmod(x, x, pq), c, pq)
-            y = addmod(mulmod(y, y, pq), c, pq)
-            y = addmod(mulmod(y, y, pq), c, pq)
-            d = gcd(if x > y { x - y } else { y - x }, pq)
-            steps += 1
+        while g == 1 && steps < 4000000 {
+            x = y
+            for _ in 0..r {
+                y = mont64(y, y, n, minv) + c
+                if y >= n { y -= n }
+            }
+            let k: u64 = 0
+            while k < r && g == 1 {
+                ys = y
+                let lim = std.num.min(128, r - k)
+                for _ in 0..lim {
+                    y = mont64(y, y, n, minv) + c
+                    if y >= n { y -= n }
+                    q = mont64(q, if x > y { x - y } else { y - x }, n, minv)
+                }
+                g = gcd(q, n)
+                k += 128
+                steps += lim
+            }
+            r = r * 2
         }
-        if d != 1 && d != pq {
-            let e = pq / d
-            return if d < e { (d, e) } else { (e, d) }
+        if g == n || g == 0 {
+            // Step back one at a time from the last batch start.
+            g = 1
+            let guard: u64 = 0
+            while g == 1 && guard < 200 {
+                ys = mont64(ys, ys, n, minv) + c
+                if ys >= n { ys -= n }
+                g = gcd(if x > ys { x - ys } else { ys - x }, n)
+                guard += 1
+            }
+        }
+        if g != 1 && g != n && g != 0 {
+            let e = n / g
+            return if g < e { (g, e) } else { (e, g) }
         }
     }
     fail hs("pq not factored")

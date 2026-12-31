@@ -70,28 +70,49 @@ priv struct Mont {
     rr: Vec<u32>
 }
 
+priv fn double_mod(mut r: [u32], n: [u32]) {
+    let carry: u32 = 0
+    for i in 0..r.len() {
+        let v = r[i]
+        r[i] = (v << 1) | carry
+        carry = v >> 31
+    }
+    if carry == 1 || ge(r, n) { sub_in_place(mut r, n) }
+}
+
+priv fn is_pow2(x: u64) -> bool { x != 0 && (x & (x - 1)) == 0 }
+
 priv fn Mont.new(move n: Vec<u32>) -> Mont {
     let l = n.len()
-    // R^2 mod n by doubling 1, 2*32*L times, reducing as we go.
+    let ninv = neg_inv32(n[0])
+    let bits = 32 * l
     let r: Vec<u32> = Vec.filled(l, 0u32)
     r[0] = 1
-    for _ in 0..(64 * l) {
-        let carry: u32 = 0
-        for i in 0..l {
-            let v = r[i]
-            r[i] = (v << 1) | carry
-            carry = v >> 31
+    if is_pow2(bits) {
+        // z = 2^(bits + 1) mod n is the Montgomery form of 2; squaring it log2(bits) times gives the
+        // form of 2^bits = R, which is R^2 mod n.
+        for _ in 0..(bits + 1) { double_mod(mut r, n) }
+        let m = Mont { n, ninv, rr: [] }
+        let t: Vec<u64> = Vec.filled(l + 2, 0u64)
+        let tmp: Vec<u32> = Vec.filled(l, 0u32)
+        let k = bits
+        while k > 1 {
+            m.mul_into(r, r, mut t, mut tmp)
+            for i in 0..l { r[i] = tmp[i] }
+            k = k >> 1
         }
-        if carry == 1 || ge(r, n) { sub_in_place(mut r, n) }
+        m.rr = r
+        return m
     }
-    let ninv = neg_inv32(n[0])
+    for _ in 0..(2 * bits) { double_mod(mut r, n) }
     Mont { n, ninv, rr: r }
 }
 
-/// a * b * R^-1 mod n (CIOS).
-priv fn Mont.mul(m: Mont, a: [u32], b: [u32]) -> Vec<u32> {
+/// out = a * b * R^-1 mod n (CIOS). `t` is scratch of n.len() + 2; out must not alias a or b.
+priv fn Mont.mul_into(m: Mont, a: [u32], b: [u32], mut t: [u64], mut out: [u32]) {
     let l = m.n.len()
-    let t: Vec<u64> = Vec.filled(l + 2, 0u64)
+    for j in 0..l + 2 { t[j] = 0 }
+    let ninv = m.ninv.to_u64()
     for i in 0..l {
         let bi = b[i].to_u64()
         let c: u64 = 0
@@ -103,7 +124,7 @@ priv fn Mont.mul(m: Mont, a: [u32], b: [u32]) -> Vec<u32> {
         let s1 = t[l] + c
         t[l] = s1 & 0xffffffff
         t[l + 1] = s1 >> 32
-        let mi = (t[0] * m.ninv.to_u64()) & 0xffffffff
+        let mi = (t[0] * ninv) & 0xffffffff
         let s0 = t[0] + mi * m.n[0].to_u64()
         c = s0 >> 32
         for j in 1..l {
@@ -116,37 +137,82 @@ priv fn Mont.mul(m: Mont, a: [u32], b: [u32]) -> Vec<u32> {
         t[l] = t[l + 1] + (s2 >> 32)
         t[l + 1] = 0
     }
-    let out: Vec<u32> = Vec.filled(l, 0u32)
     for j in 0..l { out[j] = t[j].to_u32() }
     if t[l] != 0 || ge(out, m.n) { sub_in_place(mut out, m.n) }
-    out
 }
 
 /// base^exp mod modulus. All big-endian; the result has modulus.len() bytes.
-/// The modulus must be odd; base is reduced if needed.
+/// The modulus must be odd; base is reduced if needed. Fixed 4-bit window.
 pub fn modpow(base: [u8], exp: [u8], modulus: [u8]) -> Vec<u8> fails { BadModulus } {
     if modulus.is_empty() || modulus[modulus.len() - 1] & 1 == 0 { fail BadModulus {} }
+    if base.len() > modulus.len() { fail BadModulus {} }
     let l = (modulus.len() + 3) / 4
     let n = limbs_from_be(modulus, l)
-    let m = Mont.new(move n.clone())
     let b = limbs_from_be(base, l)
-    if base.len() > modulus.len() {
-        fail BadModulus {}
-    }
     while ge(b, n) { sub_in_place(mut b, n) }
+    let m = Mont.new(move n.clone())
+    let t: Vec<u64> = Vec.filled(l + 2, 0u64)
     let one: Vec<u32> = Vec.filled(l, 0u32)
     one[0] = 1
-    let bm = m.mul(b, m.rr)
-    let acc = m.mul(one, m.rr)
+    if exp.len() <= 4 {
+        // Short exponents (RSA e = 65537): plain square-and-multiply, no window table.
+        let acc: Vec<u32> = Vec.filled(l, 0u32)
+        m.mul_into(one, m.rr, mut t, mut acc)
+        let bm: Vec<u32> = Vec.filled(l, 0u32)
+        m.mul_into(b, m.rr, mut t, mut bm)
+        let tmp: Vec<u32> = Vec.filled(l, 0u32)
+        for i in 0..exp.len() {
+            for k in 0..8 {
+                m.mul_into(acc, acc, mut t, mut tmp)
+                std.mem.swap(mut acc, mut tmp)
+                if (exp[i] >> (7 - k).to_u8()) & 1 == 1 {
+                    m.mul_into(acc, bm, mut t, mut tmp)
+                    std.mem.swap(mut acc, mut tmp)
+                }
+            }
+        }
+        m.mul_into(acc, one, mut t, mut tmp)
+        return limbs_to_be(tmp, modulus.len())
+    }
+    // table[k] = base^k in Montgomery form, k = 0..15
+    let table: Vec<Vec<u32>> = []
+    let x: Vec<u32> = Vec.filled(l, 0u32)
+    m.mul_into(one, m.rr, mut t, mut x)
+    table.push(x.clone())
+    let bm: Vec<u32> = Vec.filled(l, 0u32)
+    m.mul_into(b, m.rr, mut t, mut bm)
+    table.push(bm.clone())
+    for k in 2..16 {
+        let y: Vec<u32> = Vec.filled(l, 0u32)
+        m.mul_into(table[k - 1], bm, mut t, mut y)
+        table.push(move y)
+    }
+    let acc = table[0].clone()
+    let tmp: Vec<u32> = Vec.filled(l, 0u32)
+    let started = false
     for i in 0..exp.len() {
         let byte = exp[i]
-        for k in 0..8 {
-            acc = m.mul(acc, acc)
-            if (byte >> (7 - k).to_u8()) & 1 == 1 { acc = m.mul(acc, bm) }
+        for half in 0..2 {
+            let nib = if half == 0 { (byte >> 4).to_u64() } else { (byte & 15).to_u64() }
+            if started {
+                for _ in 0..4 {
+                    m.mul_into(acc, acc, mut t, mut tmp)
+                    std.mem.swap(mut acc, mut tmp)
+                }
+            }
+            if nib != 0 {
+                if started {
+                    m.mul_into(acc, table[nib], mut t, mut tmp)
+                    std.mem.swap(mut acc, mut tmp)
+                } else {
+                    acc = table[nib].clone()
+                    started = true
+                }
+            }
         }
     }
-    let res = m.mul(acc, one)
-    limbs_to_be(res, modulus.len())
+    m.mul_into(acc, one, mut t, mut tmp)
+    limbs_to_be(tmp, modulus.len())
 }
 
 /// a < b for big-endian byte strings of any length.

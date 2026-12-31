@@ -1,0 +1,80 @@
+// Benchmark build: the same generated decoders as tgproto, but for Web A's TL layer (237),
+// so both clients decode exactly the same bytes.
+namespace bench
+
+/// Decodes a messages.Dialogs answer; returns dialogs + messages + chats + users, or -1.
+@export("bench_decode_dialogs")
+pub fn bench_decode_dialogs(data: [u8]) -> i32 {
+    let r = bench.tl.Reader.new(data)
+    let res = try bench.tl.enums.MessagesDialogs.read(mut r)
+    let .Ok(v) = res else { return -1 }
+    match v {
+        .MessagesDialogs(x) => (x.dialogs.len() + x.messages.len() + x.chats.len() + x.users.len()).to_i64().to_i32()
+        .MessagesDialogsSlice(x) => (x.dialogs.len() + x.messages.len() + x.chats.len() + x.users.len()).to_i64().to_i32()
+        .MessagesDialogsNotModified(_) => 0
+    }
+}
+
+pub fn main() -> u8 {
+    0
+}
+
+priv const WORDS: [str; 16] = ["привет", "hello", "مرحبا", "你好", "meeting", "tomorrow", "at", "ten", "the", "build", "is", "green", "🎉", "ok", "see", "you"]
+
+priv fn words(n: u64) -> str {
+    let s = ""
+    for i in 0..n {
+        if i > 0 { s.push(" ") }
+        s.push(WORDS[(i * 7 + n) % 16])
+    }
+    s
+}
+
+/// Builds a realistic messages.Dialogs answer with n private chats (users, last messages,
+/// some entities, statuses). Writes it into out and returns its length.
+@export("bench_make_dialogs")
+pub fn bench_make_dialogs(n: u32, mut out: [u8]) -> i32 {
+    let dialogs: Vec<bench.tl.enums.Dialog> = []
+    let messages: Vec<bench.tl.enums.Message> = []
+    let users: Vec<bench.tl.enums.User> = []
+    for k in 0..n.to_u64() {
+        let id = (100000 + k).to_i64()
+        let peer = bench.tl.enums.Peer.PeerUser(bench.tl.types.PeerUser { user_id: id })
+        users.push(bench.tl.enums.User.User(bench.tl.types.User {
+            id
+            access_hash: .Some(k.to_i64() * 7919)
+            first_name: .Some("Name$k")
+            last_name: if k % 3 != 0 { .Some("Фамилия") } else { .None }
+            username: if k % 2 == 1 { .Some("user$k") } else { .None }
+            phone: if k % 5 == 0 { .Some("15550100") } else { .None }
+            status: .Some(bench.tl.enums.UserStatus.UserStatusRecently(bench.tl.types.UserStatusRecently {}))
+        }))
+        let ents: Option<Vec<bench.tl.enums.MessageEntity>> = if k % 3 == 0 { .Some([bench.tl.enums.MessageEntity.MessageEntityBold(bench.tl.types.MessageEntityBold { offset: 0, length: 5 })]) } else { .None }
+        messages.push(bench.tl.enums.Message.Message(bench.tl.types.Message {
+            out: k % 4 == 0
+            id: (1000 + k).to_i64().to_i32()
+            from_id: if k % 2 == 1 { .Some(bench.tl.enums.Peer.PeerUser(bench.tl.types.PeerUser { user_id: id })) } else { .None }
+            peer_id: peer.clone()
+            date: (1767150000 + k).to_i64().to_i32()
+            message: words(8 + k % 20)
+            entities: ents
+        }))
+        dialogs.push(bench.tl.enums.Dialog.Dialog(bench.tl.types.Dialog {
+            peer
+            top_message: (1000 + k).to_i64().to_i32()
+            read_inbox_max_id: 0
+            read_outbox_max_id: 0
+            unread_count: (k % 7).to_i64().to_i32()
+            unread_mentions_count: 0
+            unread_reactions_count: 0
+            unread_poll_votes_count: 0
+            notify_settings: bench.tl.enums.PeerNotifySettings.PeerNotifySettings(bench.tl.types.PeerNotifySettings {})
+        }))
+    }
+    let b = std.bytes.Bytes.new()
+    bench.tl.types.MessagesDialogs { dialogs, messages, chats: [], users }.write(mut b)
+    let v = b.view_of()
+    if v.len() > out.len() { return -1 }
+    for i in 0..v.len() { out[i] = v[i] }
+    v.len().to_i64().to_i32()
+}

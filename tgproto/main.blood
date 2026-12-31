@@ -110,6 +110,15 @@ pub fn tg_hs_check(answer: [u8], nonce: [u8], server_nonce: [u8], new_nonce: [u8
 @export("tg_rsa_fingerprint")
 pub fn tg_rsa_fingerprint(n: [u8], e: [u8]) -> i64 { rsa_fingerprint(n, e) }
 
+/// Splits pq into p (high 32 bits of the result) and q (low 32 bits) for p, q < 2^32; 0 on failure.
+@export("tg_factor_pq")
+pub fn tg_factor_pq(pq: u64) -> u64 {
+    let r = try factor_pq(pq)
+    let .Ok(pair) = r else { return 0 }
+    let (p, q) = pair
+    (p << 32) | q
+}
+
 @export("tg_modpow")
 pub fn tg_modpow(base: [u8], exp: [u8], modulus: [u8], mut out: [u8]) -> i32 {
     let r = try modpow(base, exp, modulus)

@@ -2,7 +2,7 @@
 
 Prototype of a Telegram web client whose protocol core is written in Blood and compiled to WebAssembly.
 
-Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live ping works against all five production DCs (Dec 31 from the cloud: handshake 1.1–2.1 s, ping 41–231 ms); sign-in, 2FA, dialogs and sending pass against the fake DC.
+Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live ping works against all five production DCs (Dec 31 from the cloud: handshake 1.1–2.1 s, ping 41–231 ms); live sign-in (with DC migration) and the chat list worked on the user's machine; 2FA and sending pass against the fake DC.
 
 ## Layout
 - `tgproto/` — Blood package (Blood 0.0.28)
@@ -28,6 +28,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
+- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, DH about 1.2× slower, RSA 3.6× slower (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
 ## Build and check
@@ -41,9 +42,8 @@ node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
 ```
 
 ## Next
-1. First live sign-in on your machine (`js/tg.mjs login`)
-2. Web UI shell on top of tgflow.mjs (chat list, history, composer), updates handling
-3. Benchmarks against Telegram Web A
+1. Web UI shell on top of tgflow.mjs (chat list, history, composer), updates handling
+2. AES-IGE and bundle-size comparison with Web A (needs telegram-tt's npm dependencies)
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 

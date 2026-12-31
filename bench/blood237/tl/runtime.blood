@@ -1,0 +1,154 @@
+// TL binary runtime used by the generated code in tl/gen_*.blood.
+// https://core.telegram.org/mtproto/serialize
+namespace bench.tl
+
+pub const VECTOR_ID: u32 = 0x1cb5c415
+pub const BOOL_TRUE: u32 = 0x997275b5
+pub const BOOL_FALSE: u32 = 0xbc799737
+
+/// Malformed input: data ended early (id = 0) or an unexpected constructor id.
+@derive(Copy, Eq, Show)
+pub struct Bad {
+    pub at: u64
+    pub id: u32
+}
+
+/// A value kept in serialized form (generic `!X` queries, `Object`, and the fields that
+/// close type cycles). Decode it with `enums.X.from_raw(raw)`.
+@derive(Eq)
+pub struct Raw {
+    pub data: Vec<u8>
+}
+
+pub fn Raw.id(r: Raw) -> u32 {
+    if r.data.len() < 4 { 0 } else { std.bytes.load_u32_le(r.data, 0) }
+}
+
+pub struct Reader {
+    priv buf: Vec<u8>
+    priv pos: u64 = 0
+}
+
+pub fn Reader.new(buf: [u8]) -> Reader {
+    Reader { buf: buf.to_vec() }
+}
+
+pub fn Reader.offset(r: Reader) -> u64 { r.pos }
+pub fn Reader.remaining(r: Reader) -> u64 { r.buf.len() - r.pos }
+
+priv fn Reader.need(mut r: Reader, n: u64) -> u64 fails { Bad } {
+    if r.pos + n > r.buf.len() { fail Bad { at: r.pos, id: 0 } }
+    let at = r.pos
+    r.pos += n
+    at
+}
+
+pub fn Reader.u32(mut r: Reader) -> u32 fails { Bad } {
+    let at = r.need(4)?
+    std.bytes.load_u32_le(r.buf, at)
+}
+
+pub fn Reader.i32(mut r: Reader) -> i32 fails { Bad } { r.u32()?.to_i32() }
+
+pub fn Reader.i64(mut r: Reader) -> i64 fails { Bad } {
+    let at = r.need(8)?
+    std.bytes.load_u64_le(r.buf, at).to_i64()
+}
+
+pub fn Reader.f64(mut r: Reader) -> f64 fails { Bad } { std.f64.from_bits(r.i64()?.to_u64()) }
+
+pub fn Reader.i128(mut r: Reader) -> [u8; 16] fails { Bad } {
+    let at = r.need(16)?
+    let out: [u8; 16] = [0; 16]
+    for i in 0..16 { out[i] = r.buf[at + i] }
+    out
+}
+
+pub fn Reader.i256(mut r: Reader) -> [u8; 32] fails { Bad } {
+    let at = r.need(32)?
+    let out: [u8; 32] = [0; 32]
+    for i in 0..32 { out[i] = r.buf[at + i] }
+    out
+}
+
+pub fn Reader.bytes(mut r: Reader) -> Vec<u8> fails { Bad } {
+    let at0 = r.need(1)?
+    let first = r.buf[at0].to_u64()
+    let head: u64 = 1
+    let n = first
+    if first == 254 {
+        let at = r.need(3)?
+        n = r.buf[at].to_u64() | (r.buf[at + 1].to_u64() << 8) | (r.buf[at + 2].to_u64() << 16)
+        head = 4
+    }
+    let at = r.need(n)?
+    let out = r.buf[at..at + n].to_vec()
+    let pad = (4 - (head + n) % 4) % 4
+    r.need(pad)?
+    out
+}
+
+pub fn Reader.string(mut r: Reader) -> str fails { Bad } {
+    let start = r.pos
+    let b = r.bytes()?
+    std.text.from_utf8(b) catch { std.Malformed { .. } => fail Bad { at: start, id: 0 } }
+}
+
+pub fn Reader.bool(mut r: Reader) -> bool fails { Bad } {
+    let at = r.pos
+    let id = r.u32()?
+    if id == BOOL_TRUE { return true }
+    if id != BOOL_FALSE { fail Bad { at, id } }
+    false
+}
+
+/// Reads the boxed vector header and returns the element count.
+pub fn Reader.vector_len(mut r: Reader) -> u64 fails { Bad } {
+    let at = r.pos
+    let id = r.u32()?
+    if id != VECTOR_ID { fail Bad { at, id } }
+    r.u32()?.to_u64()
+}
+
+/// Bare vector: count only.
+pub fn Reader.bare_vector_len(mut r: Reader) -> u64 fails { Bad } { r.u32()?.to_u64() }
+
+/// The bytes from `start` to the current position.
+pub fn Reader.since(r: Reader, start: u64) -> Raw {
+    Raw { data: r.buf[start..r.pos].to_vec() }
+}
+
+/// Everything not read yet (for `Object` and `!X`).
+pub fn Reader.rest(mut r: Reader) -> Raw {
+    let start = r.pos
+    r.pos = r.buf.len()
+    Raw { data: r.buf[start..r.buf.len()].to_vec() }
+}
+
+pub fn put_i32(mut out: std.bytes.Bytes, x: i32) { out.push_u32_le(x.to_u32()) }
+pub fn put_i64(mut out: std.bytes.Bytes, x: i64) { out.push_u64_le(x.to_u64()) }
+pub fn put_f64(mut out: std.bytes.Bytes, x: f64) { out.push_u64_le(std.f64.to_bits(x)) }
+pub fn put_bool(mut out: std.bytes.Bytes, x: bool) { out.push_u32_le(if x { BOOL_TRUE } else { BOOL_FALSE }) }
+pub fn put_raw(mut out: std.bytes.Bytes, x: Raw) { out.push_bytes(x.data) }
+pub fn put_vector_len(mut out: std.bytes.Bytes, n: u64) {
+    out.push_u32_le(VECTOR_ID)
+    out.push_u32_le(n.to_u32())
+}
+
+pub fn put_bytes(mut out: std.bytes.Bytes, x: [u8]) {
+    let n = x.len()
+    let head: u64 = if n <= 253 { 1 } else { 4 }
+    if head == 1 {
+        out.push_byte(n.to_u8())
+    } else {
+        out.push_byte(254)
+        out.push_byte((n & 255).to_u8())
+        out.push_byte(((n >> 8) & 255).to_u8())
+        out.push_byte(((n >> 16) & 255).to_u8())
+    }
+    out.push_bytes(x)
+    let pad = (4 - (head + n) % 4) % 4
+    for _ in 0..pad { out.push_byte(0) }
+}
+
+pub fn put_string(mut out: std.bytes.Bytes, x: str) { put_bytes(mut out, std.bytes.of_str(x)) }
