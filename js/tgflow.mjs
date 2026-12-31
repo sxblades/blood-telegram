@@ -682,6 +682,10 @@ export async function deleteScheduled(core, s, peer, ids) {
 export async function addContact(core, s, phone, first, last = '') {
   return json(core, core.e.tg_imported_json, await s.invoke(build(core, (a, b) => core.e.tg_req_import_contact(...putStr(core, phone), ...putStr(core, first), ...putStr(core, last), a, b))));
 }
+/// Adds a user to my contacts by name (or renames a contact); share: they see my phone number.
+export async function saveContact(core, s, user, first, last = '', { share = false } = {}) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_add_contact_user(BigInt(user.id), BigInt(user.access_hash || 0), ...putStr(core, first), ...putStr(core, last), ...putStr(core, user.phone || ''), share ? 1 : 0, a, b))));
+}
 export async function deleteContact(core, s, user) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_delete_contact(BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
 }

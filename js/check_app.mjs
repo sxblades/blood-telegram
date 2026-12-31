@@ -1012,6 +1012,27 @@ await until('unbanned', () => !world.channels.get(400n).bans.has(44n) && $('moda
 check('let a removed user back', true);
 click($('modal').querySelector('[data-x="ok"]'));
 $('info').hidden = true;
+// a user's info: add to contacts (sharing my number), rename, delete, block and unblock
+await T.app.openChat('u44'); T.app.showInfo();
+await until('add to contacts', () => $('ct-edit')?.textContent.includes('Добавить в контакты') && !$('ct-del'));
+click($('ct-edit'));
+await until('contact sheet', () => $('cs-first') && $('cs-first').value === 'Alan' && $('cs-last').value === 'Turing' && $('cs-share').checked);
+$('cs-first').value = 'Алан';
+click($('modal').querySelector('[data-x="ok"]'));
+await until('contact added', () => world.contactIds.includes(44n) && $('ct-edit')?.textContent.includes('Изменить контакт'));
+check('add a user to contacts with a new name, sharing my number', world.users.get(44n).first === 'Алан' && world.sharedPhone?.has(44n) && $('title').textContent === 'Алан Turing');
+click($('ct-del'));
+await until('contact deleted', () => !world.contactIds.includes(44n) && $('ct-edit')?.textContent.includes('Добавить в контакты'));
+check('delete a contact from their info', true);
+click($('ct-block'));
+await until('blocked from info', () => world.blockedSet.has(44n) && $('ct-block-l').textContent === 'Разблокировать');
+$('info').hidden = true; T.app.showInfo();
+await until('blocked read back', () => $('ct-block-l')?.textContent === 'Разблокировать');
+check('block a user from their info, read back from the server', true);
+click($('ct-block'));
+await until('unblocked from info', () => !world.blockedSet.has(44n) && $('ct-block-l').textContent === 'Заблокировать пользователя');
+check('unblock from their info', true);
+$('info').hidden = true;
 $('info').hidden = true;
 world.channels.get(100n).creator = true;
 await T.app.openChat('h100'); T.app.st.peers.get('h100').admin = true; T.app.showInfo();

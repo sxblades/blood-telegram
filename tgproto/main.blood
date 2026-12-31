@@ -952,6 +952,9 @@ pub fn tg_req_restrict(id: i64, access_hash: i64, user_id: i64, user_hash: i64, 
 @export("tg_req_banned_list")
 pub fn tg_req_banned_list(id: i64, access_hash: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_banned_list(id, access_hash, limit), mut out) }
 
+@export("tg_req_add_contact_user")
+pub fn tg_req_add_contact_user(user_id: i64, user_hash: i64, first: [u8], last: [u8], phone: [u8], share: u32, mut out: [u8]) -> i32 { put_out(req_add_contact_user(user_id, user_hash, utf8(first), utf8(last), utf8(phone), share != 0), mut out) }
+
 pub fn main() -> u8 {
     0
 }

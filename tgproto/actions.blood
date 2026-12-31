@@ -2091,3 +2091,13 @@ pub fn votes_json(data: [u8]) -> str fails { ApiError } {
     }
     std.json.encode(VVotes { me, count: x.count, votes: list, peers })
 }
+
+// ---------- contacts by user ----------
+
+/// Adds a user I can see (or renames a contact); share: let them see my phone number.
+pub fn req_add_contact_user(user_id: i64, user_hash: i64, first: str, last: str, phone: str, share: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let id = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash: user_hash })
+    tgproto.tl.fns.ContactsAddContact { add_phone_privacy_exception: share, id, first_name: first.clone(), last_name: last.clone(), phone: phone.clone() }.write(mut b)
+    vec_of(move b)
+}

@@ -139,7 +139,7 @@ export class FakeWorld {
   userTL(id) {
     const u = this.users.get(id);
     return { _: 'user', id, access_hash: u.hash, first_name: u.first, ...(u.last ? { last_name: u.last } : {}), ...(u.username ? { username: u.username } : {}),
-      ...(u.phone ? { phone: u.phone } : {}), self: !!u.self, verified: !!u.verified, ...(u.bot ? { bot: true, bot_info_version: 1 } : {}),
+      ...(u.phone ? { phone: u.phone } : {}), ...(this.contactIds?.includes(id) ? { contact: true } : {}), self: !!u.self, verified: !!u.verified, ...(u.bot ? { bot: true, bot_info_version: 1 } : {}),
       ...(u.photo ? { photo: { _: 'userProfilePhoto', photo_id: u.photo, dc_id: this.homeDc, stripped_thumb: Buffer.from([1, 8, 8]) } } : {}),
       ...(u.status === 'online' ? { status: { _: 'userStatusOnline', expires: BASE + 99999 } } : u.status === 'offline' ? { status: { _: 'userStatusOffline', was_online: BASE - 3600 } } : {}) };
   }
@@ -503,6 +503,12 @@ export class FakeWorld {
         }
         return { _: 'contacts.importedContacts', imported, popular_invites: [], retry_contacts: [], users };
       }
+      case 'contacts.addContact': {
+        const id = q.id.user_id, u = this.users.get(id); if (!u) return { error: [400, 'CONTACT_ID_INVALID'] };
+        u.first = q.first_name; u.last = q.last_name || undefined; if (q.add_phone_privacy_exception) (this.sharedPhone ||= new Set()).add(id);
+        if (!this.contactIds.includes(id)) this.contactIds.push(id);
+        return { _: 'updates', updates: [], users: [this.userTL(id)], chats: [], date: this.now(), seq: 0 };
+      }
       case 'contacts.deleteContacts': { const ids = q.id.map((u) => u.user_id); this.contactIds = this.contactIds.filter((x) => !ids.includes(x)); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'messages.getScheduledHistory': { const k = this.keyOf(q.peer); return this.messagesTL((this.dialogs.get(k)?.sched || []).map((m) => [k, m])); }
       case 'messages.sendScheduledMessages': case 'messages.deleteScheduledMessages': {
@@ -699,7 +705,7 @@ export class FakeWorld {
       }
       case 'users.getFullUser': {
         const id = q.id._ === 'inputUserSelf' ? SELF : q.id.user_id, u = this.users.get(id);
-        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}), ...(u.birthday ? { birthday: { _: 'birthday', ...u.birthday } } : {}) }, chats: [], users: [this.userTL(id)] };
+        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.blockedSet.has(id) ? { blocked: true } : {}), ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}), ...(u.birthday ? { birthday: { _: 'birthday', ...u.birthday } } : {}) }, chats: [], users: [this.userTL(id)] };
       }
       case 'account.updateBirthday': { const u = this.users.get(SELF); u.birthday = q.birthday ? { day: q.birthday.day, month: q.birthday.month, ...(q.birthday.year ? { year: q.birthday.year } : {}) } : null; return { _: 'boolTrue' }; }
       case 'account.updateProfile': { const u = this.users.get(SELF); u.first = q.first_name; u.last = q.last_name; u.about = q.about; return this.userTL(SELF); }

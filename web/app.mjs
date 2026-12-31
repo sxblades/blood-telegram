@@ -1304,6 +1304,21 @@ async function adminLogSheet(k, q = '') {
   fill(q);
 }
 
+// ---------- adding and renaming a contact ----------
+function contactSheet(k) {
+  const p = peer(k), [first, ...rest] = (p?.name || '').split(' ');
+  const sheet = modal(`<h3>${t(p?.contact ? 'editContact' : 'addToContacts')}</h3><input id="cs-first" placeholder="${t('first')}" value="${esc(first || '')}"><input id="cs-last" placeholder="${t('last')}" value="${esc(rest.join(' '))}">
+    ${p?.contact ? '' : `<label class="item"><span class="k">${t('shareMyPhone')}<small>${t('shareMyPhoneNote', esc(p?.name || ''))}</small></span><input type="checkbox" class="switch" id="cs-share" checked></label>`}
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t(p?.contact ? 'save' : 'add')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const f = sheet.querySelector('#cs-first').value.trim(), l = sheet.querySelector('#cs-last').value.trim(); if (!f) return;
+    $('modal').hidden = true;
+    try { const ev = await tg.saveContact(core, s, p, f, l, { share: !!sheet.querySelector('#cs-share')?.checked }); addPeers(ev.peers || []); peer(k).contact = true; peer(k).name = [f, l].filter(Boolean).join(' '); renderHead(); renderChats(); showInfo(); } catch (err) { toast(err.message); }
+  };
+  sheet.querySelector('#cs-first').focus();
+}
+
 // ---------- reactions allowed in a chat ----------
 function reactSummary(f) { return f.reactions_mode === 2 ? t('reactNone') : f.reactions_mode === 1 ? `${f.reactions.length} ${t('reactSomeN')}` : t('reactAll'); }
 /// Remembers what a chat allows, from its full info, for the message menu.
@@ -1491,10 +1506,17 @@ async function showInfo() {
       ${p?.phone ? `<div class="item"><span>☎</span><span class="k">+${esc(p.phone)}<small>${t('phone')}</small></span></div>` : ''}
       ${bday ? `<div class="item"><span>🎂</span><span class="k">${esc(bday)}<small>${t('birthday')}</small></span></div>` : ''}
       ${common ? `<div class="item"><span>👥</span><span class="k">${common} ${ui.plural(common, 'commonP')}</span></div>` : ''}
-      ${k !== st.me ? `<label class="item"><span>🔔</span><span class="k">${t('notifications')}</span><input type="checkbox" class="switch" id="info-mute" ${d?.muted ? '' : 'checked'}></label>` : ''}</div></div>`;
+      ${k !== st.me ? `<label class="item"><span>🔔</span><span class="k">${t('notifications')}</span><input type="checkbox" class="switch" id="info-mute" ${d?.muted ? '' : 'checked'}></label>` : ''}</div>
+      ${k[0] === 'u' && k !== st.me && !p?.bot ? `<div class="sect"><button class="item" id="ct-edit"><span>${p?.contact ? '✎' : '＋'}</span><span class="k">${t(p?.contact ? 'editContact' : 'addToContacts')}</span></button>${p?.contact ? `<button class="item danger" id="ct-del"><span>🗑</span><span class="k">${t('deleteContact')}</span></button>` : ''}<button class="item danger" id="ct-block"><span>⛔</span><span class="k" id="ct-block-l">${t(st.blockedSet?.has(k) ? 'unblockUser' : 'blockUser')}</span></button></div>` : ''}</div>`;
     fillAvatars(panel);
     $('info-close').onclick = () => { panel.hidden = true; };
     const mu = $('info-mute'); if (mu) mu.onchange = () => setMuted(k, !mu.checked);
+    const ce = $('ct-edit'); if (ce) ce.onclick = () => contactSheet(k);
+    const cd = $('ct-del'); if (cd) cd.onclick = async () => { try { await tg.deleteContact(core, s, peer(k)); peer(k).contact = false; showInfo(); } catch (err) { toast(err.message); } };
+    const cb = $('ct-block'); if (cb) cb.onclick = async () => {
+      const on = !st.blockedSet?.has(k);
+      try { await tg.block(core, s, peer(k), on); (st.blockedSet ||= new Set())[on ? 'add' : 'delete'](k); $('ct-block-l').textContent = t(on ? 'unblockUser' : 'blockUser'); toast(t(on ? 'blockUser' : 'unblockUser') + ' ✓'); } catch (err) { toast(err.message); }
+    };
   };
   draw();
   if (k[0] !== 'u') {
@@ -1553,7 +1575,7 @@ async function showInfo() {
       }
     } catch (err) { console.error(err); }
   }
-  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) { draw(f.about, f.common_chats, ui.birthdayText(f.bday_day, f.bday_month, f.bday_year)); if (k !== st.me) addTimers(panel, k, f); } } catch {} }
+  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) { (st.blockedSet ||= new Set())[f.blocked ? 'add' : 'delete'](k); draw(f.about, f.common_chats, ui.birthdayText(f.bday_day, f.bday_month, f.bday_year)); if (k !== st.me) addTimers(panel, k, f); } } catch {} }
   if (st.open === k && !panel.hidden) addShared(panel, k);
 }
 

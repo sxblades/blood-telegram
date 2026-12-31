@@ -176,6 +176,8 @@ pub struct VPeer {
     pub noforwards: bool = false
     /// A channel's posts are signed with the author's name.
     pub signatures: bool = false
+    /// A user in my contacts.
+    pub contact: bool = false
 }
 
 @derive(std.Json)
@@ -294,7 +296,7 @@ priv fn user_peer(u: tgproto.tl.enums.User) -> Option<VPeer> {
     .Some(VPeer {
         key: "u${x.id}", kind: "user", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name,
         username: (x.username ?? "").clone(), is_self: x.r#self, bot: x.bot, verified: x.verified, broadcast: false,
-        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone(), admin: false
+        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone(), admin: false, contact: x.contact
     })
 }
 
