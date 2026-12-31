@@ -2,7 +2,7 @@
 
 Prototype of a Telegram web client whose protocol core is written in Blood and compiled to WebAssembly.
 
-Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live ping works against DC2 (user's run: auth key 1970 ms, ping 48 ms); sign-in, 2FA, dialogs and sending pass against the fake DC.
+Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 generated; auth key handshake passes against a mock DC; full client flow (WebSocket + obfuscated2 + handshake + session with salt fix, acks, ping, gzipped rpc_result) passes against an offline fake DC; live ping works against all five production DCs (Dec 31 from the cloud: handshake 1.1–2.1 s, ping 41–231 ms); sign-in, 2FA, dialogs and sending pass against the fake DC.
 
 ## Layout
 - `tgproto/` — Blood package (Blood 0.0.28)
@@ -37,6 +37,7 @@ blood build --target wasm32-unknown-unknown --emit cdylib -o "$PWD/../tgproto.wa
 cd .. && node js/check_crypto.mjs tgproto.wasm && node js/mock_dc.mjs tgproto.wasm && node js/check_client.mjs tgproto.wasm \
   && node js/check_srp.mjs tgproto.wasm && node js/check_login.mjs tgproto.wasm
 node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
+# behind an HTTPS proxy (HTTPS_PROXY set): NODE_USE_ENV_PROXY=1 node js/live_ping.mjs 2
 ```
 
 ## Next
