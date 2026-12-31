@@ -874,6 +874,15 @@ pub fn tg_req_edit_admin_rights(id: i64, access_hash: i64, user_id: i64, user_ha
 @export("tg_req_set_default_banned")
 pub fn tg_req_set_default_banned(kind: u32, id: i64, access_hash: i64, bits: u32, mut out: [u8]) -> i32 { put_out(req_set_default_banned(kind, id, access_hash, bits), mut out) }
 
+@export("tg_req_toggle_noforwards")
+pub fn tg_req_toggle_noforwards(kind: u32, id: i64, access_hash: i64, on: u32, mut out: [u8]) -> i32 { put_out(req_toggle_noforwards(kind, id, access_hash, on != 0), mut out) }
+
+@export("tg_req_toggle_signatures")
+pub fn tg_req_toggle_signatures(id: i64, access_hash: i64, on: u32, mut out: [u8]) -> i32 { put_out(req_toggle_signatures(id, access_hash, on != 0), mut out) }
+
+@export("tg_req_toggle_prehistory")
+pub fn tg_req_toggle_prehistory(id: i64, access_hash: i64, hidden: u32, mut out: [u8]) -> i32 { put_out(req_toggle_prehistory(id, access_hash, hidden != 0), mut out) }
+
 pub fn main() -> u8 {
     0
 }

@@ -843,6 +843,40 @@ click($('modal').querySelector('[data-x="ok"]'));
 await until('permissions back on', () => world.chats.get(9n).banned && !world.chats.get(9n).banned.send_plain && !world.chats.get(9n).banned.pin_messages);
 check('turn the permissions back on', true);
 $('info').hidden = true;
+// restrict saving content: no forward, copy or saving in that chat
+await T.app.openChat('c9'); T.app.showInfo();
+await until('chat toggles', () => $('tg-nofwd') && !$('tg-history'));
+$('tg-nofwd').checked = true; $('tg-nofwd').dispatchEvent(new w.Event('change'));
+await until('saving restricted', () => world.chats.get(9n).noforwards === true && !$('tg-nofwd').disabled);
+$('info').hidden = true;
+await until('c9 bubbles', () => bubbles().some((b) => b.querySelector('.text')));
+bubbles().find((b) => b.querySelector('.text')).dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
+const protActs = $$('#ctx [data-a]').map((b) => b.dataset.a);
+check('a chat with saving restricted has no forward or copy', !protActs.includes('forward') && !protActs.includes('copy') && protActs.includes('reply'));
+w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+T.app.showInfo();
+await until('chat toggles again', () => $('tg-nofwd')?.checked);
+$('tg-nofwd').checked = false; $('tg-nofwd').dispatchEvent(new w.Event('change'));
+await until('saving allowed', () => world.chats.get(9n).noforwards === false && !$('tg-nofwd').disabled);
+check('turn saving back on', !T.app.st.peers.get('c9').noforwards);
+$('info').hidden = true;
+// a supergroup: history for new members; a channel: signed posts
+await T.app.openChat('h400', { topic: 1 }); T.app.st.peers.get('h400').admin = true; T.app.showInfo();
+await until('history switch', () => $('tg-history') && $('tg-history').checked && !$('tg-sign'));
+$('tg-history').checked = false; $('tg-history').dispatchEvent(new w.Event('change'));
+await until('history hidden', () => world.channels.get(400n).hiddenPrehistory === true && !$('tg-history').disabled);
+check('hide the chat history from new members', true);
+$('info').hidden = true;
+world.channels.get(100n).creator = true;
+await T.app.openChat('h100'); T.app.st.peers.get('h100').admin = true; T.app.showInfo();
+await until('sign switch', () => $('tg-sign') && !$('tg-history'));
+$('tg-sign').checked = true; $('tg-sign').dispatchEvent(new w.Event('change'));
+await until('signatures on', () => world.channels.get(100n).signatures === true && !$('tg-sign').disabled);
+check('a channel can sign its posts', T.app.st.peers.get('h100').signatures === true);
+$('tg-sign').checked = false; $('tg-sign').dispatchEvent(new w.Event('change'));
+await until('signatures off', () => world.channels.get(100n).signatures === false && !$('tg-sign').disabled);
+world.channels.get(100n).creator = false; T.app.st.peers.get('h100').admin = false;
+$('info').hidden = true;
 
 // folders: create one with Grace and contacts, open it, then delete it
 await T.app.showSettings('folders');

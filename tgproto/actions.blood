@@ -513,6 +513,8 @@ pub struct VPeers {
     /// Auto-delete timer in seconds (0: off) and slow mode in seconds, from the full chat.
     pub ttl: i32 = 0
     pub slowmode: i32 = 0
+    /// Supergroups: new members don't see the history from before they joined.
+    pub hidden_prehistory: bool = false
 }
 
 pub fn contacts_json(data: [u8]) -> str fails { ApiError } {
@@ -598,7 +600,7 @@ pub fn full_chat_json(data: [u8]) -> str fails { ApiError } {
             out.count = out.keys.len().to_i32()
             out.ttl = f.ttl_period ?? 0
         }
-        .ChannelFull(f) => { out.about = f.about.clone(); out.count = f.participants_count ?? 0; out.ttl = f.ttl_period ?? 0; out.slowmode = f.slowmode_seconds ?? 0 }
+        .ChannelFull(f) => { out.about = f.about.clone(); out.count = f.participants_count ?? 0; out.ttl = f.ttl_period ?? 0; out.slowmode = f.slowmode_seconds ?? 0; out.hidden_prehistory = f.hidden_prehistory }
         _ => {}
     }
     out.me = me
@@ -1735,5 +1737,25 @@ pub fn req_set_default_banned(kind: u32, id: i64, access_hash: i64, bits: u32) -
         send_stickers: stick, send_gifs: stick, send_games: stick, send_inline: stick, embed_links: bits & 8 != 0, send_polls: bits & 16 != 0,
         invite_users: bits & 32 != 0, pin_messages: bits & 64 != 0, change_info: bits & 128 != 0, manage_topics: bits & 256 != 0, until_date: 0 }
     tgproto.tl.fns.MessagesEditChatDefaultBannedRights { peer: input_peer(kind, id, access_hash), banned_rights: tgproto.tl.enums.ChatBannedRights.ChatBannedRights(r) }.write(mut b)
+    vec_of(move b)
+}
+
+// ---------- chat toggles: saving content, signatures, history for new members ----------
+
+pub fn req_toggle_noforwards(kind: u32, id: i64, access_hash: i64, on: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesToggleNoForwards { peer: input_peer(kind, id, access_hash), enabled: on }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_toggle_signatures(id: i64, access_hash: i64, on: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsToggleSignatures { signatures_enabled: on, channel: input_channel(id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_toggle_prehistory(id: i64, access_hash: i64, hidden: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsTogglePreHistoryHidden { channel: input_channel(id, access_hash), enabled: hidden }.write(mut b)
     vec_of(move b)
 }

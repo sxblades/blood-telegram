@@ -590,6 +590,18 @@ export const BANNED = { text: 1, media: 2, stickers: 4, links: 8, polls: 16, add
 export async function setPermissions(core, s, peer, bits) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_default_banned(...peerArgs(peer), bits, a, b))));
 }
+/// Turns saving and forwarding off (on = true) or back on, in a group or channel.
+export async function setNoForwards(core, s, peer, on) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_noforwards(...peerArgs(peer), on ? 1 : 0, a, b))));
+}
+/// A channel's posts signed with the author's name.
+export async function setSignatures(core, s, peer, on) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_signatures(BigInt(peer.id), BigInt(peer.access_hash || 0), on ? 1 : 0, a, b))));
+}
+/// A supergroup's history hidden from new members (hidden = true) or shown.
+export async function setPrehistoryHidden(core, s, peer, hidden) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_prehistory(BigInt(peer.id), BigInt(peer.access_hash || 0), hidden ? 1 : 0, a, b))));
+}
 export async function removeMember(core, s, peer, user) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_remove_member(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
 }

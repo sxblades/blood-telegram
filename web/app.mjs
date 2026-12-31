@@ -943,7 +943,8 @@ function showCtx(id, x, y) {
   const sel = (globalThis.getSelection?.()?.toString() || '').trim();
   st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
-  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' ? [['saveGif', '🎞']] : []), ['forward', '↪'], ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
+  const prot = !!peer(k)?.noforwards;
+  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text && !prot ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' && !prot ? [['saveGif', '🎞']] : []), ...(prot ? [] : [['forward', '↪']]), ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button class="more" data-more aria-label="${t('allReactions')}">⌄</button></div>` +
@@ -1529,6 +1530,21 @@ function addTimers(panel, k, f) {
     if (v === undefined || v === (f.slowmode || 0)) return;
     try { await tg.setSlowMode(core, s, p, v); f.slowmode = v; const n = box.querySelector('#slow-v'); if (n) n.textContent = slowLabel(v); } catch (err) { toast(err.message); }
   };
+  if (k[0] !== 'u') addChatToggles(panel, k, f);
+}
+/// Switches for a group or channel: restrict saving content, sign messages (channels), history for new members (supergroups).
+function addChatToggles(panel, k, f) {
+  const p = peer(k), mega = k[0] === 'h' && !p.broadcast;
+  const box = document.createElement('div'); box.className = 'sect';
+  const sw = (id, label, note, on) => `<label class="item"><span class="k">${label}<small>${note}</small></span><input type="checkbox" class="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
+  box.innerHTML = sw('tg-nofwd', t('restrictSaving'), t('restrictSavingNote'), p.noforwards)
+    + (p.broadcast ? sw('tg-sign', t('signMessages'), t('signMessagesNote'), p.signatures) : '')
+    + (mega ? sw('tg-history', t('historyNew'), t('historyNewNote'), !f.hidden_prehistory) : '');
+  panel.querySelector('.panel').append(box);
+  const wireSw = (id, run) => { const b = box.querySelector('#' + id); if (!b) return; b.onchange = async () => { b.disabled = true; try { const ev = await run(b.checked); if (ev?.peers) addPeers(ev.peers); } catch (err) { b.checked = !b.checked; toast(err.message); } b.disabled = false; }; };
+  wireSw('tg-nofwd', async (on) => { const ev = await tg.setNoForwards(core, s, p, on); peer(k).noforwards = on; return ev; });
+  wireSw('tg-sign', async (on) => { const ev = await tg.setSignatures(core, s, p, on); peer(k).signatures = on; return ev; });
+  wireSw('tg-history', async (visible) => { const ev = await tg.setPrehistoryHidden(core, s, p, !visible); f.hidden_prehistory = !visible; return ev; });
 }
 
 // ---------- shared media in the info panel ----------
@@ -1790,7 +1806,7 @@ function startSelect(id) {
 }
 function updateSelect() {
   const on = !!st.selected?.size;
-  $('select-bar').hidden = !on;
+  $('select-bar').hidden = !on; $('sel-fwd').hidden = !!peer(st.open)?.noforwards;
   for (const li of $('msgs').querySelectorAll('.msg')) li.classList.toggle('selected', !!st.selected?.has(Number(li.dataset.id)));
   if (on) $('select-n').textContent = `${st.selected.size} ${t('selected')}`;
   else { st.selected = null; $('msgs').classList.remove('selecting'); }
