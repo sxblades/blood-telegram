@@ -922,6 +922,15 @@ pub fn tg_req_answer_join(kind: u32, id: i64, access_hash: i64, user_id: i64, us
 @export("tg_req_set_reactions")
 pub fn tg_req_set_reactions(kind: u32, id: i64, access_hash: i64, mode: i32, emojis: [u8], mut out: [u8]) -> i32 { put_out(req_set_reactions(kind, id, access_hash, mode, utf8(emojis)), mut out) }
 
+@export("tg_req_admin_log")
+pub fn tg_req_admin_log(id: i64, access_hash: i64, q: [u8], max_id: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_admin_log(id, access_hash, utf8(q), max_id, limit), mut out) }
+
+@export("tg_admin_log_json")
+pub fn tg_admin_log_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = admin_log_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

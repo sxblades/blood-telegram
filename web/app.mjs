@@ -1256,6 +1256,26 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+// ---------- recent actions ----------
+/// What admins did in a channel or supergroup, newest first, with a search.
+async function adminLogSheet(k, q = '') {
+  const p = peer(k);
+  const sheet = modal(`<h3>${t('recentActions')}</h3><input id="log-q" type="search" placeholder="${t('search')}" value="${esc(q)}"><div id="log-body" class="log">${t('loading')}</div><div class="actions"><button data-x="ok">${t('done')}</button></div>`);
+  sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; };
+  let timer; sheet.querySelector('#log-q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => fill(e.target.value.trim()), 300); };
+  const fill = async (query) => {
+    const body = sheet.querySelector('#log-body');
+    try {
+      const r = await tg.adminLog(core, s, p, { q: query }); addPeers(r.peers);
+      if (!sheet.isConnected || sheet.querySelector('#log-q').value.trim() !== query) return;
+      body.innerHTML = r.events.length ? r.events.map((e) => `<div class="row" data-log="${esc(e.id)}">${avatar(e.user)}<span class="name">${esc(nameOf(e.user))}</span><span class="time">${ui.listTime(e.date)}</span><span class="sub wrap">${esc(ui.logText(e, nameOf))}</span><span></span></div>`).join('')
+        : `<p class="muted">${t(query ? 'nothingFound' : 'noActions')}</p>`;
+      fillAvatars(body);
+    } catch (err) { body.textContent = friendly(err.message); }
+  };
+  fill(q);
+}
+
 // ---------- reactions allowed in a chat ----------
 function reactSummary(f) { return f.reactions_mode === 2 ? t('reactNone') : f.reactions_mode === 1 ? `${f.reactions.length} ${t('reactSomeN')}` : t('reactAll'); }
 /// Remembers what a chat allows, from its full info, for the message menu.
@@ -1439,6 +1459,7 @@ async function showInfo() {
           <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
           <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
           <button class="item" id="adm-react"><span>❤</span><span class="k">${t('reactionsTitle')}<small>${esc(reactSummary(f))}</small></span></button>
+          ${k[0] === 'h' ? `<button class="item" id="adm-log"><span>📜</span><span class="k">${t('recentActions')}</span></button>` : ''}
           <button class="item" id="adm-links"><span>🔗</span><span class="k">${t('inviteLinks')}</span></button>
           ${k[0] === 'h' ? `<button class="item" id="adm-reqs"><span>🙋</span><span class="k">${t('joinRequests')}<small id="adm-reqs-n">…</small></span></button>` : ''}
           ${me.broadcast ? '' : `<button class="item" id="adm-perm"><span>🔐</span><span class="k">${t('permissions')}<small>${permSummary(me)}</small></span></button>`}`;
@@ -1446,6 +1467,7 @@ async function showInfo() {
         adm.querySelector('#adm-edit').onclick = () => editChatInfo(k, f.about);
         const pb = adm.querySelector('#adm-perm'); if (pb) pb.onclick = () => permissionsSheet(k);
         adm.querySelector('#adm-links').onclick = () => invitesSheet(k);
+        const lb = adm.querySelector('#adm-log'); if (lb) lb.onclick = () => adminLogSheet(k);
         adm.querySelector('#adm-react').onclick = () => reactionsSheet(k, f);
         const rb = adm.querySelector('#adm-reqs');
         if (rb) { rb.onclick = () => joinRequestsSheet(k); tg.joinRequests(core, s, me, 1).then((r) => { const n = adm.querySelector('#adm-reqs-n'); if (n) n.textContent = r.count ? String(r.count) : t('none'); }).catch(() => {}); }

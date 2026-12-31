@@ -939,6 +939,17 @@ click($('modal').querySelector('[data-req="u42"] [data-no]'));
 await until('dismissed request', () => !world.joinReqs.get('h400').length && $('modal').textContent.includes('Заявок пока нет'));
 check('approve and dismiss join requests', !world.channels.get(400n).users.includes(42n));
 click($('modal').querySelector('[data-x="ok"]'));
+// recent actions of admins, newest first, with a search
+await until('log row', () => $('adm-log'));
+click($('adm-log'));
+await until('admin log', () => $$('#log-body [data-log]').length >= 5);
+const logLines = $$('#log-body [data-log]').map((r) => r.textContent);
+check('recent actions list what admins did, newest first', logLines[0].includes('скрыл(а) историю от новых участников') && logLines.some((x) => x.includes('Linus') && x.includes('вступил(а)'))
+  && logLines.some((x) => x.includes('назначил(а) администратором Linus')) && logLines.some((x) => x.includes('создал(а) тему «Релизы»')) && logLines.some((x) => x.includes('удалил(а) сообщение «спам»')));
+$('log-q').value = 'спам'; $('log-q').dispatchEvent(new w.Event('input'));
+await until('log search', () => $$('#log-body [data-log]').length === 1);
+check('search the recent actions', $('log-body').textContent.includes('спам'));
+click($('modal').querySelector('[data-x="ok"]'));
 $('info').hidden = true;
 world.channels.get(100n).creator = true;
 await T.app.openChat('h100'); T.app.st.peers.get('h100').admin = true; T.app.showInfo();

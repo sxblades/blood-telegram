@@ -612,6 +612,10 @@ export const BANNED = { text: 1, media: 2, stickers: 4, links: 8, polls: 16, add
 export async function setPermissions(core, s, peer, bits) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_default_banned(...peerArgs(peer), bits, a, b))));
 }
+/// Recent actions of admins in a channel or supergroup, newest first: { events: [{ id, date, user, kind, a, b }], peers }.
+export async function adminLog(core, s, peer, { q = '', maxId = 0n, limit = 50 } = {}) {
+  return json(core, core.e.tg_admin_log_json, await s.invoke(build(core, (a, b) => core.e.tg_req_admin_log(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, q), BigInt(maxId), limit, a, b))));
+}
 /// Reactions allowed in a group or channel: mode 0 all, 1 only `list`, 2 none.
 export async function setReactions(core, s, peer, mode, list = []) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_reactions(...peerArgs(peer), mode, ...putStr(core, list.join('\n')), a, b))));

@@ -321,3 +321,6 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 
 .react-grid { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 4px 16px 10px; font-size: 20px; }
 .react-grid label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+.log { max-height: 60vh; overflow-y: auto; }
+.log .sub.wrap { white-space: normal; }

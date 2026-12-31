@@ -1904,3 +1904,103 @@ pub fn req_set_reactions(kind: u32, id: i64, access_hash: i64, mode: i32, emojis
     tgproto.tl.fns.MessagesSetChatAvailableReactions { peer: input_peer(kind, id, access_hash), available_reactions: av }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- recent actions (the admin log) ----------
+
+pub fn req_admin_log(id: i64, access_hash: i64, q: str, max_id: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsGetAdminLog { channel: input_channel(id, access_hash), q: q.clone(), max_id, min_id: 0, limit }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VLogEvent {
+    pub id: str
+    pub date: i32
+    /// Who did it.
+    pub user: str
+    /// What: title, about, username, photo, signatures, pinned, edit, delete, join, leave, invite, ban, unban,
+    /// promote, demote, prehistory, permissions, slowmode, join_invite, invite_revoke, invite_delete, ttl,
+    /// join_request, noforwards, reactions, topic_create, topic_edit, topic_delete, other.
+    pub kind: str
+    /// Details: a person's key, a text, a value or "on"/"off".
+    pub a: str
+    pub b: str
+}
+
+@derive(std.Json)
+pub struct VLog {
+    pub me: str
+    pub events: Vec<VLogEvent>
+    pub peers: Vec<VPeer>
+}
+
+priv fn onoff(v: bool) -> str { if v { "on" } else { "off" } }
+
+priv fn msg_text(m: tgproto.tl.enums.Message) -> str {
+    match m { .Message(x) => x.message.clone(), _ => "" }
+}
+
+priv fn participant_key(p: tgproto.tl.enums.ChannelParticipant) -> str {
+    match p {
+        .ChannelParticipant(x) => "u${x.user_id}",
+        .ChannelParticipantSelf(x) => "u${x.user_id}",
+        .ChannelParticipantCreator(x) => "u${x.user_id}",
+        .ChannelParticipantAdmin(x) => "u${x.user_id}",
+        .ChannelParticipantBanned(x) => peer_key(x.peer),
+        .ChannelParticipantLeft(x) => peer_key(x.peer),
+    }
+}
+
+priv fn is_banned(p: tgproto.tl.enums.ChannelParticipant) -> bool { p is .ChannelParticipantBanned(_) }
+priv fn is_admin(p: tgproto.tl.enums.ChannelParticipant) -> bool { p is .ChannelParticipantAdmin(_) || p is .ChannelParticipantCreator(_) }
+
+priv fn invite_link(v: tgproto.tl.enums.ExportedChatInvite) -> str {
+    match v { .ChatInviteExported(x) => x.link.clone(), _ => "" }
+}
+
+pub fn admin_log_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.ChannelsAdminLogResults.read(mut r) catch { e => fail api("channels.AdminLogResults decode at ${e.at}, id ${e.id}") }
+    let .ChannelsAdminLogResults(x) = v
+    let me = ""
+    let peers = peers_of(x.users, x.chats, mut me)
+    let out: Vec<VLogEvent> = []
+    for ev in x.events {
+        let .ChannelAdminLogEvent(e) = ev
+        let kind = "other"
+        let a = ""
+        let b = ""
+        match e.action {
+            .ChannelAdminLogEventActionChangeTitle(y) => { kind = "title"; a = y.prev_value.clone(); b = y.new_value.clone() }
+            .ChannelAdminLogEventActionChangeAbout(y) => { kind = "about"; a = y.prev_value.clone(); b = y.new_value.clone() }
+            .ChannelAdminLogEventActionChangeUsername(y) => { kind = "username"; a = y.prev_value.clone(); b = y.new_value.clone() }
+            .ChannelAdminLogEventActionChangePhoto(_) => { kind = "photo" }
+            .ChannelAdminLogEventActionToggleSignatures(y) => { kind = "signatures"; a = onoff(y.new_value) }
+            .ChannelAdminLogEventActionUpdatePinned(y) => { kind = "pinned"; a = msg_text(y.message) }
+            .ChannelAdminLogEventActionEditMessage(y) => { kind = "edit"; a = msg_text(y.prev_message); b = msg_text(y.new_message) }
+            .ChannelAdminLogEventActionDeleteMessage(y) => { kind = "delete"; a = msg_text(y.message) }
+            .ChannelAdminLogEventActionParticipantJoin(_) => { kind = "join" }
+            .ChannelAdminLogEventActionParticipantLeave(_) => { kind = "leave" }
+            .ChannelAdminLogEventActionParticipantInvite(y) => { kind = "invite"; a = participant_key(y.participant) }
+            .ChannelAdminLogEventActionParticipantToggleBan(y) => { kind = if is_banned(y.new_participant) { "ban" } else { "unban" }; a = participant_key(y.new_participant) }
+            .ChannelAdminLogEventActionParticipantToggleAdmin(y) => { kind = if is_admin(y.new_participant) { "promote" } else { "demote" }; a = participant_key(y.new_participant) }
+            .ChannelAdminLogEventActionTogglePreHistoryHidden(y) => { kind = "prehistory"; a = onoff(y.new_value) }
+            .ChannelAdminLogEventActionDefaultBannedRights(_) => { kind = "permissions" }
+            .ChannelAdminLogEventActionToggleSlowMode(y) => { kind = "slowmode"; a = "${y.new_value}" }
+            .ChannelAdminLogEventActionParticipantJoinByInvite(y) => { kind = "join_invite"; a = invite_link(y.invite) }
+            .ChannelAdminLogEventActionExportedInviteRevoke(y) => { kind = "invite_revoke"; a = invite_link(y.invite) }
+            .ChannelAdminLogEventActionExportedInviteDelete(y) => { kind = "invite_delete"; a = invite_link(y.invite) }
+            .ChannelAdminLogEventActionChangeHistoryTTL(y) => { kind = "ttl"; a = "${y.new_value}" }
+            .ChannelAdminLogEventActionParticipantJoinByRequest(y) => { kind = "join_request"; a = "u${y.approved_by}" }
+            .ChannelAdminLogEventActionToggleNoForwards(y) => { kind = "noforwards"; a = onoff(y.new_value) }
+            .ChannelAdminLogEventActionChangeAvailableReactions(_) => { kind = "reactions" }
+            .ChannelAdminLogEventActionCreateTopic(y) => { kind = "topic_create"; if y.topic is .ForumTopic(t) { a = t.title.clone() } }
+            .ChannelAdminLogEventActionEditTopic(y) => { kind = "topic_edit"; if y.new_topic is .ForumTopic(t) { a = t.title.clone() } }
+            .ChannelAdminLogEventActionDeleteTopic(y) => { kind = "topic_delete"; if y.topic is .ForumTopic(t) { a = t.title.clone() } }
+            _ => {}
+        }
+        out.push(VLogEvent { id: "${e.id}", date: e.date, user: "u${e.user_id}", kind: kind.clone(), a, b })
+    }
+    std.json.encode(VLog { me, events: out, peers })
+}

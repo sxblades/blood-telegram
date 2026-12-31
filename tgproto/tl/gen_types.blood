@@ -38252,7 +38252,7 @@ pub struct tgproto.tl.types.ChannelAdminLogEvent {
     pub id: i64
     pub date: i32
     pub user_id: i64
-    pub action: tgproto.tl.Raw
+    pub action: tgproto.tl.enums.ChannelAdminLogEventAction
 }
 pub fn tgproto.tl.types.ChannelAdminLogEvent.write(x: tgproto.tl.types.ChannelAdminLogEvent, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1FAD68CD)
@@ -38262,15 +38262,13 @@ pub fn tgproto.tl.types.ChannelAdminLogEvent.write_bare(x: tgproto.tl.types.Chan
     tgproto.tl.put_i64(mut out, x.id)
     tgproto.tl.put_i32(mut out, x.date)
     tgproto.tl.put_i64(mut out, x.user_id)
-    tgproto.tl.put_raw(mut out, x.action)
+    x.action.write(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEvent.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelAdminLogEvent fails { tgproto.tl.Bad } {
     let r_id = r.i64()?
     let r_date = r.i32()?
     let r_user_id = r.i64()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.ChannelAdminLogEventAction.skip(mut r)?
-    let r_action = r.since(s_0)
+    let r_action = tgproto.tl.enums.ChannelAdminLogEventAction.read(mut r)?
     tgproto.tl.types.ChannelAdminLogEvent { id: move r_id, date: move r_date, user_id: move r_user_id, action: move r_action, }
 }
 pub fn tgproto.tl.types.ChannelAdminLogEvent.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -38282,7 +38280,7 @@ pub fn tgproto.tl.types.ChannelAdminLogEvent.skip_bare(mut r: tgproto.tl.Reader)
 
 /// `channels.adminLogResults` = channels.AdminLogResults
 pub struct tgproto.tl.types.ChannelsAdminLogResults {
-    pub events: Vec<tgproto.tl.Raw>
+    pub events: Vec<tgproto.tl.enums.ChannelAdminLogEvent>
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
 }
@@ -38293,7 +38291,7 @@ pub fn tgproto.tl.types.ChannelsAdminLogResults.write(x: tgproto.tl.types.Channe
 pub fn tgproto.tl.types.ChannelsAdminLogResults.write_bare(x: tgproto.tl.types.ChannelsAdminLogResults, mut out: std.bytes.Bytes) {
     tgproto.tl.put_vector_len(mut out, x.events.len())
     for e_0 in x.events {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
@@ -38305,12 +38303,10 @@ pub fn tgproto.tl.types.ChannelsAdminLogResults.write_bare(x: tgproto.tl.types.C
     }
 }
 pub fn tgproto.tl.types.ChannelsAdminLogResults.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelsAdminLogResults fails { tgproto.tl.Bad } {
-    let r_events: Vec<tgproto.tl.Raw> = []
+    let r_events: Vec<tgproto.tl.enums.ChannelAdminLogEvent> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.ChannelAdminLogEvent.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.ChannelAdminLogEvent.read(mut r)?
         r_events.push(move e_0)
     }
     let r_chats: Vec<tgproto.tl.enums.Chat> = []

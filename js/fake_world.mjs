@@ -146,6 +146,28 @@ export class FakeWorld {
   /// A file's reference changes (as Telegram's do after a while).
   rotateRef(id) { const f = this.files.get(String(id)); f.ref.set(crypto.randomBytes(f.ref.length)); }
   invitesOf(key) { const m = (this.invites ||= new Map()); if (!m.has(key)) m.set(key, [{ _: 'chatInviteExported', permanent: true, link: 'https://t.me/+fake' + key, admin_id: SELF, date: BASE, usage: 3 }]); return m.get(key); }
+  /// The admin log ("Recent actions") of a channel: what admins did there, newest last.
+  logOf(key) { const m = (this.adminLogs ||= new Map()); if (!m.has(key)) m.set(key, [
+    { id: 1n, date: BASE + 100, user_id: 43n, action: { _: 'channelAdminLogEventActionParticipantJoin' } },
+    { id: 2n, date: BASE + 200, user_id: SELF, action: { _: 'channelAdminLogEventActionDeleteMessage', message: { _: 'message', id: 3, peer_id: { _: 'peerChannel', channel_id: BigInt(key.slice(1)) }, date: BASE, message: 'спам' } } }]); return m.get(key); }
+  logBefore(q) { const c = q.channel || q.peer; if (!c) return null; try { const key = this.keyOf(c); return key[0] === 'h' ? { key, title: this.channels.get(BigInt(key.slice(1)))?.title } : null; } catch { return null; } }
+  logAdmin(q, before) {
+    if (!before) return;
+    const key = before.key, list = this.logOf(key), part = (u, admin) => admin ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: this.now(), admin_rights: { _: 'chatAdminRights', other: true } } : { _: 'channelParticipant', user_id: u, date: BASE };
+    const act = ({
+      'channels.editTitle': () => ({ _: 'channelAdminLogEventActionChangeTitle', prev_value: before.title || '', new_value: q.title }),
+      'messages.toggleNoForwards': () => ({ _: 'channelAdminLogEventActionToggleNoForwards', new_value: q.enabled }),
+      'channels.toggleSignatures': () => ({ _: 'channelAdminLogEventActionToggleSignatures', new_value: !!q.signatures_enabled }),
+      'channels.togglePreHistoryHidden': () => ({ _: 'channelAdminLogEventActionTogglePreHistoryHidden', new_value: q.enabled }),
+      'channels.toggleSlowMode': () => ({ _: 'channelAdminLogEventActionToggleSlowMode', prev_value: 0, new_value: q.seconds }),
+      'channels.editAdmin': () => { const on = Object.entries(q.admin_rights).some(([k, v]) => k !== '_' && v === true); return { _: 'channelAdminLogEventActionParticipantToggleAdmin', prev_participant: part(q.user_id.user_id, !on), new_participant: part(q.user_id.user_id, on) }; },
+      'messages.setChatAvailableReactions': () => ({ _: 'channelAdminLogEventActionChangeAvailableReactions', prev_value: { _: 'chatReactionsAll' }, new_value: q.available_reactions }),
+      'messages.editChatDefaultBannedRights': () => ({ _: 'channelAdminLogEventActionDefaultBannedRights', prev_banned_rights: { _: 'chatBannedRights', until_date: 0 }, new_banned_rights: q.banned_rights }),
+      'messages.createForumTopic': () => ({ _: 'channelAdminLogEventActionCreateTopic', topic: { _: 'forumTopic', id: 0, date: this.now(), peer: peerTL(key), title: q.title, icon_color: 0x6FB9F0, top_message: 0, read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0, unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, from_id: peerTL('u' + SELF), notify_settings: { _: 'peerNotifySettings' } } }),
+    })[q._];
+    if (!act) return;
+    list.push({ id: BigInt(list.length + 1), date: this.now(), user_id: SELF, action: act() });
+  }
   packTL(p) { return { _: 'stickerSet', id: p.id, access_hash: p.hash, title: p.title, short_name: p.short, count: 2, hash: 0, ...(p.installed ? { installed_date: BASE } : {}) }; }
   chatUpdates(key) { return { _: 'updates', updates: [], users: [], chats: [this.chatTL(key)], date: this.now(), seq: 0 }; }
   chatTL(key) {
@@ -205,7 +227,7 @@ export class FakeWorld {
   // Returns { result: Buffer } or { error: [code, text] }. ctx: { keyDc, imported }.
   call(q, ctx) {
     if (this.floodNext && this.floodNext.method === q._) { const f = this.floodNext; if (--f.times <= 0) this.floodNext = null; this.floods = (this.floods || 0) + 1; return { error: [420, 'FLOOD_WAIT_' + f.sec] }; }
-    try { const r = this.handle(q, ctx); return r.error ? r : { result: encode(r) }; }
+    try { const before = this.logBefore(q); const r = this.handle(q, ctx); if (!r.error) this.logAdmin(q, before); return r.error ? r : { result: encode(r) }; }
     catch (e) { if (e && e.error) return e; throw e; }
   }
 
@@ -450,6 +472,12 @@ export class FakeWorld {
         return { _raw: Buffer.concat([head, ...readers.map(([u, d]) => encode({ _: 'readParticipantDate', user_id: u, date: d }))]) };
       }
       case 'messages.editChatAdmin': { const c = this.chats.get(q.chat_id); c.admins ||= new Set(); q.is_admin ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); return ok; }
+      case 'channels.getAdminLog': {
+        const key = this.keyOf(q.channel), low = (q.q || '').toLowerCase();
+        const list = this.logOf(key).filter((e) => !q.max_id || e.id < q.max_id).filter((e) => !low || JSON.stringify(e.action, (k, v) => typeof v === 'bigint' ? String(v) : v).toLowerCase().includes(low)).slice().reverse().slice(0, q.limit);
+        const users = [...new Set(list.flatMap((e) => [e.user_id, e.action.new_participant?.user_id].filter(Boolean)))];
+        return { _: 'channels.adminLogResults', events: list.map((e) => ({ _: 'channelAdminLogEvent', ...e })), chats: [this.chatTL(key)], users: users.map((u) => this.userTL(u)) };
+      }
       case 'messages.setChatAvailableReactions': { const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1))); c.reactions = q.available_reactions; return this.chatUpdates(key); }
       case 'messages.toggleNoForwards': { const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1))); c.noforwards = q.enabled; return this.chatUpdates(key); }
       case 'channels.toggleSignatures': { const key = this.keyOf(q.channel); this.channels.get(BigInt(key.slice(1))).signatures = !!q.signatures_enabled; return this.chatUpdates(key); }
