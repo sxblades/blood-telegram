@@ -29,6 +29,32 @@ priv fn reply_header(reply_to: i32) -> Option<tgproto.tl.enums.InputReplyTo> {
 }
 
 /// Entities as the page sends them: the same JSON shape as VEntity, a list.
+priv fn split_colon(s: str) -> (str, str) {
+    let b = std.bytes.of_str(s)
+    let a: Vec<u8> = []
+    let c: Vec<u8> = []
+    let second = false
+    for i in 0..b.len() {
+        if b[i] == 58 { second = true } else if second { c.push(b[i]) } else { a.push(b[i]) }
+    }
+    ((std.text.from_utf8_slice(a.view_of()) ?? "").clone(), (std.text.from_utf8_slice(c.view_of()) ?? "").clone())
+}
+
+/// Decimal i64, as the JSON views write ids and access hashes.
+priv fn dec_i64(s: str) -> i64 {
+    let b = std.bytes.of_str(s)
+    let neg = b.len() > 0 && b[0] == 45
+    let v: i64 = 0
+    for i in 0..b.len() {
+        let c = b[i]
+        if c >= 48 && c <= 57 {
+            let d = (c - 48).to_i64()
+            v = if neg { v * 10 - d } else { v * 10 + d }
+        }
+    }
+    v
+}
+
 priv fn entities_in(json: str) -> Option<Vec<tgproto.tl.enums.MessageEntity>> {
     if json.is_empty() { return .None }
     let list: Vec<VEntity> = std.json.decode(json) catch { _ => return .None }
@@ -46,6 +72,12 @@ priv fn entities_in(json: str) -> Option<Vec<tgproto.tl.enums.MessageEntity>> {
         else if t == "pre" { out.push(tgproto.tl.enums.MessageEntity.MessageEntityPre(tgproto.tl.types.MessageEntityPre { offset, length, language: e.url.clone() })) }
         else if t == "text_url" { out.push(tgproto.tl.enums.MessageEntity.MessageEntityTextUrl(tgproto.tl.types.MessageEntityTextUrl { offset, length, url: e.url.clone() })) }
         else if t == "blockquote" { out.push(tgproto.tl.enums.MessageEntity.MessageEntityBlockquote(tgproto.tl.types.MessageEntityBlockquote { offset, length })) }
+        else if t == "mention_name" {
+            // url is "user_id:access_hash" in decimal.
+            let parts = split_colon(e.url.clone())
+            let user_id = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id: dec_i64(parts.0), access_hash: dec_i64(parts.1) })
+            out.push(tgproto.tl.enums.MessageEntity.InputMessageEntityMentionName(tgproto.tl.types.InputMessageEntityMentionName { offset, length, user_id }))
+        }
     }
     if out.len() == 0 { return .None }
     .Some(out)

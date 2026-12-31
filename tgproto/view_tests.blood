@@ -69,3 +69,17 @@ test "send with reply and entities, delete on a channel" {
     let dr = tgproto.tl.Reader.new(d.view_of())
     assert dr.u32()? == 0x84c1fd4e
 }
+
+test "mention by name carries the user and access hash" {
+    assert dec_i64("-9223372036854775808") == -9223372036854775807 - 1
+    assert dec_i64("9223372036854775807") == 9223372036854775807
+    assert dec_i64("42") == 42
+    let b = req_send_message2(2, 9, 0, "Grace hi", 5, 0, "[{\"type\":\"mention_name\",\"offset\":0,\"length\":5,\"url\":\"42:-77\"}]")
+    let found = false
+    for i in 0..(b.len() - 24) {
+        if b[i] == 0xC9 && b[i + 1] == 0x68 && b[i + 2] == 0x8E && b[i + 3] == 0x20 { found = true }
+    }
+    assert found
+    let plain = req_send_message2(2, 9, 0, "Grace hi", 5, 0, "")
+    assert b.len() == plain.len() + 4 + 4 + 4 + 4 + 4 + 8 + 8 + 4
+}

@@ -50,9 +50,9 @@ export class FakeWorld {
       ['c9', { msgs: [
         { id: 3, from: 'u43', service: { _: 'messageActionChatCreate', title: 'Team', users: [43n, 1000n] }, date: BASE + 3 },
         { id: 11, from: 'u43', text: 'привет команде', date: BASE + 11 * 60, entities: [bold(0, 6)] },
-        { id: 12, from: 'u42', text: 'смотри файл', date: BASE + 12 * 60, media: this.docMedia(777n, 'report.pdf', 'application/pdf'), reply: 11 },
+        { id: 12, from: 'u42', text: 'Ada, смотри файл', entities: [{ _: 'messageEntityMentionName', offset: 0, length: 3, user_id: 1000n }], date: BASE + 12 * 60, media: this.docMedia(777n, 'report.pdf', 'application/pdf'), reply: 11 },
         { id: 13, from: 'u43', date: BASE + 13 * 60, poll: { question: 'Когда созвон?', answers: ['Утром', 'Вечером'], votes: [1, 0], chosen: null } },
-      ], unread: 1 }],
+      ], unread: 1, mentions: 1 }],
       ['h100', { msgs: [
         { id: 1, text: 'Новости дня', date: BASE + 100, views: 120 },
         { id: 2, text: 'Вторая новость https://blood.example/post', date: BASE + 7000, views: 80, reactions: { '👍': 3 }, media: { _: 'messageMediaWebPage', webpage: { _: 'webPage', has_large_media: true, id: 8001n, url: 'https://blood.example/post', display_url: 'blood.example/post', hash: 0, type: 'article', site_name: 'Blood Blog', title: 'Telegram на Blood', description: 'Как переписать клиент' } } },
@@ -181,7 +181,7 @@ export class FakeWorld {
           .sort((a, b) => (!!b[1].pinned - !!a[1].pinned) || b[1].msgs.at(-1).date - a[1].msgs.at(-1).date);
         const limited = list.slice(0, q.limit);
         const dialogs = limited.map(([k, d]) => ({ _: 'dialog', peer: peerTL(k), top_message: d.msgs.at(-1).id, read_inbox_max_id: d.msgs.at(-1).id - d.unread, read_outbox_max_id: d.readOut || 0,
-          unread_count: d.unread, unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
+          unread_count: d.unread, unread_mentions_count: d.mentions || 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
           notify_settings: { _: 'peerNotifySettings', ...(d.muted ? { mute_until: 2147483647 } : {}) }, ...(folder ? { folder_id: folder } : {}) }));
         const tops = limited.map(([k, d]) => [k, d.msgs.at(-1)]);
         const rel = this.related(limited.map(([k]) => k), tops);
@@ -203,7 +203,7 @@ export class FakeWorld {
       }
       case 'messages.sendMessage': {
         const peer = this.keyOf(q.peer), d = this.ensureDialog(peer);
-        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
+        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
         d.msgs.push(m); this.logPts(peer, m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
         if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
         return this.newMessageUpdates(peer, m, q.random_id);
@@ -241,7 +241,7 @@ export class FakeWorld {
         this.lastRevoke = q.revoke; return affected;
       }
       case 'channels.deleteMessages': { const d = this.dialogs.get(this.keyOf(q.channel)); d.msgs = d.msgs.filter((m) => !q.id.includes(m.id)); return affected; }
-      case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) d.unread = 0; return affected; }
+      case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) { d.unread = 0; d.mentions = 0; } return affected; }
       case 'channels.readHistory': { const d = this.dialogs.get(this.keyOf(q.channel)); if (d) d.unread = 0; return ok; }
       case 'messages.forwardMessages': {
         const from = this.keyOf(q.from_peer), to = this.keyOf(q.to_peer), d = this.ensureDialog(to), ups = [];
@@ -369,7 +369,7 @@ export class FakeWorld {
         device_model: s.device, platform: s.platform, system_version: s.system, api_id: 1, app_name: s.app.split(' ').slice(0, -1).join(' '), app_version: s.app.split(' ').at(-1),
         date_created: BASE, date_active: BASE + 1000, ip: s.ip, country: s.country, region: '' })) };
       case 'account.resetAuthorization': { this.sessions = this.sessions.filter((s) => s.hash !== q.hash); return ok; }
-      case 'account.updateNotifySettings': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); if (d) d.muted = (q.settings.mute_until || 0) > 0; return ok; }
+      case 'account.updateNotifySettings': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); if (d) d.muted = (q.settings.mute_until || 0) > 0; this.lastMuteUntil = q.settings.mute_until || 0; return ok; }
       case 'auth.exportAuthorization': {
         if (q.dc_id === ctx.keyDc) return { error: [400, 'DC_ID_INVALID'] };
         const id = BigInt(ctx.fake.exported.size + 1), token = rnd(32); ctx.fake.exported.set(id, token);

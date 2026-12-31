@@ -53,6 +53,7 @@ await until('archive row', () => row('Архив'));
 const names = $$('#chats .row .name').map((n) => n.textContent);
 check('chat list: archive row, then chats newest first', names[0].startsWith('Архив') && names[1].startsWith('Grace') && names.some((n) => n.startsWith('News')) && names.some((n) => n.startsWith('Избранное')));
 check('unread badges, muted badge grey, group preview with author', row('Grace').querySelector('.badge').textContent === '2' && row('News').querySelector('.badge.muted') && row('Team').querySelector('.sub').textContent.startsWith('Grace: Файл') === false && row('Team').querySelector('.sub').textContent.includes('Когда созвон'));
+check('unread mention shows an @ badge', row('Team').querySelector('.badge.at')?.textContent === '@');
 await until('folders', () => $$('#folders button').length === 2);
 click($$('#folders button')[1]);
 check('folder "Work" shows only Team', $$('#chats .row').length === 1 && row('Team'));
@@ -117,7 +118,7 @@ check('forward to Saved Messages', world.dialogs.get('u1000').msgs.at(-1).text =
 world.dialogs.get('c9').msgs.push({ id: world.newId('c9'), from: 'u43', text: 'новое в группе', date: 1767300000 });
 dc.push(encode({ _: 'updates', updates: [{ _: 'updateNewMessage', message: world.msgTL('c9', world.dialogs.get('c9').msgs.at(-1)), pts: 1, pts_count: 1 }], users: [world.userTL(43n)], chats: [world.chatTL('c9')], date: 1, seq: 0 }));
 await until('pushed', () => row('Team').querySelector('.sub').textContent.includes('новое в группе'));
-check('pushed message moves Team up with a badge', $$('#chats .row .name')[1].textContent.startsWith('Team') && row('Team').querySelector('.badge').textContent === '2');
+check('pushed message moves Team up with a badge', $$('#chats .row .name')[1].textContent.startsWith('Team') && row('Team').querySelector('.badge:not(.at)').textContent === '2');
 dc.push(encode({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n, action: { _: 'sendMessageTypingAction' } }, date: 1 }));
 await until('typing', () => $('sub').textContent === 'печатает…');
 check('typing shows in the header', true);
@@ -175,6 +176,34 @@ check('vote shows results with my choice', $$('#msgs .poll .res').length === 2 &
 click($('msgs').querySelector('.poll .retract'));
 await until('retracted', () => $('msgs').querySelector('.poll .opt'));
 check('retract brings the answers back', world.dialogs.get('c9').msgs.find((m) => m.id === 13).poll.chosen === null);
+
+// mentions: shown as links, @ picker by username and by name
+check('mention of me shows as a link to my chat', $('msgs').querySelector('.mention[data-peer="u1000"]')?.textContent === 'Ada');
+$('text').value = '@gr'; $('text').setSelectionRange(3, 3); $('text').dispatchEvent(new w.Event('input'));
+await until('mention list', () => !$('mention-pop').hidden && $$('#mention-pop .row').length === 1);
+click($('mention-pop').querySelector('.row'));
+check('picking a member with a username inserts @username', $('text').value === '@grace_h ' && $('mention-pop').hidden);
+$('text').value = 'спасибо @li'; $('text').setSelectionRange(11, 11); $('text').dispatchEvent(new w.Event('input'));
+await until('mention list 2', () => !$('mention-pop').hidden && $('mention-pop').textContent.includes('Linus'));
+click($('mention-pop').querySelector('.row'));
+await typeAndSend($('text').value);
+await until('mention sent', () => world.dialogs.get('c9').msgs.at(-1).text === 'спасибо Linus');
+const ment = world.dialogs.get('c9').msgs.at(-1).entities?.[0];
+check('a member without a username is mentioned by name', ment?._ === 'messageEntityMentionName' && ment.user_id === 43n && ment.offset === 8 && ment.length === 5);
+await until('mention link', () => bubbles().at(-1).querySelector('.mention[data-peer="u43"]'));
+check('the sent mention shows as a link', true);
+
+// mute for a while from the chat list menu
+row('Grace').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+click($('ctx').querySelector('[data-a="mute"]'));
+await until('mute durations', () => $('ctx').querySelector('[data-m="3600"]'));
+click($('ctx').querySelector('[data-m="3600"]'));
+await until('muted for an hour', () => world.dialogs.get('u42').muted && world.lastMuteUntil > Date.now() / 1000 + 3500 && world.lastMuteUntil < Date.now() / 1000 + 3700 && T.app.st.dialogs.get('u42').muted);
+check('mute for 1 hour', T.app.st.dialogs.get('u42').muted);
+row('Grace').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+click($('ctx').querySelector('[data-a="unmute"]'));
+await until('unmuted', () => !world.dialogs.get('u42').muted && !T.app.st.dialogs.get('u42').muted);
+check('unmute', true);
 
 // group info with members
 await T.app.showInfo();

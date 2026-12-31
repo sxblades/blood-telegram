@@ -29,6 +29,7 @@ const STR = {
     blockedUsers: 'Заблокированные', blockUser: 'Заблокировать пользователя', unblock: 'Разблокировать', twoStep: 'Облачный пароль', on: 'Вкл', off: 'Выкл', none: 'Нет',
     username: 'Имя пользователя', usernameHint: 'От 5 символов: a–z, 0–9 и _', usernameFree: (v) => `@${v} свободно`, usernameTaken: 'Это имя уже занято', usernameBad: 'Недопустимое имя',
     editChat: 'Изменить', inviteLink: 'Ссылка-приглашение', addMembers: 'Добавить участников', removeMember: 'Удалить из группы', linkCopied: 'Ссылка скопирована',
+    mute1h: 'Без звука на 1 час', mute8h: 'Без звука на 8 часов', mute2d: 'Без звука на 2 дня', muteForever: 'Без звука навсегда',
     pin: 'Закрепить', unpin: 'Открепить', markRead: 'Отметить прочитанным', markUnread: 'Отметить непрочитанным', toArchive: 'В архив', fromArchive: 'Вернуть из архива',
     deleteChat: 'Удалить чат', leave: 'Покинуть', alsoFor: 'Также удалить для', select: 'Выбрать', selected: 'выбрано', gifs: 'GIF', recording: 'Запись…', micDenied: 'Нет доступа к микрофону',
     connecting: 'Соединение…', draft: 'Черновик', pinnedMsg: 'Закреплённое сообщение', play: 'Воспроизвести',
@@ -58,6 +59,7 @@ const STR = {
     blockedUsers: 'Blocked users', blockUser: 'Block a user', unblock: 'Unblock', twoStep: 'Two-step verification', on: 'On', off: 'Off', none: 'None',
     username: 'Username', usernameHint: '5+ characters: a–z, 0–9 and _', usernameFree: (v) => `@${v} is available`, usernameTaken: 'This username is taken', usernameBad: 'Invalid username',
     editChat: 'Edit', inviteLink: 'Invite link', addMembers: 'Add members', removeMember: 'Remove from group', linkCopied: 'Link copied',
+    mute1h: 'Mute for 1 hour', mute8h: 'Mute for 8 hours', mute2d: 'Mute for 2 days', muteForever: 'Mute forever',
     pin: 'Pin', unpin: 'Unpin', markRead: 'Mark as read', markUnread: 'Mark as unread', toArchive: 'Archive', fromArchive: 'Unarchive',
     deleteChat: 'Delete chat', leave: 'Leave', alsoFor: 'Also delete for', select: 'Select', selected: 'selected', gifs: 'GIFs', recording: 'Recording…', micDenied: 'No access to the microphone',
     connecting: 'Connecting…', draft: 'Draft', pinnedMsg: 'Pinned message', play: 'Play',
@@ -132,7 +134,9 @@ function wrap(type, inner, e, raw) {
     case 'spoiler': return `<span class="spoiler" title="${t('spoiler')}">${inner}</span>`;
     case 'text_url': case 'url': { const h = linkHref(type === 'url' ? raw : e.url); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner; }
     case 'email': return `<a href="mailto:${esc(raw)}">${inner}</a>`;
-    case 'mention': case 'mention_name': case 'hashtag': return `<span class="mention">${inner}</span>`;
+    case 'mention': return `<span class="mention" data-user="${esc(raw.replace(/^@/, ''))}">${inner}</span>`;
+    case 'mention_name': return `<span class="mention" data-peer="${esc(e.url || '')}">${inner}</span>`;
+    case 'hashtag': return `<span class="mention" data-tag="${esc(raw)}">${inner}</span>`;
   }
   return inner;
 }

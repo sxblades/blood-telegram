@@ -230,7 +230,7 @@ function chatRow(d) {
   const draft = st.open !== k && drafts()[k];
   const sub = typing ? `<span class="mention">${t('typing')}</span>` : draft ? `<span class="draft">${t('draft')}: </span>${esc(draft.replace(/\s+/g, ' '))}` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
   const checks = top?.out && k !== st.me ? (top.id <= d.read_outbox_max_id ? '✓✓ ' : '✓ ') : '';
-  const badge = d.unread ? `<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
+  const badge = d.unread ? `<span class="badges">${d.mentions ? '<span class="badge at">@</span>' : ''}<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span></span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
   return `<li class="row ${st.open === k ? 'on' : ''}" data-k="${esc(k)}">${avatar(k)}
     <span class="name">${esc(nameOf(k))}${p?.verified ? '<span class="verified">✔</span>' : ''}${d.muted ? '<span class="ico">🔇</span>' : ''}</span>
     <span class="time">${checks}${top ? ui.listTime(top.date) : ''}</span><span class="sub">${sub}</span>${badge}</li>`;
@@ -384,6 +384,7 @@ function wireMsg(li) {
   li.ondblclick = () => startReply(id);
   for (const sp of li.querySelectorAll('.spoiler')) sp.onclick = () => sp.classList.add('show');
   const q = li.querySelector('.quote'); if (q) q.onclick = () => jumpTo(Number(q.dataset.to));
+  for (const mm of li.querySelectorAll('.mention[data-peer], .mention[data-user], .mention[data-tag]')) mm.onclick = (e) => { if (st.selected) return; e.stopPropagation(); onMentionClick(mm); };
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
   for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
@@ -487,12 +488,12 @@ async function markRead() {
   const k = st.open, d = st.dialogs.get(k);
   if (!k || !d || !d.unread || document.hidden) return;
   const max = sorted(k).at(-1)?.id || d.top_message;
-  d.unread = 0; renderChats(); updateJump();
+  d.unread = 0; d.mentions = 0; renderChats(); updateJump();
   await tg.readHistory(core, s, peer(k) || { is_self: true }, max).catch(() => {});
 }
 
 // ---------- context menu and actions ----------
-function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu']) $(id).hidden = true; }
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu', 'mention-pop']) $(id).hidden = true; }
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
   const own = m.out;
@@ -585,9 +586,11 @@ async function toggleReaction(id, emoji) {
 function grow() { const ta = $('text'); ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; updateSendButton(); }
 async function send() {
   const k = st.open, raw = $('text').value; if (!k || !raw.trim()) return;
-  const { text, entities } = ui.parseMarkdown(raw.trim());
+  const { text, entities: ents0 } = ui.parseMarkdown(raw.trim());
+  // [Name](tg://user?id=42), as the @ picker inserts it, mentions a user without a username.
+  const entities = ents0.map((e) => { const m = e.type === 'text_url' && /^tg:\/\/user\?id=(\d+)$/.exec(e.url); const u = m && peer('u' + m[1]); return u ? { ...e, type: 'mention_name', url: `${u.id}:${u.access_hash}` } : e; });
   const p = peer(k) || { is_self: true };
-  $('text').value = ''; grow(); saveDraft(k, '');
+  $('text').value = ''; grow(); saveDraft(k, ''); $('mention-pop').hidden = true;
   if (st.edit) {
     const id = st.edit; st.edit = null; showBar();
     try { applyEvents(await tg.editText(core, s, p, id, text, entities)); } catch (err) { toast(err.message); }
@@ -649,7 +652,7 @@ function applyEvents(ev, pushed = false) {
       if (e.msg.peer === st.open) redraw = true; list = true;
     } else if (e.kind === 'delete') removeMessages(e.peer || null, e.ids);
     else if (e.kind === 'read_out') { const d = st.dialogs.get(e.peer); if (d) { d.read_outbox_max_id = Math.max(d.read_outbox_max_id, e.max_id); list = true; if (e.peer === st.open) redraw = true; } }
-    else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; list = true; } }
+    else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; d.mentions = 0; list = true; } }
     else if (e.kind === 'typing') {
       clearTimeout(st.typing.get(e.peer)?.timer);
       st.typing.set(e.peer, { from: e.from || e.peer, timer: setTimeout(() => { st.typing.delete(e.peer); renderChats(); if (st.open === e.peer) renderHead(); }, 6000) });
@@ -783,14 +786,59 @@ async function setMuted(k, on) {
 }
 function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
 
+// ---------- @ mentions ----------
+async function members(k) {
+  if (st.members?.[k]) return st.members[k];
+  const f = await tg.fullChat(core, s, peer(k)); addPeers(f.peers);
+  (st.members ||= {})[k] = f.keys.filter((x) => x !== st.me);
+  return st.members[k];
+}
+async function mentionPicker() {
+  const ta = $('text'), pop = $('mention-pop'), k = st.open;
+  const before = ta.value.slice(0, ta.selectionStart ?? ta.value.length);
+  const m = /(^|\s)@([\p{L}\p{N}_]*)$/u.exec(before);
+  if (!k || k[0] === 'u' || !m) { pop.hidden = true; return; }
+  const q = m[2].toLowerCase();
+  let list; try { list = await members(k); } catch { pop.hidden = true; return; }
+  const hits = list.filter((x) => { const p = peer(x); return (p?.username || '').toLowerCase().startsWith(q) || nameOf(x).toLowerCase().split(/\s+/).some((w) => w.startsWith(q)); }).slice(0, 6);
+  if (!hits.length) { pop.hidden = true; return; }
+  pop.innerHTML = hits.map((x) => `<div class="row" data-k="${esc(x)}">${avatar(x)}<span class="name">${esc(nameOf(x))}</span><span></span><span class="sub">${peer(x)?.username ? '@' + esc(peer(x).username) : ''}</span><span></span></div>`).join('');
+  pop.hidden = false; fillAvatars(pop);
+  for (const r of pop.querySelectorAll('.row')) r.onmousedown = r.onclick = (e) => {
+    e.preventDefault();
+    const p = peer(r.dataset.k), at = before.length - m[2].length - 1;
+    const ins = p.username ? `@${p.username} ` : `[${nameOf(r.dataset.k)}](tg://user?id=${p.id}) `;
+    ta.value = ta.value.slice(0, at) + ins + ta.value.slice(before.length);
+    const pos = at + ins.length; ta.setSelectionRange?.(pos, pos); pop.hidden = true; ta.focus(); grow();
+  };
+}
+function onMentionClick(el) {
+  if (el.dataset.peer) { if (peer(el.dataset.peer)) openChat(el.dataset.peer); return; }
+  if (el.dataset.user) { const u = [...st.peers.values()].find((p) => p.username?.toLowerCase() === el.dataset.user.toLowerCase()); if (u) openChat(u.key); else { $('search').value = '@' + el.dataset.user; runSearch(el.dataset.user); } return; }
+  if (el.dataset.tag) { $('search').value = el.dataset.tag; runSearch(el.dataset.tag); }
+}
+function muteMenu(k, x, y) {
+  const d = st.dialogs.get(k), ctx = $('ctx');
+  const opts = [['mute1h', 3600], ['mute8h', 8 * 3600], ['mute2d', 2 * 86400], ['muteForever', 0]];
+  ctx.innerHTML = (d?.muted ? `<button data-m="-1">🔔 ${t('unmute')}</button>` : '') + opts.map(([l, sec]) => `<button data-m="${sec}">🔕 ${t(l)}</button>`).join('');
+  ctx.hidden = false; ctx.style.left = x + 'px'; ctx.style.top = y + 'px';
+  for (const b of ctx.querySelectorAll('[data-m]')) b.onclick = async () => {
+    closePopups(); const sec = Number(b.dataset.m);
+    try {
+      await tg.mute(core, s, peer(k), sec < 0 ? 0 : sec === 0 ? 2147483647 : Math.floor(Date.now() / 1000) + sec);
+      if (d) { d.muted = sec >= 0; d.muteUntil = sec > 0 ? Date.now() + sec * 1000 : 0; } renderChats(); updateMuteButton(); toast(t(sec < 0 ? 'unmute' : opts.find((o) => o[1] === sec)[0]));
+    } catch (err) { toast(err.message); }
+  };
+}
+
 // ---------- chat list menu ----------
 function chatCtx(k, x, y) {
   const d = st.dialogs.get(k); if (!d) return;
   const p = peer(k) || { is_self: true };
   const items = [
     [d.pinned ? 'unpin' : 'pin', '📌', async () => { await tg.pinChat(core, s, p, !d.pinned); d.pinned = !d.pinned; }],
-    [d.unread ? 'markRead' : 'markUnread', '✓', async () => { if (d.unread) { await tg.readHistory(core, s, p, d.top_message); d.unread = 0; } else { await tg.markUnread(core, s, p, true); d.unread = Math.max(1, d.unread); } }],
-    ...(k !== st.me ? [[d.muted ? 'unmute' : 'mute', '🔔', () => setMuted(k, !d.muted)]] : []),
+    [d.unread ? 'markRead' : 'markUnread', '✓', async () => { if (d.unread) { await tg.readHistory(core, s, p, d.top_message); d.unread = 0; d.mentions = 0; } else { await tg.markUnread(core, s, p, true); d.unread = Math.max(1, d.unread); } }],
+    ...(k !== st.me ? [[d.muted ? 'unmute' : 'mute', '🔔', () => d.muted ? setMuted(k, false) : muteMenu(k, Number(ctx.style.left.replace('px', '')) || 10, Number(ctx.style.top.replace('px', '')) || 10)]] : []),
     ...(k !== st.me ? [[d.folder === 1 ? 'fromArchive' : 'toArchive', '🗄', async () => { await tg.archiveChat(core, s, p, d.folder !== 1); d.folder = d.folder === 1 ? 0 : 1; st.folderCount[1] = [...st.dialogs.values()].filter((z) => z.folder === 1).length; }]] : []),
     [k[0] === 'u' ? 'deleteChat' : 'leave', '🗑', () => confirmDeleteChat(k)],
   ];
@@ -1115,7 +1163,7 @@ function wire() {
     if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
-  $('text').oninput = () => { grow(); updateSendButton(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
   $('attach-btn').onclick = () => $('file').click();
   $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; attach(f); };
   $('chat').ondragover = (e) => { e.preventDefault(); };
