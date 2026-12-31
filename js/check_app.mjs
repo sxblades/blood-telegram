@@ -1384,6 +1384,14 @@ await until('private again', () => !world.channels.get(400n).username && !T.app.
 check('make it private again', !T.app.st.peers.get('h400').username);
 $('info').hidden = true;
 
+// topics in a basic group: it is upgraded to a supergroup first, then split into topics
+await T.app.openChat('c9'); T.app.showInfo();
+await until('topics switch', () => $('tg-forum') && !$('tg-forum').checked);
+$('tg-forum').checked = true; $('tg-forum').dispatchEvent(new w.Event('change'));
+await until('upgraded with topics', () => world.migrated && world.channels.get(world.migrated).forum === true && T.app.st.open === 'h' + world.migrated);
+await until('new forum topics', () => $$('#msgs .row.topic').length === 1);
+check('turning topics on upgrades the group and opens its topics', world.chats.get(9n).migratedTo === world.migrated && !T.app.st.dialogs.has('c9') && T.app.st.dialogs.has('h' + world.migrated));
+
 // the owner deletes a supergroup for everyone, after ticking that it can't be undone
 await T.app.openChat('h400', { topic: 1 }); T.app.showInfo();
 await until('delete group button', () => $('adm-delete'));

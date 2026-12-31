@@ -481,6 +481,16 @@ export class FakeWorld {
         const users = [...new Set(list.flatMap((e) => [e.user_id, e.action.new_participant?.user_id].filter(Boolean)))];
         return { _: 'channels.adminLogResults', events: list.map((e) => ({ _: 'channelAdminLogEvent', ...e })), chats: [this.chatTL(key)], users: users.map((u) => this.userTL(u)) };
       }
+      case 'channels.toggleForum': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); if (!c.megagroup) return { error: [400, 'CHAT_NOT_MEGAGROUP'] }; c.forum = !!q.enabled; return this.chatUpdates(key); }
+      case 'messages.migrateChat': {
+        const old = this.chats.get(q.chat_id); if (!old) return { error: [400, 'CHAT_ID_INVALID'] };
+        const id = 600n + BigInt(this.channels.size), d = this.dialogs.get('c' + q.chat_id);
+        this.channels.set(id, { title: old.title, hash: 6060n, megagroup: true, creator: true, users: (old.users || [SELF, 42n, 43n]).slice(), members: (old.users || [SELF, 42n, 43n]).length });
+        this.dialogs.set('h' + id, { msgs: [], unread: 0, ...(d ? { folder: d.folder } : {}) }); this.channelNext.set('h' + id, 1);
+        if (d) d.msgs.push({ id: this.newId('c' + q.chat_id), from: 'u' + SELF, out: true, service: { _: 'messageActionChatMigrateTo', channel_id: id }, date: this.now() });
+        old.migratedTo = id; this.migrated = id;
+        return { _: 'updates', updates: [], users: [], chats: [this.chatTL('c' + q.chat_id), this.chatTL('h' + id)], date: this.now(), seq: 0 };
+      }
       case 'channels.deleteChannel': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); if (!c.creator) return { error: [403, 'CHAT_ADMIN_REQUIRED'] }; this.dialogs.delete(key); this.channels.delete(BigInt(key.slice(1))); this.deletedChats = (this.deletedChats || 0) + 1; return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'messages.deleteChat': { this.dialogs.delete('c' + q.chat_id); this.chats.delete(q.chat_id); this.deletedChats = (this.deletedChats || 0) + 1; return { _: 'boolTrue' }; }
       case 'channels.getGroupsForDiscussion': return { _: 'messages.chats', chats: [...this.channels].filter(([, c]) => c.megagroup && !c.left).map(([id]) => this.chatTL('h' + id)) };

@@ -2168,3 +2168,19 @@ pub fn req_delete_chat(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
     else { tgproto.tl.fns.MessagesDeleteChat { chat_id: id }.write(mut b) }
     vec_of(move b)
 }
+
+// ---------- topics on, and upgrading a basic group ----------
+
+/// Splits a supergroup into topics (or back), with the topics as a list over the chat (tabs off, sidebar off).
+pub fn req_toggle_forum(id: i64, access_hash: i64, on: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsToggleForum { channel: input_channel(id, access_hash), enabled: on, tabs: false, sidebar: false }.write(mut b)
+    vec_of(move b)
+}
+
+/// Upgrades a basic group to a supergroup; the answer's chats hold the new supergroup.
+pub fn req_migrate_chat(chat_id: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesMigrateChat { chat_id }.write(mut b)
+    vec_of(move b)
+}

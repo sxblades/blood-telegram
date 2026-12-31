@@ -388,6 +388,15 @@ export async function clearHistory(core, s, peer, { revoke = false, maxId = 0 } 
     if (off <= 0) return;
   }
 }
+/// Topics on (or off) in a supergroup.
+export async function setForum(core, s, peer, on) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_forum(BigInt(peer.id), BigInt(peer.access_hash || 0), on ? 1 : 0, a, b))));
+}
+/// Upgrades a basic group to a supergroup: { peer (the new supergroup), events }.
+export async function upgradeGroup(core, s, peer) {
+  const ev = events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_migrate_chat(BigInt(peer.id), a, b))));
+  return { ...ev, peer: (ev.peers || []).find((p) => p.kind === 'channel') || null };
+}
 /// Deletes a group or channel I created, for all its members.
 export async function deleteForAll(core, s, peer) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_delete_chat(...peerArgs(peer), a, b)));

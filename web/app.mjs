@@ -1815,12 +1815,25 @@ function addChatToggles(panel, k, f) {
   const sw = (id, label, note, on) => `<label class="item"><span class="k">${label}<small>${note}</small></span><input type="checkbox" class="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
   box.innerHTML = sw('tg-nofwd', t('restrictSaving'), t('restrictSavingNote'), p.noforwards)
     + (p.broadcast ? sw('tg-sign', t('signMessages'), t('signMessagesNote'), p.signatures) : '')
-    + (mega ? sw('tg-history', t('historyNew'), t('historyNewNote'), !f.hidden_prehistory) : '');
+    + (mega ? sw('tg-history', t('historyNew'), t('historyNewNote'), !f.hidden_prehistory) : '')
+    + (!p.broadcast && (mega || p.creator) ? sw('tg-forum', t('topicsOn'), t(mega ? 'topicsOnNote' : 'topicsUpgradeNote'), !!p.forum) : '');
   panel.querySelector('.panel').append(box);
   const wireSw = (id, run) => { const b = box.querySelector('#' + id); if (!b) return; b.onchange = async () => { b.disabled = true; try { const ev = await run(b.checked); if (ev?.peers) addPeers(ev.peers); } catch (err) { b.checked = !b.checked; toast(err.message); } b.disabled = false; }; };
   wireSw('tg-nofwd', async (on) => { const ev = await tg.setNoForwards(core, s, p, on); peer(k).noforwards = on; return ev; });
   wireSw('tg-sign', async (on) => { const ev = await tg.setSignatures(core, s, p, on); peer(k).signatures = on; return ev; });
   wireSw('tg-history', async (visible) => { const ev = await tg.setPrehistoryHidden(core, s, p, !visible); f.hidden_prehistory = !visible; return ev; });
+  wireSw('tg-forum', async (on) => {
+    let target = p, key = k;
+    if (!mega) { // topics need a supergroup: upgrade this group first, as Telegram does
+      const up = await tg.upgradeGroup(core, s, p); addPeers(up.peers || []);
+      if (!up.peer) throw new Error('CHAT_NOT_MEGAGROUP');
+      target = peer(up.peer.key) || up.peer; key = up.peer.key;
+      const d = st.dialogs.get(k); if (d) { st.dialogs.delete(k); st.dialogs.set(key, { ...d, peer: key, top: null, top_message: 0, unread: 0 }); }
+    }
+    const ev = await tg.setForum(core, s, target, on); addPeers(ev.peers || []); peer(key).forum = on;
+    $('info').hidden = true; renderChats(); openChat(key);
+    return ev;
+  });
 }
 
 // ---------- shared media in the info panel ----------

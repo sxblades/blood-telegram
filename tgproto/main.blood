@@ -979,6 +979,12 @@ pub fn tg_req_update_chat_username(id: i64, access_hash: i64, name: [u8], mut ou
 @export("tg_req_delete_chat")
 pub fn tg_req_delete_chat(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_delete_chat(kind, id, access_hash), mut out) }
 
+@export("tg_req_toggle_forum")
+pub fn tg_req_toggle_forum(id: i64, access_hash: i64, on: u32, mut out: [u8]) -> i32 { put_out(req_toggle_forum(id, access_hash, on != 0), mut out) }
+
+@export("tg_req_migrate_chat")
+pub fn tg_req_migrate_chat(chat_id: i64, mut out: [u8]) -> i32 { put_out(req_migrate_chat(chat_id), mut out) }
+
 pub fn main() -> u8 {
     0
 }
