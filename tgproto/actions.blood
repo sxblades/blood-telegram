@@ -1553,3 +1553,13 @@ pub fn req_send_reply_in(kind: u32, id: i64, access_hash: i64, text: str, random
     tgproto.tl.fns.MessagesSendMessage { peer: input_peer(kind, id, access_hash), reply_to: .Some(rt), message: text.clone(), random_id, entities: entities_in(entities) }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- saved GIFs ----------
+
+/// Adds a GIF the server already has to my saved GIFs, or takes it out with unsave.
+pub fn req_save_gif(doc_id: i64, doc_hash: i64, file_reference: [u8], unsave: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let doc = tgproto.tl.enums.InputDocument.InputDocument(tgproto.tl.types.InputDocument { id: doc_id, access_hash: doc_hash, file_reference: file_reference.to_vec() })
+    tgproto.tl.fns.MessagesSaveGif { id: doc, unsave }.write(mut b)
+    vec_of(move b)
+}

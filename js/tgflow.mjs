@@ -381,6 +381,10 @@ export async function deleteChat(core, s, peer, revoke = false) {
 export async function savedGifs(core, s) {
   return json(core, core.e.tg_gifs_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_saved_gifs(a, b))));
 }
+/// Saves a GIF (a media object from the views) to my GIFs, or removes it with unsave: true.
+export async function saveGif(core, s, doc, unsave = false) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_save_gif(BigInt(doc.id), BigInt(doc.access_hash), ...core.put(hexBytes(doc.file_reference)), unsave ? 1 : 0, a, b)));
+}
 /// Uploads a recording and sends it as a voice message.
 /// A new poll: { question, answers: [text], multiple, quiz, correct (index), public }.
 export async function sendPoll(core, s, peer, { question, answers, multiple = false, quiz = false, correct = 0, public: pub = false }, { replyTo = 0 } = {}) {

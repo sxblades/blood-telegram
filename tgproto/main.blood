@@ -823,6 +823,9 @@ pub fn tg_req_search_from(kind: u32, id: i64, access_hash: i64, q: [u8], from_ki
 @export("tg_req_send_reply_in")
 pub fn tg_req_send_reply_in(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, reply_to: i32, entities: [u8], rkind: u32, rid: i64, rhash: i64, mut out: [u8]) -> i32 { put_out(req_send_reply_in(kind, id, access_hash, utf8(text), random_id, reply_to, utf8(entities), rkind, rid, rhash), mut out) }
 
+@export("tg_req_save_gif")
+pub fn tg_req_save_gif(doc_id: i64, doc_hash: i64, file_reference: [u8], unsave: u32, mut out: [u8]) -> i32 { put_out(req_save_gif(doc_id, doc_hash, file_reference, unsave != 0), mut out) }
+
 pub fn main() -> u8 {
     0
 }

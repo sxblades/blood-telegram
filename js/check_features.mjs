@@ -145,6 +145,11 @@ check('a member\'s messages with words', (await tg.searchFrom(core, s, team, P('
 await tg.sendText(core, s, P('u43'), 'отвечаю лично', { replyTo: 12, replyPeer: team });
 const priv = (await tg.history(core, s, P('u43'), { limit: 1 })).messages[0];
 check('reply privately to a group message', priv.text === 'отвечаю лично' && priv.reply_to === 12 && priv.reply_peer === 'c9');
+const gifs0 = await tg.savedGifs(core, s);
+await tg.saveGif(core, s, gifs0[0], true);
+check('remove a saved GIF', (await tg.savedGifs(core, s)).length === gifs0.length - 1);
+await tg.saveGif(core, s, gifs0[0]);
+check('save a GIF again, first in the list', (await tg.savedGifs(core, s))[0].id === gifs0[0].id);
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

@@ -902,7 +902,7 @@ function showCtx(id, x, y) {
   const sel = (globalThis.getSelection?.()?.toString() || '').trim();
   st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
-  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' ? [['saveGif', '🎞']] : []), ['forward', '↪'], ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button class="more" data-more aria-label="${t('allReactions')}">⌄</button></div>` +
@@ -931,7 +931,7 @@ function showCtx(id, x, y) {
       };
     }).catch(() => {});
   }
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, saveGif: saveGifFrom, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;
@@ -1661,6 +1661,10 @@ async function deleteSelected() {
 }
 
 // ---------- GIFs ----------
+async function saveGifFrom(id) {
+  const md = cache(st.open).byId.get(id)?.media; if (!md) return;
+  try { await tg.saveGif(core, s, md); delete $('gif-grid').dataset.loaded; toast(t('gifSaved')); } catch (err) { toast(err.message); }
+}
 async function showGifs() {
   const grid = $('gif-grid');
   if (grid.dataset.loaded) return;
@@ -1671,6 +1675,7 @@ async function showGifs() {
     for (const g of gifs) {
       const b = document.createElement('button'); b.textContent = 'GIF';
       b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, g, { replyTo: replyTarget() })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+      b.oncontextmenu = async (e) => { e.preventDefault(); try { await tg.saveGif(core, s, g, true); b.remove(); toast(t('removeGif')); } catch (err) { toast(err.message); } };
       grid.append(b);
       media.document(g).then((bytes) => { b.innerHTML = `<video src="${URL.createObjectURL(new Blob([bytes], { type: g.mime || 'video/mp4' }))}" autoplay loop muted playsinline></video>`; }).catch(() => {});
     }

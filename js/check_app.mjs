@@ -628,6 +628,16 @@ check('the private reply quotes the group message', world.dialogs.get('u42').msg
 await until('quote shows the group', () => bubbles().at(-1).querySelector('.quote')?.textContent.includes('Team'));
 check('the bubble shows where the quoted message is', true);
 
+// save a GIF from a message to my GIFs
+world.savedGifIds = [];
+await T.app.openChat('u43');
+await until('linus gif', () => $('msgs').querySelector('[data-id="21"]'));
+T.app.showCtx(21, 10, 10);
+check('a GIF message offers Save GIF', $('ctx').querySelector('[data-a="saveGif"]'));
+click($('ctx').querySelector('[data-a="saveGif"]'));
+await until('gif saved', () => world.savedGifIds[0] === 4002n);
+check('Save GIF adds it to my GIFs', true);
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

@@ -478,7 +478,13 @@ export class FakeWorld {
       case 'messages.deleteHistory': { const k = this.keyOf(q.peer); this.dialogs.delete(k); this.lastRevoke = q.revoke; return { _: 'messages.affectedHistory', pts: 1, pts_count: 1, offset: 0 }; }
       case 'channels.leaveChannel': { this.dialogs.delete(this.keyOf(q.channel)); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'messages.deleteChatUser': if (q.user_id._ === 'inputUser') { const c = this.chats.get(q.chat_id); c.users = (c.users || [SELF, 42n, 43n]).filter((u) => u !== q.user_id.user_id); return this.chatUpdates('c' + q.chat_id); } { this.dialogs.delete('c' + q.chat_id); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
-      case 'messages.getSavedGifs': return { _: 'messages.savedGifs', hash: 0n, gifs: [this.docX(4002n, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]).document] };
+      case 'messages.getSavedGifs': return { _: 'messages.savedGifs', hash: 0n, gifs: (this.savedGifIds ||= [4002n]).map((id) => this.docX(id, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]).document) };
+      case 'messages.saveGif': {
+        const ids = (this.savedGifIds ||= [4002n]), id = q.id.id;
+        if (!this.files.has(String(id))) return { error: [400, 'DOCUMENT_INVALID'] };
+        this.savedGifIds = q.unsave ? ids.filter((x) => x !== id) : [id, ...ids.filter((x) => x !== id)];
+        return { _: 'boolTrue' };
+      }
       case 'messages.sendVote': {
         const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.msg_id); const p = m.poll;
         if (p.chosen !== null) p.votes[p.chosen]--;
