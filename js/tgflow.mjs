@@ -297,6 +297,20 @@ export async function catchUp(core, s, state) {
 }
 
 /// The newest pinned message of a chat, or null.
+/// All pinned messages, newest first.
+export async function pinnedAll(core, s, peer, limit = 100) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_pinned_n(...peerArgs(peer), limit, a, b)))).messages;
+}
+/// Unpins every message in the chat, repeating while the server says there is more.
+export async function unpinAll(core, s, peer) {
+  for (let i = 0; i < 20; i++) { const r = await s.invoke(build(core, (a, b) => core.e.tg_req_unpin_all(...peerArgs(peer), a, b))); if (core.e.tg_affected_offset(...core.put(r)) <= 0) { core.release(); break; } core.release(); }
+}
+/// {report_spam, add_contact, block_contact, share_contact, autoarchived}: the bar over a chat with someone new.
+export async function peerSettings(core, s, peer) {
+  return json(core, core.e.tg_peer_settings_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_peer_settings(...peerArgs(peer), a, b))));
+}
+export async function hidePeerSettings(core, s, peer) { await s.invoke(build(core, (a, b) => core.e.tg_req_hide_peer_settings(...peerArgs(peer), a, b))); }
+export async function reportSpam(core, s, peer) { await s.invoke(build(core, (a, b) => core.e.tg_req_report_spam(...peerArgs(peer), a, b))); }
 export async function pinned(core, s, peer) {
   const r = json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_pinned(...peerArgs(peer), a, b))));
   return r.messages[0] || null;

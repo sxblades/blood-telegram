@@ -12252,7 +12252,7 @@ pub struct tgproto.tl.types.UserFull {
     pub unofficial_security_risk: bool = false
     pub id: i64
     pub about: Option<str> = .None
-    pub settings: tgproto.tl.Raw
+    pub settings: tgproto.tl.enums.PeerSettings
     pub personal_photo: Option<tgproto.tl.enums.Photo> = .None
     pub profile_photo: Option<tgproto.tl.enums.Photo> = .None
     pub fallback_photo: Option<tgproto.tl.enums.Photo> = .None
@@ -12362,7 +12362,7 @@ pub fn tgproto.tl.types.UserFull.write_bare(x: tgproto.tl.types.UserFull, mut ou
     if x.about is .Some(v) {
         tgproto.tl.put_string(mut out, v)
     }
-    tgproto.tl.put_raw(mut out, x.settings)
+    x.settings.write(mut out)
     if x.personal_photo is .Some(v) {
         v.write(mut out)
     }
@@ -12503,9 +12503,7 @@ pub fn tgproto.tl.types.UserFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl.ty
         let o_v = r.string()?
         r_about = .Some(move o_v)
     }
-    let s_0 = r.offset()
-    tgproto.tl.enums.PeerSettings.skip(mut r)?
-    let r_settings = r.since(s_0)
+    let r_settings = tgproto.tl.enums.PeerSettings.read(mut r)?
     let r_personal_photo: Option<tgproto.tl.enums.Photo> = .None
     if f_flags & 0x00200000 != 0 {
         let o_v = tgproto.tl.enums.Photo.read(mut r)?
@@ -16453,7 +16451,7 @@ pub fn tgproto.tl.types.UpdateFolderPeers.skip_bare(mut r: tgproto.tl.Reader) fa
 /// `updatePeerSettings` = Update
 pub struct tgproto.tl.types.UpdatePeerSettings {
     pub peer: tgproto.tl.enums.Peer
-    pub settings: tgproto.tl.Raw
+    pub settings: tgproto.tl.enums.PeerSettings
 }
 pub fn tgproto.tl.types.UpdatePeerSettings.write(x: tgproto.tl.types.UpdatePeerSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x6A7E7366)
@@ -16461,13 +16459,11 @@ pub fn tgproto.tl.types.UpdatePeerSettings.write(x: tgproto.tl.types.UpdatePeerS
 }
 pub fn tgproto.tl.types.UpdatePeerSettings.write_bare(x: tgproto.tl.types.UpdatePeerSettings, mut out: std.bytes.Bytes) {
     x.peer.write(mut out)
-    tgproto.tl.put_raw(mut out, x.settings)
+    x.settings.write(mut out)
 }
 pub fn tgproto.tl.types.UpdatePeerSettings.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.UpdatePeerSettings fails { tgproto.tl.Bad } {
     let r_peer = tgproto.tl.enums.Peer.read(mut r)?
-    let s_0 = r.offset()
-    tgproto.tl.enums.PeerSettings.skip(mut r)?
-    let r_settings = r.since(s_0)
+    let r_settings = tgproto.tl.enums.PeerSettings.read(mut r)?
     tgproto.tl.types.UpdatePeerSettings { peer: move r_peer, settings: move r_settings, }
 }
 pub fn tgproto.tl.types.UpdatePeerSettings.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -48277,7 +48273,7 @@ pub fn tgproto.tl.types.UsersUserFull.skip_bare(mut r: tgproto.tl.Reader) fails 
 
 /// `messages.peerSettings` = messages.PeerSettings
 pub struct tgproto.tl.types.MessagesPeerSettings {
-    pub settings: tgproto.tl.Raw
+    pub settings: tgproto.tl.enums.PeerSettings
     pub chats: Vec<tgproto.tl.enums.Chat>
     pub users: Vec<tgproto.tl.enums.User>
 }
@@ -48286,7 +48282,7 @@ pub fn tgproto.tl.types.MessagesPeerSettings.write(x: tgproto.tl.types.MessagesP
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.MessagesPeerSettings.write_bare(x: tgproto.tl.types.MessagesPeerSettings, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.settings)
+    x.settings.write(mut out)
     tgproto.tl.put_vector_len(mut out, x.chats.len())
     for e_0 in x.chats {
         e_0.write(mut out)
@@ -48297,9 +48293,7 @@ pub fn tgproto.tl.types.MessagesPeerSettings.write_bare(x: tgproto.tl.types.Mess
     }
 }
 pub fn tgproto.tl.types.MessagesPeerSettings.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesPeerSettings fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.PeerSettings.skip(mut r)?
-    let r_settings = r.since(s_0)
+    let r_settings = tgproto.tl.enums.PeerSettings.read(mut r)?
     let r_chats: Vec<tgproto.tl.enums.Chat> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {

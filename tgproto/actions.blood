@@ -511,11 +511,63 @@ pub fn difference_json(data: [u8]) -> str fails { ApiError } {
 }
 
 /// The newest pinned message of a chat (messages.search with the pinned filter); the answer is messages.Messages.
-pub fn req_get_pinned(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+pub fn req_get_pinned(kind: u32, id: i64, access_hash: i64) -> Vec<u8> { req_get_pinned_n(kind, id, access_hash, 1) }
+
+/// Up to `limit` pinned messages, newest first.
+pub fn req_get_pinned_n(kind: u32, id: i64, access_hash: i64, limit: i32) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
     let filter = tgproto.tl.enums.MessagesFilter.InputMessagesFilterPinned(tgproto.tl.types.InputMessagesFilterPinned {})
-    tgproto.tl.fns.MessagesSearch { peer: input_peer(kind, id, access_hash), q: "", filter, min_date: 0, max_date: 0, offset_id: 0, add_offset: 0, limit: 1, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
+    tgproto.tl.fns.MessagesSearch { peer: input_peer(kind, id, access_hash), q: "", filter, min_date: 0, max_date: 0, offset_id: 0, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
     vec_of(move b)
+}
+
+/// messages.unpinAllMessages; the answer is messages.affectedHistory (see affected_offset).
+pub fn req_unpin_all(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesUnpinAllMessages { peer: input_peer(kind, id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_report_spam(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesReportSpam { peer: input_peer(kind, id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_get_peer_settings(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetPeerSettings { peer: input_peer(kind, id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_hide_peer_settings(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesHidePeerSettingsBar { peer: input_peer(kind, id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
+
+/// What the bar over a chat with someone new offers.
+@derive(std.Json)
+pub struct VPeerSettings {
+    pub report_spam: bool = false
+    pub add_contact: bool = false
+    pub block_contact: bool = false
+    pub share_contact: bool = false
+    pub autoarchived: bool = false
+}
+
+pub fn peer_settings_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesPeerSettings.read(mut r) catch { e => fail api("messages.PeerSettings decode at ${e.at}, id ${e.id}") }
+    let .MessagesPeerSettings(x) = v
+    let out = VPeerSettings {}
+    let .PeerSettings(ps) = x.settings
+    out.report_spam = ps.report_spam
+    out.add_contact = ps.add_contact
+    out.block_contact = ps.block_contact
+    out.share_contact = ps.share_contact
+    out.autoarchived = ps.autoarchived
+    std.json.encode(out)
 }
 
 // ---------- polls, contacts, groups, members, stickers, profile photo ----------

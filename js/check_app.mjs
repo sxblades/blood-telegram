@@ -192,6 +192,23 @@ check('pin a message for both sides', world.lastPin.oneSide === false);
 T.app.showCtx(9, 10, 10); click($('ctx').querySelector('[data-a="unpinMsg"]'));
 await until('unpinned', () => !world.findMsg('u42', 9).pinned && $('pinned').textContent.includes('Привет из Blood'));
 check('unpin shows the previous pinned message', true);
+// several pinned: the bar counts them (#2 newest), a tap goes to one and shows the next older; ☰ lists them; Unpin all
+T.app.showCtx(9, 10, 10); click($('ctx').querySelector('[data-a="pinMsg"]'));
+await until('pin sheet 2', () => $('pin-opt'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('two pinned', () => $('pinned-n').textContent === ' #2' && !$('pinned-list').hidden);
+check('the bar shows the newest of two pinned as #2', $('pinned').textContent.includes('смотри'));
+click($('pinned').querySelector('.body'));
+await until('next older', () => $('pinned-n').textContent === ' #1');
+check('a tap on the bar shows the next older pinned message', $('pinned').textContent.includes('Привет из Blood'));
+click($('pinned-list'));
+await until('pinned list', () => $('modal').querySelectorAll('.pin-list [data-id]').length === 2);
+check('the list names how many are pinned', /2 закреплённых сообщения/.test($('modal').textContent));
+click($('modal').querySelector('[data-x="all"]'));
+await until('unpin all ask', () => $('modal').textContent.includes('Открепить все закреплённые'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('unpinned all', () => $('pinned').hidden && world.unpinnedAll === 1);
+check('Unpin all clears the bar and every pin', !world.findMsg('u42', 9).pinned && !(world.dialogs.get('u42').msgs.some((m) => m.pinned)));
 $('text').value = '';
 
 // group: authors, document card, download
@@ -1446,6 +1463,40 @@ $('del-sure').checked = true; $('del-sure').dispatchEvent(new w.Event('change'))
 click($('modal').querySelector('[data-x="ok"]'));
 await until('group deleted', () => world.deletedChats === 1 && !row('Blood Dev') && !T.app.st.dialogs.has('h400'));
 check('delete a group I own for everyone', $('info').hidden && !$('empty').hidden);
+
+// a chat with someone new: Report spam / Add to contacts bar; reporting also blocks; ✕ hides it for good
+world.users.set(46n, { first: 'Crypto', last: 'Offer', hash: 4646n, status: 'offline' });
+(world.peerSettings ||= new Map()).set('u46', { report_spam: true, add_contact: true, block_contact: true });
+world.incoming('u46', { id: 960, from: 'u46', text: 'Выгодное предложение', date: 1767600000 });
+dc.push(encode({ _: 'updates', updates: [{ _: 'updateNewMessage', message: world.msgTL('u46', world.dialogs.get('u46').msgs.at(-1)), pts: 1, pts_count: 1 }], users: [world.userTL(46n)], chats: [], date: 1, seq: 0 }));
+await until('new chat in list', () => $$('#chats .row').some((r) => r.textContent.includes('Crypto Offer')));
+await T.app.openChat('u46');
+await until('peer bar', () => !$('peer-bar').hidden);
+check('a chat with a stranger offers Report spam and Add to contacts', !$('pb-spam').hidden && !$('pb-add').hidden && $('pb-block').hidden);
+click($('pb-spam'));
+await until('report sheet', () => $('rs-block'));
+check('reporting a user offers to block them too', $('rs-block').checked);
+click($('modal').querySelector('[data-x="ok"]'));
+await until('reported', () => (world.reported || []).includes('u46') && $('peer-bar').hidden);
+check('report spam sends the report and blocks the user', world.blockedSet.has(46n));
+(world.peerSettings ||= new Map()).set('u46', { add_contact: true, block_contact: true });
+await T.app.openChat('u42'); await T.app.openChat('u46');
+await until('peer bar again', () => !$('peer-bar').hidden && !$('pb-block').hidden);
+click($('pb-close'));
+await until('bar hidden', () => $('peer-bar').hidden && !world.peerSettings.has('u46'));
+check('✕ hides the bar on the server too', true);
+await T.app.openChat('u42');
+await until('no bar for a contact', () => $('peer-bar').hidden);
+
+// the Blood look is the default theme and can be picked again in Settings
+await T.app.showSettings('general');
+const bloodR = $$('#settings [name="theme"]').find((r) => r.value === 'blood');
+check('Settings offer the Blood theme first', bloodR && $$('#settings [name="theme"]')[0] === bloodR);
+const themeBefore = JSON.parse(w.localStorage.getItem('blood-telegram:prefs')).theme;
+click(bloodR); bloodR.dispatchEvent(new w.Event('change'));
+check('the Blood theme applies', w.document.documentElement.dataset.theme === 'blood' && w.getComputedStyle(w.document.documentElement).getPropertyValue('--bg').trim() === '#0a0a0b');
+const back = $$('#settings [name="theme"]').find((r) => r.value === themeBefore); click(back); back.dispatchEvent(new w.Event('change'));
+$('settings').hidden = true;
 
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };

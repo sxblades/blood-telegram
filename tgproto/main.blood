@@ -475,6 +475,27 @@ pub fn tg_difference_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_get_pinned")
 pub fn tg_req_get_pinned(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_pinned(kind, id, access_hash), mut out) }
 
+@export("tg_req_get_pinned_n")
+pub fn tg_req_get_pinned_n(kind: u32, id: i64, access_hash: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_get_pinned_n(kind, id, access_hash, limit), mut out) }
+
+@export("tg_req_unpin_all")
+pub fn tg_req_unpin_all(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_unpin_all(kind, id, access_hash), mut out) }
+
+@export("tg_req_report_spam")
+pub fn tg_req_report_spam(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_report_spam(kind, id, access_hash), mut out) }
+
+@export("tg_req_get_peer_settings")
+pub fn tg_req_get_peer_settings(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_peer_settings(kind, id, access_hash), mut out) }
+
+@export("tg_req_hide_peer_settings")
+pub fn tg_req_hide_peer_settings(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_hide_peer_settings(kind, id, access_hash), mut out) }
+
+@export("tg_peer_settings_json")
+pub fn tg_peer_settings_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = peer_settings_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 @export("tg_req_send_vote")
 pub fn tg_req_send_vote(kind: u32, id: i64, access_hash: i64, msg_id: i32, options: [u8], mut out: [u8]) -> i32 { put_out(req_send_vote(kind, id, access_hash, msg_id, utf8(options)), mut out) }
 

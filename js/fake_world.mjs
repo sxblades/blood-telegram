@@ -465,6 +465,18 @@ export class FakeWorld {
       }
       case 'messages.setTyping': (this.actions ||= []).push(q.action._); return ok;
       case 'messages.saveDraft': { const d = this.ensureDialog(this.keyOf(q.peer)); d.draft = q.message || ''; return ok; }
+      case 'messages.unpinAllMessages': {
+        const k = this.keyOf(q.peer), d = this.dialogs.get(k); let n = 0;
+        for (const m of d?.msgs || []) if (m.pinned) { m.pinned = false; n++; }
+        this.unpinnedAll = (this.unpinnedAll || 0) + 1;
+        return { _: 'messages.affectedHistory', pts: 1, pts_count: n, offset: 0 };
+      }
+      case 'messages.getPeerSettings': {
+        const k = this.keyOf(q.peer), ps = (this.peerSettings ||= new Map()).get(k) || {};
+        return { _: 'messages.peerSettings', settings: { _: 'peerSettings', ...ps }, chats: [], users: k[0] === 'u' ? [this.userTL(BigInt(k.slice(1)))] : [] };
+      }
+      case 'messages.hidePeerSettingsBar': { (this.peerSettings ||= new Map()).delete(this.keyOf(q.peer)); return ok; }
+      case 'messages.reportSpam': { const k = this.keyOf(q.peer); (this.reported ||= []).push(k); (this.peerSettings ||= new Map()).delete(k); return ok; }
       case 'messages.updatePinnedMessage': {
         const k = this.keyOf(q.peer), m = this.findMsg(k, q.id); if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };
         m.pinned = !q.unpin; this.lastPin = { silent: !!q.silent, oneSide: !!q.pm_oneside };

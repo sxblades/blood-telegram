@@ -22,10 +22,12 @@ const WS = T.WebSocket || globalThis.WebSocket;
 const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 
 let core, s, media, session;
-const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, suggestStickers: true, loopStickers: true,
+const prefs = { theme: 'blood', accent: '#dc143c', fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, suggestStickers: true, loopStickers: true,
   // Automatic download per kind of chat (u private, g groups, c channels): photos, and GIFs with video previews.
   auto: { u: { photo: true, video: true }, g: { photo: true, video: true }, c: { photo: true, video: true } }, autoplayGif: true,
   ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
+// Settings saved before the Blood look came back get it once; a theme picked after that is kept.
+if (!prefs.design) { prefs.theme = 'blood'; prefs.accent = '#dc143c'; prefs.design = 2; }
 const st = {
   me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, syncedDraft: {}, scopes: [0, 1, 2].map(() => ({ mute_until: 0, previews: true })), folderCount: { 1: 0 }, more: { 0: true, 1: true },
   folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
@@ -45,7 +47,7 @@ function renderEmoji() {
 function savePrefs() { localStorage.setItem(PREFS, JSON.stringify(prefs)); applyPrefs(); }
 function applyPrefs() {
   const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = prefs.theme === 'blood' ? 'blood' : dark ? 'dark' : 'light';
   document.documentElement.style.setProperty('--accent', prefs.accent);
   document.documentElement.style.setProperty('--fs', prefs.fs + 'px');
   const rs = document.documentElement.style;
@@ -450,6 +452,7 @@ async function openChat(k, { around = 0, topic = 0 } = {}) {
   $('pinned').hidden = true; $('sched-btn').hidden = true;
   loadScheduled(k);
   loadPinned(k);
+  loadPeerBar(k);
   st.open = k; st.reply = null; st.replyPeer = null; st.edit = null; st.selected = null; showBar(); $('select-bar').hidden = true; $('msgs').classList.remove('selecting');
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
@@ -839,15 +842,75 @@ async function downloadDoc(id) {
   } catch (err) { toast(err.message); }
 }
 
-/// The newest pinned message in the bar above the chat.
+/// The pinned messages in the bar above the chat: a tap goes to the one shown and then shows the next older one;
+/// with several, "#n" counts from the oldest and ☰ lists them all.
 function loadPinned(k) {
-  return tg.pinned(core, s, peer(k) || { is_self: true }).then((m) => {
+  return tg.pinnedAll(core, s, peer(k) || { is_self: true }, 50).then((list) => {
     if (st.open !== k) return;
-    if (!m) { $('pinned').hidden = true; return; }
-    cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
-    $('pinned').hidden = false; $('pinned').querySelector('.body span').textContent = ui.previewText(m);
-    $('pinned').onclick = () => jumpTo(m.id);
+    st.pins = list; st.pinIdx = 0;
+    for (const m of list) cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
+    renderPinned();
   }).catch(() => {});
+}
+function renderPinned() {
+  const list = st.pins || [], bar = $('pinned');
+  if (!list.length) { bar.hidden = true; return; }
+  const i = Math.min(st.pinIdx || 0, list.length - 1), m = list[i];
+  bar.hidden = false; bar.querySelector('.body > span').textContent = ui.previewText(m);
+  $('pinned-n').textContent = list.length > 1 ? ` #${list.length - i}` : '';
+  $('pinned-list').hidden = list.length < 2;
+  bar.querySelector('.body').onclick = () => { jumpTo(m.id); st.pinIdx = (i + 1) % list.length; renderPinned(); };
+  $('pinned-list').onclick = (e) => { e.stopPropagation(); showPinnedList(); };
+}
+/// Every pinned message of the chat, newest first; Unpin all for those who may pin.
+function showPinnedList() {
+  const k = st.open, list = st.pins || [];
+  const sheet = modal(`<h3>${list.length} ${ui.plural(list.length, 'pinnedP')}</h3><div class="pin-list">${list.map((m) => `<button class="item" data-id="${m.id}"><span class="k">${esc(ui.previewText(m))}<small>${esc(new Date(m.date * 1000).toLocaleString(document.documentElement.lang || 'ru', { dateStyle: 'short', timeStyle: 'short' }))}</small></span></button>`).join('')}</div>
+    <div class="actions">${canPin(k) ? `<button data-x="all" class="danger">${t('unpinAll')}</button>` : ''}<button data-x="close">${t('close')}</button></div>`);
+  sheet.querySelector('[data-x="close"]').onclick = () => { $('modal').hidden = true; };
+  for (const b of sheet.querySelectorAll('[data-id]')) b.onclick = () => { $('modal').hidden = true; jumpTo(Number(b.dataset.id)); };
+  const all = sheet.querySelector('[data-x="all"]');
+  if (all) all.onclick = () => {
+    const c = modal(`<h3>${t('unpinAll')}</h3><p>${t('unpinAllAsk')}</p><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('unpinMsg')}</button></div>`);
+    c.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+    c.querySelector('[data-x="ok"]').onclick = async () => {
+      $('modal').hidden = true;
+      try { await tg.unpinAll(core, s, peer(k) || { is_self: true }); for (const m of cache(k).byId.values()) m.pinned = false; if (st.open === k) { st.pins = []; renderPinned(); } toast(t('unpinAll') + ' ✓'); } catch (err) { toast(friendly(err)); }
+    };
+  };
+}
+
+/// The bar over a chat with someone new: Report spam, Add contact, Block, ✕.
+function loadPeerBar(k) {
+  $('peer-bar').hidden = true;
+  const p = peer(k); if (!p || k === st.me || p.bot || p.contact || k[0] === 'h' && p.broadcast) return;
+  tg.peerSettings(core, s, p).then((ps) => {
+    if (st.open !== k || !(ps.report_spam || ps.add_contact || ps.block_contact)) return;
+    $('pb-spam').hidden = !ps.report_spam; $('pb-add').hidden = !ps.add_contact || k[0] !== 'u'; $('pb-block').hidden = !ps.block_contact || ps.report_spam || k[0] !== 'u';
+    $('peer-bar').hidden = false;
+    $('pb-close').onclick = async () => { $('peer-bar').hidden = true; try { await tg.hidePeerSettings(core, s, p); } catch {} };
+    $('pb-add').onclick = () => contactSheet(k);
+    $('pb-block').onclick = () => reportSpamSheet(k, false);
+    $('pb-spam').onclick = () => reportSpamSheet(k, true);
+  }).catch(() => {});
+}
+/// Report spam (and block the user, or leave the group), or only block.
+function reportSpamSheet(k, report) {
+  const p = peer(k), user = k[0] === 'u';
+  const sheet = modal(`<h3>${report ? t('reportSpam') : t('blockUser')}</h3><p>${esc(report ? (user ? t('reportSpamUser') : t('reportSpamChat')) : t('blockAsk'))}</p>
+    ${report && user ? `<label class="item"><input type="checkbox" class="switch" id="rs-block" checked> <span class="k">${t('blockUser')}</span></label>` : ''}
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${report ? t('report') : t('block')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const blockToo = !report || !!sheet.querySelector('#rs-block')?.checked;
+    $('modal').hidden = true;
+    try {
+      if (report) await tg.reportSpam(core, s, p);
+      if (user && blockToo) { await tg.block(core, s, p, true); (st.blockedSet ||= new Set()).add(k); }
+      $('peer-bar').hidden = true;
+      toast(report ? t('reported') : t('blockUser') + ' ✓');
+    } catch (err) { toast(friendly(err)); }
+  };
 }
 /// Private chats and Saved Messages always; groups and channels where I'm an admin.
 const canPin = (k) => k[0] === 'u' || !!peer(k)?.admin;
@@ -2489,7 +2552,7 @@ async function showSettings(page = 'main') {
       <button class="item" data-go="data"><span>💾</span><span class="k">${t('data')}</span></button></div>
       <div class="sect"><div class="item"><span>ⓘ</span><span class="k">Telegram on Blood<small>${t('core')}</small></span></div></div>`;
   } else if (page === 'general') {
-    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('theme')}</h4>${['light', 'dark', 'system'].map((v) => `<label class="item"><input type="radio" name="theme" value="${v}" ${prefs.theme === v ? 'checked' : ''}> <span class="k">${t('theme' + v[0].toUpperCase() + v.slice(1))}</span></label>`).join('')}
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('theme')}</h4>${['blood', 'dark', 'light', 'system'].map((v) => `<label class="item"><input type="radio" name="theme" value="${v}" ${prefs.theme === v ? 'checked' : ''}> <span class="k">${t('theme' + v[0].toUpperCase() + v.slice(1))}</span></label>`).join('')}
       <h4>${t('accent')}</h4><div class="swatches">${ACCENTS.map((c) => `<button data-c="${c}" class="${prefs.accent === c ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
       <h4>${t('chatBg')}</h4><div class="swatches bgs">${Object.entries(BACKGROUNDS).map(([k, v]) => `<button data-bg="${k}" class="${(prefs.bg || '') === k && !prefs.bgColor ? 'on' : ''}" style="background:${v || 'var(--chat-bg)'}" title="${k || t('default')}"></button>`).join('')}<label class="bg-color" title="${t('ownColor')}"><input type="color" id="bg-color" value="${prefs.bgColor || '#c8d7a5'}"></label></div>
       <h4>${t('textSize')}: <span id="fs-v">${prefs.fs}</span></h4><div class="item"><input type="range" id="fs" min="12" max="20" value="${prefs.fs}"></div></div>
@@ -2804,7 +2867,7 @@ function wire() {
   for (const b of $('menu').querySelectorAll('[data-act]')) b.onclick = () => {
     closePopups();
     ({ saved: () => openChat(st.me), contacts: () => showSettings('contacts'), archive: () => showArchive(true), settings: () => showSettings(), logout, lock: () => lockApp(),
-      night: () => { prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; savePrefs(); } })[b.dataset.act]();
+      night: () => { prefs.theme = document.documentElement.dataset.theme === 'light' ? 'blood' : 'light'; savePrefs(); } })[b.dataset.act]();
   };
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
   $('archive-gear').onclick = () => archiveSettings();
