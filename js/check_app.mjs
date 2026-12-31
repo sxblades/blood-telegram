@@ -1447,5 +1447,35 @@ click($('modal').querySelector('[data-x="ok"]'));
 await until('group deleted', () => world.deletedChats === 1 && !row('Blood Dev') && !T.app.st.dialogs.has('h400'));
 check('delete a group I own for everyone', $('info').hidden && !$('empty').hidden);
 
+// several accounts: Add account keeps this one signed in, Back returns to it, the menu switches, log out opens the next one
+const LS = w.localStorage, accts = () => JSON.parse(LS.getItem('blood-telegram:accounts') || '[]');
+const r0 = reloaded;
+T.app.renderAccounts();
+check('the menu lists this account, ticked, and Add account', $$('#menu-accounts [data-acct]').map((b) => b.dataset.acct).join() === 'me,add' && $('menu-accounts').textContent.includes('Ada Lovelace'));
+click($('menu-accounts').querySelector('[data-acct="add"]'));
+check('Add account keeps this session among the others and opens sign-in', reloaded === r0 + 1 && LS.getItem('blood-telegram:session') === null && accts().length === 1 && accts()[0].session.name === 'Ada Lovelace');
+$('main').hidden = true; $('login-log').textContent = '';
+await import('../web/app.mjs?add-account');
+await until('sign-in for a new account', () => !$('login').hidden && !$('login-back').hidden);
+click($('login-back'));
+check('Back returns to the account already signed in', reloaded === r0 + 2 && JSON.parse(LS.getItem('blood-telegram:session')).name === 'Ada Lovelace' && !accts().length);
+$('main').hidden = true;
+await import('../web/app.mjs?back-to-account');
+await until('chats again after back', () => !$('main').hidden && $$('#chats .row').length > 3);
+const cur = JSON.parse(LS.getItem('blood-telegram:session'));
+LS.setItem('blood-telegram:accounts', JSON.stringify([{ session: { ...cur, name: 'Второй аккаунт', uid: 'u2000' }, media: {} }]));
+T.app.renderAccounts();
+check('another account shows in the menu with its name', $('menu-accounts').querySelector('[data-acct="0"]')?.textContent.includes('Второй аккаунт') && !$('menu-accounts').querySelector('[data-acct="add"]') === false);
+click($('menu-accounts').querySelector('[data-acct="0"]'));
+check('switching makes it active and keeps this one among the others', reloaded === r0 + 3 && JSON.parse(LS.getItem('blood-telegram:session')).name === 'Второй аккаунт' && accts()[0].session.name === 'Ada Lovelace');
+$('main').hidden = true;
+await import('../web/app.mjs?switched');
+await until('chats after switching', () => !$('main').hidden && $$('#chats .row').length > 3);
+await until('names settled', () => JSON.parse(LS.getItem('blood-telegram:session')).name === 'Ada Lovelace');
+check('the same account signed in twice is kept once', !accts().length);
+LS.setItem('blood-telegram:accounts', JSON.stringify([{ session: { ...cur, name: 'Запасной' }, media: {} }]));
+click($('menu').querySelector('[data-act="logout"]'));
+check('logging out opens the next signed-in account instead of the sign-in screen', reloaded === r0 + 4 && JSON.parse(LS.getItem('blood-telegram:session')).name === 'Запасной' && !accts().length);
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

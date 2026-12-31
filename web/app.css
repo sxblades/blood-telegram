@@ -338,3 +338,11 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 .inline-pop .inl.media img { width: 100%; height: 100%; object-fit: cover; }
 
 .bubble .via { display: block; font-size: 13px; color: var(--accent, #3390ec); margin-bottom: 2px; }
+
+/* accounts at the top of the menu */
+.accounts .acct { display: flex; align-items: center; gap: 10px; width: 100%; }
+.accounts .acct .avatar { width: 28px; height: 28px; font-size: 12px; flex: none; }
+.accounts .acct .tick { margin-left: auto; color: var(--accent, #3390ec); }
+.accounts hr { border: 0; border-top: 1px solid var(--line, rgba(0,0,0,.1)); margin: 4px 0; }
+#login-back { position: absolute; top: 12px; left: 12px; background: none; border: 0; color: var(--accent, #3390ec); cursor: pointer; font: inherit; }
+#login .card { position: relative; }

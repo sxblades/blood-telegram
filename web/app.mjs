@@ -7,6 +7,10 @@ import * as lottie from './lottie.mjs';
 const { t, esc } = ui;
 
 const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys', PREFS = 'blood-telegram:prefs';
+/// The other signed-in accounts (up to 2 more, as in Telegram): [{ session, media, name }]; the active one is KEY.
+const ACCTS = 'blood-telegram:accounts', MAX_ACCOUNTS = 3;
+const others = () => JSON.parse(localStorage.getItem(ACCTS) || '[]');
+const setOthers = (list) => list.length ? localStorage.setItem(ACCTS, JSON.stringify(list)) : localStorage.removeItem(ACCTS);
 const $ = (id) => document.getElementById(id);
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
@@ -66,6 +70,9 @@ function showLogin(msg = '') {
   $('main').hidden = true; $('login').hidden = false;
   const log = (m) => { $('login-log').textContent += m + '\n'; };
   if (msg) log(msg);
+  // Adding an account: a way back to the ones already signed in.
+  const lb = $('login-back'); lb.hidden = !others().length;
+  lb.onclick = () => { const list = others(), back = list.pop(); if (!back) return; setOthers(list); localStorage.setItem(KEY, JSON.stringify(back.session)); localStorage.setItem(MEDIA, JSON.stringify(back.media || {})); location.reload(); };
   const api = JSON.parse(localStorage.getItem(API) || 'null');
   const fApi = $('f-api'), fAsk = $('f-ask');
   fApi.hidden = false; $('import').hidden = false; fAsk.hidden = true;
@@ -122,6 +129,13 @@ async function start(saved) {
   await loadScopes();
   await loadDialogs(0);
   $('stat').textContent = `${st.dialogs.size} chats · ${(performance.now() - t0).toFixed(0)} ms · Blood/WASM`;
+  // Remember whose session this is, for the account list; the same account added twice stays once.
+  const myName = peer(st.me)?.name || '';
+  if (myName && session.name !== myName) { session.name = myName; localStorage.setItem(KEY, JSON.stringify(session)); }
+  const dup = others().filter((a) => a.session.authKey !== session.authKey && a.session.uid !== st.me);
+  if (dup.length !== others().length) setOthers(dup);
+  if (session.uid !== st.me) { session.uid = st.me; localStorage.setItem(KEY, JSON.stringify(session)); }
+  renderAccounts();
   loadDialogs(1).catch(() => {});
   tg.dialogFilters(core, s).then((f) => { st.filters = f; renderFolders(); }).catch(() => {});
   st.sync = await tg.getState(core, s).catch(() => null);
@@ -165,7 +179,36 @@ async function reconnect() {
   }
 }
 
-function logout() { st.loggingOut = true; localStorage.removeItem(KEY); localStorage.removeItem(MEDIA); media?.close(); s?.close(); location.reload(); }
+function logout() {
+  st.loggingOut = true; localStorage.removeItem(KEY); localStorage.removeItem(MEDIA);
+  // With other accounts signed in, the next one opens instead of the sign-in screen.
+  const list = others(), next = list.shift();
+  if (next) { setOthers(list); localStorage.setItem(KEY, JSON.stringify(next.session)); localStorage.setItem(MEDIA, JSON.stringify(next.media || {})); }
+  media?.close(); s?.close(); location.reload();
+}
+/// The accounts at the top of the menu: this one, the others to switch to, and Add account.
+function renderAccounts() {
+  const box = $('menu-accounts'); if (!box) return;
+  const list = others();
+  box.innerHTML = `<button class="acct on" data-acct="me">${avatar(st.me)}<span>${esc(peer(st.me)?.name || '')}</span><span class="tick">✓</span></button>`
+    + list.map((a, i) => `<button class="acct" data-acct="${i}"><span class="avatar sm" style="background:${ui.avatarColor(Number(String(a.session.uid || '').slice(1)) || i)}">${esc(ui.initials(a.session.name || '?'))}</span><span>${esc(a.session.name || t('account'))}</span></button>`).join('')
+    + (list.length + 1 < MAX_ACCOUNTS ? `<button class="acct" data-acct="add"><span class="avatar sm">＋</span><span>${t('addAccount')}</span></button>` : '') + '<hr>';
+  fillAvatars(box);
+  for (const b of box.querySelectorAll('[data-acct]')) b.onclick = () => { closePopups(); const v = b.dataset.acct; if (v === 'add') addAccount(); else if (v !== 'me') switchAccount(Number(v)); };
+}
+function stash() { return { session, media: JSON.parse(localStorage.getItem(MEDIA) || '{}') }; }
+function switchAccount(i) {
+  const list = others(), target = list[i]; if (!target) return;
+  list.splice(i, 1); list.push(stash()); setOthers(list);
+  localStorage.setItem(KEY, JSON.stringify(target.session)); localStorage.setItem(MEDIA, JSON.stringify(target.media || {}));
+  st.loggingOut = true; media?.close(); s?.close(); location.reload();
+}
+function addAccount() {
+  const list = others(); if (list.length + 1 >= MAX_ACCOUNTS) { toast(t('accountsMax')); return; }
+  list.push(stash()); setOthers(list);
+  localStorage.removeItem(KEY); localStorage.removeItem(MEDIA);
+  st.loggingOut = true; media?.close(); s?.close(); location.reload();
+}
 
 // ---------- data ----------
 const peer = (k) => st.peers.get(k);
@@ -2753,5 +2796,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, renderAccounts, openUsername, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();
