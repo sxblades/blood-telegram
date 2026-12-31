@@ -206,6 +206,10 @@ export class FakeWorld {
       case 'messages.getHistory': {
         const peer = this.keyOf(q.peer), d = this.dialogs.get(peer);
         if (!d) return this.messagesTL([]);
+        if (q.offset_date && (q.add_offset | 0) < 0) { // reading forward from a moment: the first messages at or after it, newest first
+          const after = d.msgs.filter((m) => m.date >= q.offset_date).sort((x, y) => x.id - y.id).slice(0, q.limit).reverse();
+          return this.messagesTL(after.map((m) => [peer, m]), d.msgs.length);
+        }
         const older = d.msgs.filter((m) => !q.offset_id || m.id < q.offset_id).reverse().slice(0, q.limit);
         return this.messagesTL(older.map((m) => [peer, m]), d.msgs.length);
       }

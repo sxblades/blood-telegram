@@ -527,6 +527,18 @@ async function downloadDoc(id) {
   } catch (err) { toast(err.message); }
 }
 
+/// Opens the chat at the first message sent on that day (YYYY-MM-DD, local time).
+async function jumpToDate(day) {
+  const k = st.open; if (!k || !day) return;
+  const start = new Date(day + 'T00:00:00').getTime() / 1000;
+  try {
+    const r = await tg.historyFromDate(core, s, peer(k) || { is_self: true }, start, 1);
+    addPeers(r.peers);
+    const m = r.messages[0];
+    if (!m) { toast(t('noMessagesThen')); return; }
+    cache(k).byId.set(m.id, m); jumpTo(m.id);
+  } catch (err) { toast(err.message); }
+}
 function jumpTo(id) {
   const li = $('msgs').querySelector(`[data-id="${id}"]`);
   if (!li) { openChat(st.open, { around: id }); return; }
@@ -1467,6 +1479,8 @@ function wire() {
   $('sel-fwd').onclick = () => forwardMsg([...st.selected]);
   $('sel-del').onclick = () => deleteSelected();
   $('mic').onclick = () => toggleRecording();
+  $('date-jump').onclick = (e) => { if (e.target.id !== 'date-jump-v') { const i = $('date-jump-v'); i.max = new Date().toISOString().slice(0, 10); i.showPicker?.() ?? i.click(); } };
+  $('date-jump-v').onchange = () => jumpToDate($('date-jump-v').value);
   $('kb-toggle').onclick = () => {
     const k = st.open, m = [...sorted(k)].reverse().find((x) => !x.out && x.buttons?.[0]?.[0]?.kind === 'reply'); if (!m) return;
     st.kbHidden ||= {}; st.kbHidden[k] = st.kbHidden[k] === m.id ? 0 : m.id; renderReplyKeyboard(k, sorted(k));
@@ -1485,5 +1499,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

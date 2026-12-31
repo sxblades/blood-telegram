@@ -87,6 +87,11 @@ export async function history(core, s, peer, { limit = 50, offsetId = 0 } = {}) 
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_history(...peerArgs(peer), limit, offsetId, a, b))));
 }
 
+/// The first messages at or after a unix time (for jumping to a date).
+export async function historyFromDate(core, s, peer, date, limit = 1) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_history_from_date(...peerArgs(peer), Math.floor(date), limit, a, b))));
+}
+
 /// Live events in an Updates object (pushed, or returned by a send/edit/forward): { me, events, peers }.
 export function events(core, data) {
   const o = core.out(Math.max(1 << 16, data.length * 4));

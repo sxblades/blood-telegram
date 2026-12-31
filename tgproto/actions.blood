@@ -1187,3 +1187,13 @@ pub fn callback_json(data: [u8]) -> str fails { ApiError } {
     if v is .MessagesBotCallbackAnswer(x) { out.message = (x.message ?? "").clone(); out.alert = x.alert; out.url = (x.url ?? "").clone() }
     std.json.encode(out)
 }
+
+// ---------- jump to a date ----------
+
+/// The first messages sent at or after `date` (unix time), oldest first in the answer's order rules:
+/// offset_date with a negative add_offset reads forward from that moment.
+pub fn req_history_from_date(kind: u32, id: i64, access_hash: i64, date: i32, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetHistory { peer: input_peer(kind, id, access_hash), offset_id: 0, offset_date: date, add_offset: 0 - limit, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
+    vec_of(move b)
+}

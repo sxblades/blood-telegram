@@ -53,6 +53,8 @@ check('reaction added and marked as mine', r2.some((x) => x.emoji === '❤' && x
 await tg.react(core, s, news, 2, '');
 nh = await tg.history(core, s, news);
 check('reaction taken back', !nh.messages.find((m) => m.id === 2).reactions.some((x) => x.emoji === '❤'));
+const fromDate = await tg.historyFromDate(core, s, grace, 1767150000 + 8);
+check('jump to a date finds the first message from then', fromDate.messages.length === 1 && fromDate.messages[0].id === w.dialogs.get('u42').msgs.filter((m) => m.date >= 1767150008).sort((a, b) => a.id - b.id)[0].id);
 const allR = await tg.availableReactions(core, s);
 check('all available reactions, without retired ones', allR.length === 13 && allR.some((r) => r.emoji === '🐳' && r.premium) && !allR.some((r) => r.emoji === '💩'));
 check('channel posts carry views', nh.messages.find((m) => m.id === 1).views === 120);

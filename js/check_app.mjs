@@ -162,6 +162,10 @@ check('Esc closes the viewer', !w.document.querySelector('.viewer'));
 click(row('Grace'));
 await until('grace again', () => bubbles().length >= 4);
 check('draft restored in the composer', $('text').value === 'недописанное');
+await T.app.jumpToDate(new Date(1767150006 * 1000).toISOString().slice(0, 10));
+const firstOfDay = world.dialogs.get('u42').msgs.filter((m) => m.date >= Math.floor(new Date(new Date(1767150006 * 1000).toISOString().slice(0, 10) + 'T00:00:00').getTime() / 1000)).sort((a, b) => a.id - b.id)[0];
+await until('date jump', () => $('msgs').querySelector(`[data-id="${firstOfDay.id}"]`)?.classList.contains('flash'));
+check('jump to a date shows the first message of that day', true);
 $('text').value = '';
 
 // group: authors, document card, download

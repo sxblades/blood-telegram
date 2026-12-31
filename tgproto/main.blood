@@ -707,6 +707,9 @@ pub fn tg_callback_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_history_from_date")
+pub fn tg_req_history_from_date(kind: u32, id: i64, access_hash: i64, date: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_history_from_date(kind, id, access_hash, date, limit), mut out) }
+
 pub fn main() -> u8 {
     0
 }
