@@ -19,7 +19,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
   - `tl/runtime.blood` — TL reader/writer; `tl/gen_*.blood` — generated from `schema/` by `tlgen` (1868 constructors, 736 types, 936 functions)
 - `tlgen/` — TL schema parser + Blood code generator, written in Blood (checks every id against CRC32)
 - `schema/` — api.tl (layer 239) and mtproto.tl from tdesktop, see PROVENANCE.md
-- `tgproto.wasm` — the core, built with `--release --opt z` (1.16 MB, 371 KB gzip, zero imports); the default optimization is 1.55 MB / 457 KB gzip with AES-IGE about 1.8x faster (17.6 vs 31.9 ms per MB) and the same handshake and JSON speed
+- `tgproto.wasm` — the core, built with `--release --opt z` (1.19 MB, 383 KB gzip, zero imports); the default optimization is 1.55 MB / 457 KB gzip with AES-IGE about 1.8x faster (17.6 vs 31.9 ms per MB) and the same handshake and JSON speed
 - `js/check_crypto.mjs` — cross-check of the WASM core against Node's OpenSSL
 - `js/tgclient.mjs` — the thin host: WebSocket, randomness, clock; everything else calls into the WASM
 - `js/fake_dc.mjs` + `js/check_client.mjs` — offline end-to-end test of tgclient.mjs against a fake DC
@@ -28,11 +28,11 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
-- `web/app.html` + `app.mjs` + `app.css` + `ui.mjs` — the web client, laid out like Telegram: chat list with folders, archive and unread badges, avatars, history with dates, own messages on the right, replies, forwards, formatting (bold, italic, code, links, spoilers), photos from any DC, documents with download, reactions, read checks, typing, live updates, reconnect after a network drop with catch-up (updates.getDifference), pinned message bar, drafts, stickers and GIFs inline, videos with thumbnails, voice and music playback, albums, polls with voting, sticker picker (WebP, WebM, still thumbnails for animated ones), new message / new group / new channel from contacts, group and channel info with members, profile photo change; message menu (reply, edit, copy, forward, delete, react); search for chats, people and messages, search inside a chat; file and photo upload; chat info with mute; settings (profile, theme light/dark/system, accent color, text size, language ru/en, Enter to send, notifications, active sessions, folders, cache). Sign-in with your own api_id/api_hash or session.json import; everything stays in this browser's localStorage
-- `js/check_app.mjs` — offline test of the whole page in jsdom against the fake account (61 checks); `js/check_ui.mjs` — formatting and markdown unit checks
+- `web/app.html` + `app.mjs` + `app.css` + `ui.mjs` — the web client, laid out like Telegram: chat list with folders, archive and unread badges, avatars, history with dates, own messages on the right, replies, forwards, formatting (bold, italic, code, links, spoilers), photos from any DC, documents with download, reactions, read checks, typing, live updates, reconnect after a network drop with catch-up (updates.getDifference), pinned message bar, drafts, stickers and GIFs inline, videos with thumbnails, voice and music playback, albums, polls with voting, sticker picker (WebP, WebM, still thumbnails for animated ones), new message / new group / new channel from contacts, group and channel info with members, admin tools (rename, description, invite link, add and remove members), profile photo change, link previews, @ mentions with a member picker, voice recording, GIF panel; chat list menu (pin, archive, mark read/unread, mute for 1 h / 8 h / 2 days / forever, delete or leave); selecting several messages to forward or delete; message menu (reply, edit, copy, forward, delete, react); search for chats, people and messages, search inside a chat; file and photo upload; chat info with mute; settings (profile, theme light/dark/system, accent color, text size, language ru/en, Enter to send, notifications, privacy (phone number, last seen, profile photo, forwards, calls, group invites, with always/never exceptions), blocked users, username with an availability check, cloud password status, active sessions, folders, cache). Sign-in with your own api_id/api_hash or session.json import; everything stays in this browser's localStorage
+- `js/check_app.mjs` — offline test of the whole page in jsdom against the fake account (91 checks); `js/check_ui.mjs` — formatting and markdown unit checks
 - `js/check_features.mjs` — every chat feature of the core end to end against the fake account
 - `js/tl_codec.mjs` + `js/fake_world.mjs` — an independent schema-driven TL codec and the in-memory account behind the fake DC
-- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.19 MB (371 KB gzip) (see bench/README.md)
+- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.19 MB (383 KB gzip) (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
 ## Build and check
@@ -58,7 +58,7 @@ Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/se
 
 ## Next
 1. Bring the core size down further: most of it is TL read/write code reachable from messages.Messages
-2. Animated (Lottie) stickers in motion, GIF picker, voice recording, admin tools (members, rights), secret chats
+2. Animated (Lottie) stickers in motion, admin rights editing, scheduled messages, secret chats, calls
 3. Background sync per channel (channels.getDifference) for very long disconnects
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
