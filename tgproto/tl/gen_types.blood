@@ -10053,19 +10053,17 @@ pub fn tgproto.tl.types.MessageActionGiftTon.skip_bare(mut r: tgproto.tl.Reader)
 
 /// `messageActionSuggestBirthday` = MessageAction
 pub struct tgproto.tl.types.MessageActionSuggestBirthday {
-    pub birthday: tgproto.tl.Raw
+    pub birthday: tgproto.tl.enums.Birthday
 }
 pub fn tgproto.tl.types.MessageActionSuggestBirthday.write(x: tgproto.tl.types.MessageActionSuggestBirthday, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x2C8F2A25)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.MessageActionSuggestBirthday.write_bare(x: tgproto.tl.types.MessageActionSuggestBirthday, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.birthday)
+    x.birthday.write(mut out)
 }
 pub fn tgproto.tl.types.MessageActionSuggestBirthday.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessageActionSuggestBirthday fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.Birthday.skip(mut r)?
-    let r_birthday = r.since(s_0)
+    let r_birthday = tgproto.tl.enums.Birthday.read(mut r)?
     tgproto.tl.types.MessageActionSuggestBirthday { birthday: move r_birthday, }
 }
 pub fn tgproto.tl.types.MessageActionSuggestBirthday.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -12283,7 +12281,7 @@ pub struct tgproto.tl.types.UserFull {
     pub business_greeting_message: Option<tgproto.tl.Raw> = .None
     pub business_away_message: Option<tgproto.tl.Raw> = .None
     pub business_intro: Option<tgproto.tl.Raw> = .None
-    pub birthday: Option<tgproto.tl.Raw> = .None
+    pub birthday: Option<tgproto.tl.enums.Birthday> = .None
     pub personal_channel_id: Option<i64> = .None
     pub personal_channel_message: Option<i32> = .None
     pub stargifts_count: Option<i32> = .None
@@ -12430,7 +12428,7 @@ pub fn tgproto.tl.types.UserFull.write_bare(x: tgproto.tl.types.UserFull, mut ou
         tgproto.tl.put_raw(mut out, v)
     }
     if x.birthday is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.personal_channel_id is .Some(v) {
         tgproto.tl.put_i64(mut out, v)
@@ -12626,11 +12624,9 @@ pub fn tgproto.tl.types.UserFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl.ty
         let o_v = r.since(s_0)
         r_business_intro = .Some(move o_v)
     }
-    let r_birthday: Option<tgproto.tl.Raw> = .None
+    let r_birthday: Option<tgproto.tl.enums.Birthday> = .None
     if f_flags2 & 0x00000020 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.Birthday.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.Birthday.read(mut r)?
         r_birthday = .Some(move o_v)
     }
     let r_personal_channel_id: Option<i64> = .None
@@ -58139,7 +58135,7 @@ pub fn tgproto.tl.types.BusinessBotRecipients.skip_bare(mut r: tgproto.tl.Reader
 /// `contactBirthday` = ContactBirthday
 pub struct tgproto.tl.types.ContactBirthday {
     pub contact_id: i64
-    pub birthday: tgproto.tl.Raw
+    pub birthday: tgproto.tl.enums.Birthday
 }
 pub fn tgproto.tl.types.ContactBirthday.write(x: tgproto.tl.types.ContactBirthday, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1D998733)
@@ -58147,13 +58143,11 @@ pub fn tgproto.tl.types.ContactBirthday.write(x: tgproto.tl.types.ContactBirthda
 }
 pub fn tgproto.tl.types.ContactBirthday.write_bare(x: tgproto.tl.types.ContactBirthday, mut out: std.bytes.Bytes) {
     tgproto.tl.put_i64(mut out, x.contact_id)
-    tgproto.tl.put_raw(mut out, x.birthday)
+    x.birthday.write(mut out)
 }
 pub fn tgproto.tl.types.ContactBirthday.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ContactBirthday fails { tgproto.tl.Bad } {
     let r_contact_id = r.i64()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.Birthday.skip(mut r)?
-    let r_birthday = r.since(s_0)
+    let r_birthday = tgproto.tl.enums.Birthday.read(mut r)?
     tgproto.tl.types.ContactBirthday { contact_id: move r_contact_id, birthday: move r_birthday, }
 }
 pub fn tgproto.tl.types.ContactBirthday.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {

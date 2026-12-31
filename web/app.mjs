@@ -1270,12 +1270,13 @@ function editChatInfo(k, about) {
 async function showInfo() {
   const k = st.open, p = peer(k), panel = $('info'); panel.hidden = false;
   const d = st.dialogs.get(k);
-  const draw = (about = '', common = 0) => {
+  const draw = (about = '', common = 0, bday = '') => {
     panel.innerHTML = `<div class="panel" style="position:static"><header><button class="icon" id="info-close">✕</button><b>${t('info')}</b></header>
       <div class="center">${avatar(k, 'big')}<h2>${esc(nameOf(k))}</h2><div class="muted">${esc(ui.statusText(p))}</div></div>
       <div class="sect">${about ? `<div class="item"><span>ℹ</span><span class="k">${esc(about)}<small>${t('bio')}</small></span></div>` : ''}
       ${p?.username ? `<div class="item"><span>@</span><span class="k">${esc(p.username)}<small>${t('username')}</small></span></div>` : ''}
       ${p?.phone ? `<div class="item"><span>☎</span><span class="k">+${esc(p.phone)}<small>${t('phone')}</small></span></div>` : ''}
+      ${bday ? `<div class="item"><span>🎂</span><span class="k">${esc(bday)}<small>${t('birthday')}</small></span></div>` : ''}
       ${common ? `<div class="item"><span>👥</span><span class="k">${common} ${ui.plural(common, 'commonP')}</span></div>` : ''}
       ${k !== st.me ? `<label class="item"><span>🔔</span><span class="k">${t('notifications')}</span><input type="checkbox" class="switch" id="info-mute" ${d?.muted ? '' : 'checked'}></label>` : ''}</div></div>`;
     fillAvatars(panel);
@@ -1324,7 +1325,7 @@ async function showInfo() {
       }
     } catch (err) { console.error(err); }
   }
-  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) { draw(f.about, f.common_chats); if (k !== st.me) addTimers(panel, k, f); } } catch {} }
+  if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) { draw(f.about, f.common_chats, ui.birthdayText(f.bday_day, f.bday_month, f.bday_year)); if (k !== st.me) addTimers(panel, k, f); } } catch {} }
   if (st.open === k && !panel.hidden) addShared(panel, k);
 }
 
@@ -2126,10 +2127,17 @@ async function showSettings(page = 'main') {
     const [first, ...rest] = (me.name || '').split(' ');
     el.innerHTML = `${back('main')}<div class="sect" style="padding:12px 16px;display:grid;gap:10px"><label>${t('first')}<input id="pf-first" value="${esc(first || '')}"></label>
       <label>${t('last')}<input id="pf-last" value="${esc(rest.join(' '))}"></label><label>${t('bio')}<textarea id="pf-about" rows="3" maxlength="70">${esc(full.about || '')}</textarea></label>
+      <div><b style="font-weight:500">🎂 ${t('birthday')}</b><div style="display:flex;gap:8px;margin-top:6px"><select id="pf-bd" aria-label="${t('bdayDay')}"><option value="0">${t('bdayDay')}</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${full.bday_day === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+        <select id="pf-bm" aria-label="${t('bdayMonth')}"><option value="0">${t('bdayMonth')}</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${full.bday_month === i + 1 ? 'selected' : ''}>${esc(ui.birthdayText(1, i + 1).replace(/^1\s*/, ''))}</option>`).join('')}</select>
+        <input id="pf-by" type="number" min="1900" max="2100" placeholder="${t('bdayYear')}" value="${full.bday_year || ''}" style="width:9em"></div></div>
       <button class="primary" id="pf-save">${t('save')}</button></div>`;
     el.querySelector('#pf-save').onclick = async () => {
       const f = el.querySelector('#pf-first').value.trim(), l = el.querySelector('#pf-last').value.trim(), a = el.querySelector('#pf-about').value.trim();
-      try { await tg.updateProfile(core, s, f, l, a); if (peer(st.me)) peer(st.me).name = [f, l].filter(Boolean).join(' '); toast(t('save') + ' ✓'); showSettings('main'); } catch (err) { toast(err.message); }
+      const bd = Number(el.querySelector('#pf-bd').value), bm = Number(el.querySelector('#pf-bm').value), by = Number(el.querySelector('#pf-by').value) || 0;
+      const bdOk = bd && bm ? bd <= new Date(Date.UTC(2000, bm, 0)).getUTCDate() : !bd && !bm;
+      if (!bdOk) { toast(t('birthday') + ': ' + t('bdayDay') + ' / ' + t('bdayMonth')); return; }
+      const bdChanged = bd !== (full.bday_day || 0) || bm !== (full.bday_month || 0) || by !== (full.bday_year || 0);
+      try { await tg.updateProfile(core, s, f, l, a); if (bdChanged) await tg.updateBirthday(core, s, bd, bm, by); if (peer(st.me)) peer(st.me).name = [f, l].filter(Boolean).join(' '); toast(t('save') + ' ✓'); showSettings('main'); } catch (err) { toast(err.message); }
     };
   }
   const phf = el.querySelector('#ph-file');

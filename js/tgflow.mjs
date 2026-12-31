@@ -195,6 +195,10 @@ export async function fullUser(core, s, peer = null) {
   return json(core, core.e.tg_user_full_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_full_user(...p, a, b))));
 }
 
+/// My birthday: day 0 removes it, year 0 leaves the year out.
+export async function updateBirthday(core, s, day, month, year = 0) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_update_birthday(day, month, year, a, b)));
+}
 export async function updateProfile(core, s, first, last, about) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_update_profile(...putStr(core, first), ...putStr(core, last), ...putStr(core, about), a, b)));
 }

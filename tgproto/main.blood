@@ -856,6 +856,9 @@ pub fn tg_req_set_global_privacy(current: [u8], mask: u32, values: u32, mut out:
     put_out(q, mut out)
 }
 
+@export("tg_req_update_birthday")
+pub fn tg_req_update_birthday(day: i32, month: i32, year: i32, mut out: [u8]) -> i32 { put_out(req_update_birthday(day, month, year), mut out) }
+
 pub fn main() -> u8 {
     0
 }

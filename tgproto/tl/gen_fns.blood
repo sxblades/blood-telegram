@@ -1870,7 +1870,7 @@ pub fn tgproto.tl.fns.AccountDisablePeerConnectedBot.write(x: tgproto.tl.fns.Acc
 
 /// `account.updateBirthday` -> Bool
 pub struct tgproto.tl.fns.AccountUpdateBirthday {
-    pub birthday: Option<tgproto.tl.Raw> = .None
+    pub birthday: Option<tgproto.tl.enums.Birthday> = .None
 }
 pub fn tgproto.tl.fns.AccountUpdateBirthday.write(x: tgproto.tl.fns.AccountUpdateBirthday, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xCC6E0C11)
@@ -1878,7 +1878,7 @@ pub fn tgproto.tl.fns.AccountUpdateBirthday.write(x: tgproto.tl.fns.AccountUpdat
     if x.birthday.is_some() { f_flags |= 0x00000001 }
     out.push_u32_le(f_flags)
     if x.birthday is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
 }
 
@@ -2334,12 +2334,12 @@ pub fn tgproto.tl.fns.UsersGetSavedMusicByID.write(x: tgproto.tl.fns.UsersGetSav
 /// `users.suggestBirthday` -> Updates
 pub struct tgproto.tl.fns.UsersSuggestBirthday {
     pub id: tgproto.tl.enums.InputUser
-    pub birthday: tgproto.tl.Raw
+    pub birthday: tgproto.tl.enums.Birthday
 }
 pub fn tgproto.tl.fns.UsersSuggestBirthday.write(x: tgproto.tl.fns.UsersSuggestBirthday, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xFC533372)
     x.id.write(mut out)
-    tgproto.tl.put_raw(mut out, x.birthday)
+    x.birthday.write(mut out)
 }
 
 /// `contacts.getContactIDs` -> Vector<int>

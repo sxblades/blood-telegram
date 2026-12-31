@@ -614,8 +614,9 @@ export class FakeWorld {
       }
       case 'users.getFullUser': {
         const id = q.id._ === 'inputUserSelf' ? SELF : q.id.user_id, u = this.users.get(id);
-        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}) }, chats: [], users: [this.userTL(id)] };
+        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1, ...(this.ttl['u' + id] ? { ttl_period: this.ttl['u' + id] } : {}), ...(u.birthday ? { birthday: { _: 'birthday', ...u.birthday } } : {}) }, chats: [], users: [this.userTL(id)] };
       }
+      case 'account.updateBirthday': { const u = this.users.get(SELF); u.birthday = q.birthday ? { day: q.birthday.day, month: q.birthday.month, ...(q.birthday.year ? { year: q.birthday.year } : {}) } : null; return { _: 'boolTrue' }; }
       case 'account.updateProfile': { const u = this.users.get(SELF); u.first = q.first_name; u.last = q.last_name; u.about = q.about; return this.userTL(SELF); }
       case 'account.getAuthorizations': return { _: 'account.authorizations', authorization_ttl_days: 180, authorizations: this.sessions.map((s) => ({ _: 'authorization', current: !!s.current, hash: s.hash,
         device_model: s.device, platform: s.platform, system_version: s.system, api_id: 1, app_name: s.app.split(' ').slice(0, -1).join(' '), app_version: s.app.split(' ').at(-1),
