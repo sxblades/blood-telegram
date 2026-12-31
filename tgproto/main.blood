@@ -748,6 +748,9 @@ pub fn tg_req_send_contact(kind: u32, id: i64, access_hash: i64, phone: [u8], fi
 @export("tg_req_send_poll")
 pub fn tg_req_send_poll(kind: u32, id: i64, access_hash: i64, question: [u8], answers: [u8], flags: u32, correct: i32, random_id: i64, reply_to: i32, mut out: [u8]) -> i32 { put_out(req_send_poll(kind, id, access_hash, utf8(question), utf8(answers), flags, correct, random_id, reply_to), mut out) }
 
+@export("tg_req_search_in")
+pub fn tg_req_search_in(kind: u32, id: i64, access_hash: i64, q: [u8], what: u32, offset_id: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_search_in(kind, id, access_hash, utf8(q), what, offset_id, limit), mut out) }
+
 pub fn main() -> u8 {
     0
 }

@@ -994,17 +994,42 @@ function notify(m) {
 
 // ---------- search ----------
 let searchSeq = 0;
-async function runSearch(q) {
+const SEARCH_TABS = [['chats', 'tabChats'], ['media', 'tabMedia'], ['links', 'tabLinks'], ['files', 'tabFiles'], ['music', 'tabMusic'], ['voice', 'tabVoice']];
+/// What a hit shows under the chat name: the file's name, the link, or the message preview.
+function searchLine(m) {
+  const md = m.media;
+  if (md?.type === 'doc' && md.kind === 'file') return `📄 ${md.name || t('file')}`;
+  if (md?.type === 'webpage') return `🔗 ${md.title || md.url || ''} ${m.text || ''}`.trim();
+  return ui.previewText(m);
+}
+async function runSearch(q, { close = false } = {}) {
   const res = $('results'), seq = ++searchSeq;
-  $('chats').hidden = !!q; res.hidden = !q; $('search-back').hidden = !q; $('menu-btn').hidden = !!q;
-  if (!q) return;
+  if (close) st.searchTab = 'chats';
+  // With a media tab chosen, an empty query lists that kind of message from all chats.
+  const on = !!q || (st.searchTab || 'chats') !== 'chats';
+  $('chats').hidden = on; res.hidden = !on; $('search-back').hidden = !on; $('menu-btn').hidden = on;
+  if (!on) return;
   const low = q.toLowerCase();
   const local = [...st.dialogs.values()].filter((d) => nameOf(d.peer).toLowerCase().includes(low)).map((d) => d.peer);
+  const tab = st.searchTab || 'chats';
+  const tabs = `<nav class="tabs search-tabs">${SEARCH_TABS.map(([id, label]) => `<button data-stab="${id}" class="${id === tab ? 'on' : ''}">${t(label)}</button>`).join('')}</nav>`;
+  const wireTabs = () => { for (const b of res.querySelectorAll('[data-stab]')) b.onclick = () => { st.searchTab = b.dataset.stab; runSearch($('search').value.trim()); }; };
+  const openRows = () => { for (const r of res.querySelectorAll('.row')) r.onclick = () => { $('search').value = ''; runSearch('', { close: true }); openChat(r.dataset.k, r.dataset.m ? { around: Number(r.dataset.m) } : {}); }; };
+  if (tab !== 'chats') {
+    res.innerHTML = tabs + `<div class="group-title">${t('loading')}</div>`; wireTabs();
+    try {
+      const r = await tg.searchIn(core, s, null, q, tab, { limit: 40 });
+      if (seq !== searchSeq) return;
+      addPeers(r.peers); for (const m of r.messages) cache(m.peer).byId.set(m.id, m);
+      res.innerHTML = tabs + (r.messages.length ? r.messages.map((m) => `<div class="row" data-k="${esc(m.peer)}" data-m="${m.id}">${avatar(m.peer)}<span class="name">${esc(nameOf(m.peer))}</span><span class="time">${ui.listTime(m.date)}</span><span class="sub">${esc(searchLine(m))}</span><span></span></div>`).join('') : `<div class="group-title">${t('nothing')}</div>`);
+      fillAvatars(res); wireTabs(); openRows();
+    } catch (err) { res.innerHTML = tabs + `<div class="group-title">${esc(err.message)}</div>`; wireTabs(); }
+    return;
+  }
   const draw = (peers, msgs) => {
-    let html = `<div class="group-title">${t('searchChats')}</div>` + (peers.length ? peers.map((k) => `<div class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span><span></span><span class="sub">${esc(peer(k)?.username ? '@' + peer(k).username : ui.statusText(peer(k)))}</span><span></span></div>`).join('') : `<div class="group-title">${t('nothing')}</div>`);
+    let html = tabs + `<div class="group-title">${t('searchChats')}</div>` + (peers.length ? peers.map((k) => `<div class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span><span></span><span class="sub">${esc(peer(k)?.username ? '@' + peer(k).username : ui.statusText(peer(k)))}</span><span></span></div>`).join('') : `<div class="group-title">${t('nothing')}</div>`);
     if (msgs) html += `<div class="group-title">${t('searchMessages')}</div>` + (msgs.length ? msgs.map((m) => `<div class="row" data-k="${esc(m.peer)}" data-m="${m.id}">${avatar(m.peer)}<span class="name">${esc(nameOf(m.peer))}</span><span class="time">${ui.listTime(m.date)}</span><span class="sub">${esc(ui.previewText(m))}</span><span></span></div>`).join('') : `<div class="group-title">${t('nothing')}</div>`);
-    res.innerHTML = html; fillAvatars(res);
-    for (const r of res.querySelectorAll('.row')) r.onclick = () => { $('search').value = ''; runSearch(''); openChat(r.dataset.k, r.dataset.m ? { around: Number(r.dataset.m) } : {}); };
+    res.innerHTML = html; fillAvatars(res); wireTabs(); openRows();
   };
   draw(local, null);
   if (q.length < 2) return;
@@ -1708,7 +1733,7 @@ function wire() {
   };
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
   let deb; $('search').oninput = (e) => { clearTimeout(deb); deb = setTimeout(() => runSearch(e.target.value.trim()), 250); };
-  $('search-back').onclick = () => { $('search').value = ''; runSearch(''); };
+  $('search-back').onclick = () => { $('search').value = ''; runSearch('', { close: true }); };
   $('chat-back').onclick = () => { $('main').classList.remove('open'); st.open = null; renderChats(); };
   $('info-btn').onclick = showInfo; $('chat-head').querySelector('.who').onclick = showInfo;
   $('chat-search-btn').onclick = () => { $('chat-search').hidden = false; $('chat-search-q').focus(); };

@@ -706,7 +706,18 @@ await T.app.runSearch('привет');
 check('search finds messages across chats', $$('#results .row').filter((r) => r.dataset.m).length >= 2);
 await T.app.runSearch('lin');
 check('search finds people', $$('#results .row').some((r) => r.textContent.includes('Linus')));
-await T.app.runSearch('');
+check('search has tabs for chats, media, links, files, music and voice', $$('#results [data-stab]').map((b) => b.dataset.stab).join() === 'chats,media,links,files,music,voice');
+$('search').value = 'blood';
+click($('results').querySelector('[data-stab="links"]'));
+await until('links tab', () => $('results').querySelector('[data-stab="links"].on') && $$('#results .row[data-m]').length >= 1);
+check('the links tab finds messages with links', $$('#results .row[data-m]').every((r) => r.querySelector('.sub').textContent.includes('blood')));
+$('search').value = '';
+click($('results').querySelector('[data-stab="files"]'));
+await until('files tab', () => $('results').querySelector('[data-stab="files"].on') && $$('#results .row[data-m]').some((r) => r.querySelector('.sub').textContent.startsWith('📄')));
+check('the files tab lists files with their names', true);
+await T.app.runSearch('', { close: true });
+check('closing search goes back to the chat list', !$('chats').hidden && $('results').hidden);
+await T.app.runSearch('', { close: true });
 
 // settings: theme, language, profile, sessions
 await T.app.showSettings('general');

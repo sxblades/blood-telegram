@@ -229,7 +229,7 @@ export class FakeWorld {
           if (has('documentAttributeVideo')) return has('documentAttributeVideo').round_message || md.round ? 'voice' : 'photo';
           return 'file';
         };
-        for (const [k, d] of scope) for (const m of d?.msgs || []) if (want ? kindOf(m) === want : pinnedOnly ? m.pinned : m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
+        for (const [k, d] of scope) for (const m of d?.msgs || []) if (want ? kindOf(m) === want && (!q.q || (m.text || m.media?.document?.attributes?.find((x) => x.file_name)?.file_name || '').toLowerCase().includes(q.q.toLowerCase())) : pinnedOnly ? m.pinned : m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
         hits.sort((a, b) => b[1].date - a[1].date);
         return this.messagesTL(hits.slice(0, q.limit));
       }
