@@ -135,12 +135,18 @@ priv fn bytes_of(x: std.bigint.BigInt) -> Vec<u8> {
     std.enc.hex_decode_vec(h) ?? []
 }
 
-/// Computes auth.checkPassword(inputCheckPasswordSRP) from an account.password answer.
-/// `a_random` is 256 random bytes. Returns the request bytes.
-pub fn srp_check_password(account_password: [u8], password: str, a_random: [u8]) -> Vec<u8> fails { ApiError } {
-    let r = tgproto.tl.Reader.new(account_password)
-    let pv = tgproto.tl.enums.AccountPassword.read(mut r) catch { _ => fail api("account.password decode") }
-    let .AccountPassword(ap) = pv
+/// x = PH2(password, salt1, salt2) of the SRP scheme.
+priv fn srp_x(salt1: [u8], salt2: [u8], password: str) -> Vec<u8> fails { ApiError } {
+    let pw = std.bytes.of_str(password)
+    // PH1 = SH(SH(password, salt1), salt2); PH2 = SH(pbkdf2_sha512(PH1, salt1, 100000), salt2)
+    let sh1 = sha([salt1.to_vec(), pw, salt1.to_vec()])
+    let ph1 = sha([salt2.to_vec(), sh1, salt2.to_vec()])
+    let pb = std.crypto.pbkdf2_hmac_sha512(ph1, salt1, 100000, 64) catch { _ => fail api("pbkdf2") }
+    sha([salt2.to_vec(), pb, salt2.to_vec()])
+}
+
+/// The InputCheckPasswordSRP proving `password` against an account.password answer.
+priv fn srp_input(ap: tgproto.tl.types.AccountPassword, password: str, a_random: [u8]) -> tgproto.tl.enums.InputCheckPasswordSRP fails { ApiError } {
     let .Some(algo) = ap.current_algo else { fail api("no 2FA password set") }
     let .PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow(k) = algo else { fail api("unknown password KDF") }
     let .Some(g_b_raw) = ap.srp_B else { fail api("no srp_B") }
@@ -149,12 +155,7 @@ pub fn srp_check_password(account_password: [u8], password: str, a_random: [u8])
     if std.enc.hex_str(k.p) != GOOD_DH_PRIME { fail api("unknown SRP prime") }
     if a_random.len() != 256 { fail api("a must be 256 bytes") }
     let p = k.p.clone()
-    let pw = std.bytes.of_str(password)
-    // PH1 = SH(SH(password, salt1), salt2); PH2 = SH(pbkdf2_sha512(PH1, salt1, 100000), salt2)
-    let sh1 = sha([k.salt1.clone(), pw, k.salt1.clone()])
-    let ph1 = sha([k.salt2.clone(), sh1, k.salt2.clone()])
-    let pb = std.crypto.pbkdf2_hmac_sha512(ph1, k.salt1, 100000, 64) catch { _ => fail api("pbkdf2") }
-    let x = sha([k.salt2.clone(), pb, k.salt2.clone()])
+    let x = srp_x(k.salt1, k.salt2, password)?
     let g: Vec<u8> = [k.g.to_u32().to_u8()]
     let g_pad = pad256(g)
     let g_b = pad256(g_b_raw)
@@ -176,10 +177,54 @@ pub fn srp_check_password(account_password: [u8], password: str, a_random: [u8])
     let x_pg: Vec<u8> = Vec.filled(32, 0u8)
     for i in 0..32 { x_pg[i] = hp[i] ^ hg[i] }
     let m1 = sha([x_pg, sha([k.salt1.clone()]), sha([k.salt2.clone()]), g_a.clone(), g_b, k_a])
+    tgproto.tl.enums.InputCheckPasswordSRP.InputCheckPasswordSRP(tgproto.tl.types.InputCheckPasswordSRP { srp_id, A: g_a, M1: m1 })
+}
+
+priv fn read_account_password(account_password: [u8]) -> tgproto.tl.types.AccountPassword fails { ApiError } {
+    let r = tgproto.tl.Reader.new(account_password)
+    let pv = tgproto.tl.enums.AccountPassword.read(mut r) catch { _ => fail api("account.password decode") }
+    let .AccountPassword(ap) = pv
+    ap
+}
+
+/// Computes auth.checkPassword(inputCheckPasswordSRP) from an account.password answer.
+/// `a_random` is 256 random bytes. Returns the request bytes.
+pub fn srp_check_password(account_password: [u8], password: str, a_random: [u8]) -> Vec<u8> fails { ApiError } {
+    let ap = read_account_password(account_password)?
+    let input = srp_input(ap, password, a_random)?
     let b = std.bytes.Bytes.new()
-    tgproto.tl.fns.AuthCheckPassword {
-        password: tgproto.tl.enums.InputCheckPasswordSRP.InputCheckPasswordSRP(tgproto.tl.types.InputCheckPasswordSRP { srp_id, A: g_a, M1: m1 })
-    }.write(mut b)
+    tgproto.tl.fns.AuthCheckPassword { password: input }.write(mut b)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+/// account.updatePasswordSettings: sets, changes (new_password not empty) or removes (empty) the cloud password.
+/// `current` proves the password set now (ignored when there is none); `salt_random` is 32 random bytes
+/// appended to the server's salt1, as the SRP guide asks; `a_random` is 256 random bytes.
+pub fn req_set_password(account_password: [u8], current: str, new_password: str, hint: str, a_random: [u8], salt_random: [u8]) -> Vec<u8> fails { ApiError } {
+    let ap = read_account_password(account_password)?
+    let had = ap.has_password
+    let next = ap.new_algo.clone()
+    let input = if had { srp_input(ap, current, a_random)? } else { tgproto.tl.enums.InputCheckPasswordSRP.InputCheckPasswordEmpty(tgproto.tl.types.InputCheckPasswordEmpty {}) }
+    let settings = tgproto.tl.types.AccountPasswordInputSettings {}
+    if new_password.len() == 0 {
+        settings.new_algo = .Some(tgproto.tl.enums.PasswordKdfAlgo.PasswordKdfAlgoUnknown(tgproto.tl.types.PasswordKdfAlgoUnknown {}))
+        settings.new_password_hash = .Some([])
+        settings.hint = .Some("")
+    } else {
+        let .PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow(k) = next else { fail api("unknown password KDF") }
+        if std.enc.hex_str(k.p) != GOOD_DH_PRIME { fail api("unknown SRP prime") }
+        if salt_random.len() != 32 { fail api("salt must be 32 bytes") }
+        let salt1 = k.salt1.clone()
+        for x in salt_random { salt1.push(x) }
+        let x = srp_x(salt1, k.salt2, new_password)?
+        let g: Vec<u8> = [k.g.to_u32().to_u8()]
+        let v = pad256(modpow(g, x, k.p) catch { _ => fail api("modpow") })
+        settings.new_algo = .Some(tgproto.tl.enums.PasswordKdfAlgo.PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow(tgproto.tl.types.PasswordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow { salt1, salt2: k.salt2.clone(), g: k.g, p: k.p.clone() }))
+        settings.new_password_hash = .Some(v)
+        settings.hint = .Some(hint.clone())
+    }
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountUpdatePasswordSettings { password: input, new_settings: tgproto.tl.enums.AccountPasswordInputSettings.AccountPasswordInputSettings(settings) }.write(mut b)
     std.bytes.Bytes.into_vec(move b)
 }
 

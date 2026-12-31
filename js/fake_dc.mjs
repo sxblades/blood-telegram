@@ -63,6 +63,16 @@ export class FakeDC {
         if (code !== this.code) return { error: [400, 'PHONE_CODE_INVALID'] };
         return { error: [401, 'SESSION_PASSWORD_NEEDED'] }; }
       case 0x548a30f5: return { result: this.passwordAnswer() };
+      case 0xa59b102f: { // account.updatePasswordSettings
+        const q = decode(body), cur = q.password, ns = q.new_settings; this.log.push('updatePasswordSettings');
+        if (this.hasPassword()) { if (cur._ !== 'inputCheckPasswordSRP' || !this.checkSrp(cur.srp_id, Buffer.from(cur.A), Buffer.from(cur.M1))) return { error: [400, 'PASSWORD_HASH_INVALID'] }; }
+        else if (cur._ !== 'inputCheckPasswordEmpty') return { error: [400, 'PASSWORD_HASH_INVALID'] };
+        if (ns.new_algo._ === 'passwordKdfAlgoUnknown') { this.password = null; this.pwV = null; this.hint = ''; }
+        else {
+          if (!Buffer.from(ns.new_algo.salt1).subarray(0, 8).equals(this.newSalt1) || Buffer.from(ns.new_algo.salt1).length !== 40) return { error: [400, 'NEW_SALT_INVALID'] };
+          this.pwSalt1 = Buffer.from(ns.new_algo.salt1); this.pwSalt2 = Buffer.from(ns.new_algo.salt2); this.pwV = toBig(Buffer.from(ns.new_password_hash)); this.hint = ns.hint || ''; this.password = undefined;
+        }
+        return { result: u32(0x997275b5) }; }
       case 0xd18b4d16: { // auth.checkPassword
         r.u32(); const srpId = r.i64(), A = r.bytes(), M1 = r.bytes(); this.log.push('checkPassword');
         if (!this.checkSrp(srpId, A, M1)) return { error: [400, 'PASSWORD_HASH_INVALID'] };
@@ -75,15 +85,24 @@ export class FakeDC {
     }
     throw new Error('fake DC: unexpected request 0x' + id.toString(16));
   }
+  hasPassword() { return this.password != null || this.pwV != null; }
   passwordAnswer() {
     const P = this.goodPrime, p = toBig(P), g = 3n;
-    this.salt1 = rnd(40); this.salt2 = rnd(16);
-    const ph1 = sha256(this.salt2, sha256(this.salt1, Buffer.from(this.password), this.salt1), this.salt2);
-    this.x = toBig(sha256(this.salt2, crypto.pbkdf2Sync(ph1, this.salt1, 100000, 64, 'sha512'), this.salt2));
-    this.v = powmod(g, this.x, p); this.k = toBig(sha256(P, fromBig(g, 256)));
+    this.newSalt1 = this.newSalt1 || rnd(8);
+    const algo = (s1, s2) => Buffer.concat([u32(0x3a912d4a), tlBytes(s1), tlBytes(s2), u32(3), tlBytes(P)]);
+    const newAlgo = algo(this.newSalt1, this.pwSalt2 || (this.newSalt2 ||= rnd(16)));
+    if (!this.hasPassword()) return Buffer.concat([u32(0x957b50fb), u32(0), newAlgo, u32(0x004a8537), tlBytes(rnd(8))]);
+    if (this.pwV != null) { this.salt1 = this.pwSalt1; this.salt2 = this.pwSalt2; this.v = this.pwV; }
+    else {
+      this.salt1 = rnd(40); this.salt2 = rnd(16);
+      const ph1 = sha256(this.salt2, sha256(this.salt1, Buffer.from(this.password), this.salt1), this.salt2);
+      this.x = toBig(sha256(this.salt2, crypto.pbkdf2Sync(ph1, this.salt1, 100000, 64, 'sha512'), this.salt2));
+      this.v = powmod(g, this.x, p);
+    }
+    this.k = toBig(sha256(P, fromBig(g, 256)));
     this.b = toBig(rnd(256)) % p; this.B = (this.k * this.v + powmod(g, this.b, p)) % p; this.srpId = 0x0102030405060708n;
-    const algo = Buffer.concat([u32(0x3a912d4a), tlBytes(this.salt1), tlBytes(this.salt2), u32(3), tlBytes(P)]);
-    return Buffer.concat([u32(0x957b50fb), u32(1 << 2), algo, tlBytes(fromBig(this.B, 256)), i64(this.srpId), algo, u32(0x004a8537), tlBytes(rnd(8))]);
+    const cur = algo(this.salt1, this.salt2), hint = this.hint ? tlBytes(Buffer.from(this.hint)) : Buffer.alloc(0);
+    return Buffer.concat([u32(0x957b50fb), u32((1 << 2) | (this.hint ? 1 << 3 : 0)), cur, tlBytes(fromBig(this.B, 256)), i64(this.srpId), hint, newAlgo, u32(0x004a8537), tlBytes(rnd(8))]);
   }
   checkSrp(srpId, A, M1) {
     const P = this.goodPrime, p = toBig(P), g = 3n, gPad = fromBig(g, 256), Bb = fromBig(this.B, 256);

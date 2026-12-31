@@ -399,7 +399,7 @@ pub fn tgproto.tl.fns.AuthRequestPasswordRecovery.write(x: tgproto.tl.fns.AuthRe
 /// `auth.recoverPassword` -> auth.Authorization
 pub struct tgproto.tl.fns.AuthRecoverPassword {
     pub code: str
-    pub new_settings: Option<tgproto.tl.Raw> = .None
+    pub new_settings: Option<tgproto.tl.enums.AccountPasswordInputSettings> = .None
 }
 pub fn tgproto.tl.fns.AuthRecoverPassword.write(x: tgproto.tl.fns.AuthRecoverPassword, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x37096C70)
@@ -408,7 +408,7 @@ pub fn tgproto.tl.fns.AuthRecoverPassword.write(x: tgproto.tl.fns.AuthRecoverPas
     out.push_u32_le(f_flags)
     tgproto.tl.put_string(mut out, x.code)
     if x.new_settings is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
 }
 
@@ -923,12 +923,12 @@ pub fn tgproto.tl.fns.AccountGetPasswordSettings.write(x: tgproto.tl.fns.Account
 /// `account.updatePasswordSettings` -> Bool
 pub struct tgproto.tl.fns.AccountUpdatePasswordSettings {
     pub password: tgproto.tl.enums.InputCheckPasswordSRP
-    pub new_settings: tgproto.tl.Raw
+    pub new_settings: tgproto.tl.enums.AccountPasswordInputSettings
 }
 pub fn tgproto.tl.fns.AccountUpdatePasswordSettings.write(x: tgproto.tl.fns.AccountUpdatePasswordSettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xA59B102F)
     x.password.write(mut out)
-    tgproto.tl.put_raw(mut out, x.new_settings)
+    x.new_settings.write(mut out)
 }
 
 /// `account.sendConfirmPhoneCode` -> auth.SentCode

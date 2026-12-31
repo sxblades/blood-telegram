@@ -504,6 +504,16 @@ export async function passwordInfo(core, s) {
   return json(core, core.e.tg_password_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_password(a, b))));
 }
 
+/// Sets (no password yet), changes or, with next = '', removes the cloud password. `current` is the password set now.
+export async function setPassword(core, s, current, next, hint = '') {
+  const { e, put } = core;
+  const pw = await s.invoke(build(core, (a, b) => e.tg_req_get_password(a, b)));
+  const o = core.out(4096);
+  const n = e.tg_req_set_password(...put(pw), ...put(enc.encode(current || '')), ...put(enc.encode(next || '')), ...put(enc.encode(hint || '')), ...put(rnd(256)), ...put(rnd(32)), ...o, ...core.errBuf);
+  if (n < 0) { const m = core.errText(); core.release(); throw new Error(m); }
+  const req = core.get(o, n); core.release();
+  await s.invoke(req);
+}
 
 // ---------- group and channel admin ----------
 

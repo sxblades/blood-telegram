@@ -1000,6 +1000,12 @@ pub fn tg_req_send_inline(kind: u32, id: i64, access_hash: i64, random_id: i64, 
 @export("tg_req_edit_media")
 pub fn tg_req_edit_media(kind: u32, id: i64, access_hash: i64, msg_id: i32, file_id: i64, parts: i32, big: u32, name: [u8], mime: [u8], as_photo: u32, caption: [u8], mut out: [u8]) -> i32 { put_out(req_edit_media(kind, id, access_hash, msg_id, file_id, parts, big != 0, utf8(name), utf8(mime), as_photo != 0, utf8(caption)), mut out) }
 
+@export("tg_req_set_password")
+pub fn tg_req_set_password(account_password: [u8], current: [u8], new_password: [u8], hint: [u8], a_random: [u8], salt_random: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let q = req_set_password(account_password, utf8(current), utf8(new_password), utf8(hint), a_random, salt_random) catch { e => return put_api_err(e, mut err) }
+    put_out(q, mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

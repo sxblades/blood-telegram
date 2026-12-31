@@ -1447,6 +1447,37 @@ click($('modal').querySelector('[data-x="ok"]'));
 await until('group deleted', () => world.deletedChats === 1 && !row('Blood Dev') && !T.app.st.dialogs.has('h400'));
 check('delete a group I own for everyone', $('info').hidden && !$('empty').hidden);
 
+// cloud password: change with a wrong then right current password, turn off, set a new one with a hint
+const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
+await twoStep();
+check('two-step shows the password as on', !!$('tw-change') && !!$('tw-off'));
+click($('tw-change'));
+await until('change sheet', () => $('tw-cur'));
+$('tw-cur').value = 'wrong'; $('tw-a').value = 'newpass1'; $('tw-b').value = 'newpass1';
+click($('modal').querySelector('[data-x="ok"]'));
+await until('wrong current', () => $('tw-err').textContent === 'Wrong password', 60000);
+check('a wrong current password is refused and nothing changes', dc.password === 'hunter2' && !$('modal').hidden);
+$('tw-cur').value = 'hunter2'; click($('modal').querySelector('[data-x="ok"]'));
+await until('changed', () => $('modal').hidden && dc.pwV != null, 60000);
+check('change the cloud password (SRP verifier made in Blood)', dc.password === undefined && dc.pwSalt1.length === 40);
+await until('page again', () => $('tw-off'));
+click($('tw-off'));
+await until('off sheet', () => $('tw-cur') && !$('tw-a'));
+$('tw-cur').value = 'newpass1'; click($('modal').querySelector('[data-x="ok"]'));
+await until('removed', () => $('modal').hidden && !dc.hasPassword(), 60000);
+check('the new password proves itself and turns two-step off', !dc.hasPassword());
+await until('on button', () => $('tw-on'));
+click($('tw-on'));
+await until('set sheet', () => $('tw-a') && !$('tw-cur'));
+$('tw-a').value = 'hunter2'; $('tw-b').value = 'hunter2'; $('tw-hint').value = 'hunter2';
+click($('modal').querySelector('[data-x="ok"]'));
+check('a hint equal to the password is refused', $('tw-err').textContent.includes('hint'));
+$('tw-hint').value = 'the usual'; click($('modal').querySelector('[data-x="ok"]'));
+await until('set again', () => $('modal').hidden && dc.hasPassword(), 60000);
+await until('hint shown', () => $('tw-change') && $('settings').textContent.includes('the usual'));
+check('set a cloud password with a hint', dc.hint === 'the usual');
+$('settings').hidden = true;
+
 // passcode lock: set it, lock from the menu, a wrong code, auto-lock when idle, locked on open, then off
 await T.app.showSettings('privacy');
 await until('passcode row', () => $('settings').querySelector('[data-go="passcode"]'));

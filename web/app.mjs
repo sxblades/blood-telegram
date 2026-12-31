@@ -2562,6 +2562,38 @@ async function showSettings(page = 'main') {
     };
     el.querySelector('#p-prev').onchange = (e) => { prefs.previews = e.target.checked; savePrefs(); };
     el.querySelector('#p-sound').onchange = (e) => { prefs.sound = e.target.checked; savePrefs(); };
+  } else if (page === 'twostep') {
+    el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('twoStep')}</b></header><div class="sect" id="tw-body"><p class="muted" style="padding:0 16px">…</p></div>`;
+    const body = el.querySelector('#tw-body');
+    const info = await tg.passwordInfo(core, s).catch(() => null);
+    if (!info) { body.innerHTML = `<p class="muted" style="padding:0 16px">${t('loadFailed')}</p>`; return; }
+    body.innerHTML = `<p class="muted" style="padding:0 16px">${info.has_password ? t('twoStepOnNote') : t('twoStepNote')}</p>
+      ${info.has_password ? `${info.hint ? `<div class="item"><span>💡</span><span class="k">${t('pwHint')}<small>${esc(info.hint)}</small></span></div>` : ''}
+        <button class="item" id="tw-change"><span>✎</span><span class="k">${t('pwChange')}</span></button>
+        <button class="item danger" id="tw-off"><span>✕</span><span class="k">${t('pwOff')}</span></button>`
+      : `<button class="item" id="tw-on"><span>🔑</span><span class="k">${t('pwOn')}</span></button>`}`;
+    const sheet = (title, needOld, needNew) => new Promise((ok) => {
+      const m = modal(`<h3>${title}</h3>
+        ${needOld ? `<input id="tw-cur" type="password" placeholder="${t('pwCurrent')}" autocomplete="current-password">` : ''}
+        ${needNew ? `<input id="tw-a" type="password" placeholder="${t('pwNew')}" autocomplete="new-password"><input id="tw-b" type="password" placeholder="${t('passcodeRepeat')}" autocomplete="new-password"><input id="tw-hint" placeholder="${t('pwHintPh')}">` : ''}
+        <p class="muted" id="tw-err"></p><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${needNew ? t('save') : t('pwOffBtn')}</button></div>`);
+      const v = (id) => m.querySelector(id)?.value ?? '';
+      m.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; ok(null); };
+      m.querySelector('[data-x="ok"]').onclick = async () => {
+        const err = m.querySelector('#tw-err');
+        if (needNew && !v('#tw-a')) { err.textContent = t('pwEmpty'); return; }
+        if (needNew && v('#tw-a') !== v('#tw-b')) { err.textContent = t('passcodeMismatch'); return; }
+        if (needNew && v('#tw-hint') && v('#tw-hint') === v('#tw-a')) { err.textContent = t('pwHintSame'); return; }
+        const btn = m.querySelector('[data-x="ok"]'); btn.disabled = true; err.textContent = t('pwWorking');
+        try { await tg.setPassword(core, s, v('#tw-cur'), needNew ? v('#tw-a') : '', v('#tw-hint')); $('modal').hidden = true; ok(true); }
+        catch (e2) { btn.disabled = false; err.textContent = /PASSWORD_HASH_INVALID/.test(e2.message) ? t('pwWrong') : friendly(e2); }
+      };
+      m.querySelector('input')?.focus();
+    });
+    const go = async (title, old, nw, done) => { if (await sheet(title, old, nw)) { toast(done); showSettings('twostep'); } };
+    const on = body.querySelector('#tw-on'); if (on) on.onclick = () => go(t('pwOn'), false, true, t('pwSet'));
+    const ch = body.querySelector('#tw-change'); if (ch) ch.onclick = () => go(t('pwChange'), true, true, t('pwChanged'));
+    const off = body.querySelector('#tw-off'); if (off) off.onclick = () => go(t('pwOff'), true, false, t('pwRemoved'));
   } else if (page === 'passcode') {
     const pc = passcode(), AUTO = [[t('autoLockOff'), 0], [t('min1'), 1], [t('min5'), 5], [t('hour1'), 60], [t('hours5'), 300]];
     el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('passcodeLock')}</b></header>
@@ -2589,7 +2621,7 @@ async function showSettings(page = 'main') {
   } else if (page === 'privacy') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('privacy')}</h4>${[0, 1, 2, 3, 4, 5].map((k) => `<button class="item" data-go="pv${k}"><span class="k">${t('pvKey' + k)}<small data-pv="${k}">…</small></span></button>`).join('')}</div>
       <div class="sect"><button class="item" data-go="blocked"><span>⛔</span><span class="k">${t('blockedUsers')}<small id="bl-n">…</small></span></button>
-      <div class="item"><span>🔑</span><span class="k">${t('twoStep')}<small id="pw-s">…</small></span></div>
+      <button class="item" data-go="twostep"><span>🔑</span><span class="k">${t('twoStep')}<small id="pw-s">…</small></span></button>
       <button class="item" data-go="passcode"><span>🔒</span><span class="k">${t('passcodeLock')}<small>${passcode() ? t('on') : t('off')}</small></span></button>
       <button class="item" data-go="username"><span>@</span><span class="k">${t('username')}<small>${me.username ? '@' + esc(me.username) : t('none')}</small></span></button></div>
       <div class="sect"><h4>${t('newChatsUnknown')}</h4><label class="item"><span class="k">${t('archiveMuteNew')}<small>${t('archiveMuteNewNote')}</small></span><input type="checkbox" class="switch" id="gp-archive" disabled></label></div>
