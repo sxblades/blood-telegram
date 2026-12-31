@@ -321,7 +321,7 @@ export async function fullChat(core, s, peer) {
   const r = json(core, core.e.tg_full_chat_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_full_chat(...peerArgs(peer), a, b))));
   if (peer.kind === 'channel' && (!peer.broadcast || peer.admin)) {
     const m = json(core, core.e.tg_participants_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_participants(BigInt(peer.id), BigInt(peer.access_hash), 0, 200, a, b))));
-    r.keys = m.keys; r.roles = m.roles; r.peers.push(...m.peers); r.count = m.count || r.count;
+    r.keys = m.keys; r.roles = m.roles; r.rights = m.rights; r.ranks = m.ranks; r.peers.push(...m.peers); r.count = m.count || r.count;
   }
   return r;
 }
@@ -579,6 +579,11 @@ export async function readBy(core, s, peer, msgId) {
 }
 export async function setAdmin(core, s, peer, user, admin) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_edit_admin(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), admin ? 1 : 0, a, b)));
+}
+/// Admin rights in a channel or supergroup: bits as in members().rights (0 dismisses), and an optional title.
+export const RIGHTS = { changeInfo: 1, post: 2, editPosts: 4, deleteMsgs: 8, banUsers: 16, inviteUsers: 32, pinMsgs: 64, addAdmins: 128, anonymous: 256, manageCalls: 512, manageTopics: 1024 };
+export async function setAdminRights(core, s, peer, user, bits, rank = '') {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_edit_admin_rights(BigInt(peer.id), BigInt(peer.access_hash || 0), BigInt(user.id), BigInt(user.access_hash || 0), bits, ...putStr(core, rank), a, b)));
 }
 export async function removeMember(core, s, peer, user) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_remove_member(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), a, b)));

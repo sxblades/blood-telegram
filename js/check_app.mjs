@@ -793,6 +793,27 @@ click($('info').querySelector('[data-adm="u42"]'));
 await until('grace not admin', () => !world.chats.get(9n).admins.has(42n) && !$('info').querySelector('[data-k="u42"] .role')?.textContent.includes('админ') && $('info').querySelector('[data-adm="u42"]'));
 check('dismiss an admin', true);
 $('info').hidden = true;
+// in a supergroup the owner picks each admin right and a title
+world.channels.get(400n).creator = true;
+await T.app.openChat('h400', { topic: 1 }); T.app.st.peers.get('h400').admin = true; T.app.showInfo();
+await until('supergroup members', () => $('info').querySelector('[data-adm="u43"]'));
+click($('info').querySelector('[data-adm="u43"]'));
+await until('admin rights sheet', () => !$('modal').hidden && $$('#modal [data-right]').length);
+const rightsShown = $$('#modal [data-right]').map((b) => b.dataset.right);
+check('the rights sheet lists a supergroup\'s rights, adding admins and anonymity off for a new admin', rightsShown.join() === 'changeInfo,deleteMsgs,banUsers,inviteUsers,pinMsgs,manageTopics,manageCalls,anonymous,addAdmins'
+  && !$('modal').querySelector('[data-right="addAdmins"]').checked && !$('modal').querySelector('[data-right="anonymous"]').checked && $('modal').querySelector('[data-right="banUsers"]').checked);
+$('modal').querySelector('[data-right="pinMsgs"]').checked = false; $('adm-rank').value = 'Модератор';
+click($('modal').querySelector('[data-x="ok"]'));
+await until('rights saved', () => world.channels.get(400n).admins?.has(43n) && world.lastRank === 'Модератор');
+check('the picked rights and title are sent', world.lastRights.manage_topics === true && world.lastRights.ban_users === true && !world.lastRights.pin_messages && !world.lastRights.add_admins && world.lastRights.delete_messages === true);
+await until('linus admin again', () => $('info').querySelector('[data-k="u43"] .role')?.textContent.includes('Модератор') && $('info').querySelector('[data-adm="u43"]'));
+click($('info').querySelector('[data-adm="u43"]'));
+await until('rights sheet again', () => !$('modal').hidden && $('adm-rank'));
+check('an admin\'s rights and title read back from the server', $('adm-rank').value === 'Модератор' && !$('modal').querySelector('[data-right="pinMsgs"]').checked && $('modal').querySelector('[data-right="banUsers"]').checked);
+click($('modal').querySelector('[data-x="dismiss"]'));
+await until('dismissed', () => !world.channels.get(400n).admins.has(43n));
+check('dismiss from the rights sheet', true);
+$('info').hidden = true;
 
 // folders: create one with Grace and contacts, open it, then delete it
 await T.app.showSettings('folders');

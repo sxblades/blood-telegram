@@ -449,7 +449,7 @@ export class FakeWorld {
         return { _raw: Buffer.concat([head, ...readers.map(([u, d]) => encode({ _: 'readParticipantDate', user_id: u, date: d }))]) };
       }
       case 'messages.editChatAdmin': { const c = this.chats.get(q.chat_id); c.admins ||= new Set(); q.is_admin ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); return ok; }
-      case 'channels.editAdmin': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.admins ||= new Set(); const on = Object.entries(q.admin_rights).some(([k, v]) => k !== '_' && v === true); on ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); this.lastRights = q.admin_rights; return this.chatUpdates(key); }
+      case 'channels.editAdmin': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.admins ||= new Set(); c.rights ||= new Map(); const on = Object.entries(q.admin_rights).some(([k, v]) => k !== '_' && v === true); const u = q.user_id.user_id; if (on) { c.admins.add(u); c.rights.set(u, { rights: q.admin_rights, rank: q.rank }); } else { c.admins.delete(u); c.rights.delete(u); } this.lastRights = q.admin_rights; this.lastRank = q.rank; return this.chatUpdates(key); }
       case 'channels.exportMessageLink': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); return { _: 'exportedMessageLink', link: c.username ? `https://t.me/${c.username}/${q.id}` : `https://t.me/c/${key.slice(1)}/${q.id}`, html: '' }; }
       case 'contacts.importContacts': {
         const imported = [], users = [];
@@ -553,7 +553,7 @@ export class FakeWorld {
       }
       case 'channels.getParticipants': {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];
-        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: { _: 'chatAdminRights', delete_messages: true } } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
+        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: ch.rights?.get(u)?.rights || { _: 'chatAdminRights', delete_messages: true }, ...(ch.rights?.get(u)?.rank ? { rank: ch.rights.get(u).rank } : {}) } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
       }
       case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: this.stickerPacks.filter((p) => p.installed).map((p) => this.packTL(p)) };
       case 'messages.getStickers': {

@@ -507,6 +507,9 @@ pub struct VPeers {
     pub peers: Vec<VPeer>
     /// Per key in a member list: "creator", "admin" or "".
     pub roles: Vec<str>
+    /// Per key in a member list: admin rights as bits (see rights_bits) and the admin's title.
+    pub rights: Vec<u32> = []
+    pub ranks: Vec<str> = []
     /// Auto-delete timer in seconds (0: off) and slow mode in seconds, from the full chat.
     pub ttl: i32 = 0
     pub slowmode: i32 = 0
@@ -619,10 +622,10 @@ pub fn participants_json(data: [u8]) -> str fails { ApiError } {
         out.count = x.count
         for p in x.participants {
             match p {
-                .ChannelParticipant(y) => { out.keys.push("u${y.user_id}"); out.roles.push("") }
-                .ChannelParticipantSelf(y) => { out.keys.push("u${y.user_id}"); out.roles.push("") }
-                .ChannelParticipantCreator(y) => { out.keys.push("u${y.user_id}"); out.roles.push("creator") }
-                .ChannelParticipantAdmin(y) => { out.keys.push("u${y.user_id}"); out.roles.push("admin") }
+                .ChannelParticipant(y) => { out.keys.push("u${y.user_id}"); out.roles.push(""); out.rights.push(0); out.ranks.push("") }
+                .ChannelParticipantSelf(y) => { out.keys.push("u${y.user_id}"); out.roles.push(""); out.rights.push(0); out.ranks.push("") }
+                .ChannelParticipantCreator(y) => { out.keys.push("u${y.user_id}"); out.roles.push("creator"); out.rights.push(rights_bits(y.admin_rights)); out.ranks.push((y.rank ?? "").clone()) }
+                .ChannelParticipantAdmin(y) => { out.keys.push("u${y.user_id}"); out.roles.push("admin"); out.rights.push(rights_bits(y.admin_rights)); out.ranks.push((y.rank ?? "").clone()) }
                 _ => {}
             }
         }
@@ -1051,6 +1054,37 @@ pub fn link_json(data: [u8]) -> str fails { ApiError } {
 // ---------- admins ----------
 
 /// Makes a member an admin (all rights but adding admins) or takes the rights away.
+/// Admin rights as bits: 1 change info, 2 post, 4 edit others' posts, 8 delete messages, 16 ban users,
+/// 32 invite users, 64 pin, 128 add admins, 256 stay anonymous, 512 manage calls, 1024 manage topics.
+pub fn rights_bits(r: tgproto.tl.enums.ChatAdminRights) -> u32 {
+    let .ChatAdminRights(x) = r
+    let n: u32 = 0
+    if x.change_info { n = n | 1 }
+    if x.post_messages { n = n | 2 }
+    if x.edit_messages { n = n | 4 }
+    if x.delete_messages { n = n | 8 }
+    if x.ban_users { n = n | 16 }
+    if x.invite_users { n = n | 32 }
+    if x.pin_messages { n = n | 64 }
+    if x.add_admins { n = n | 128 }
+    if x.anonymous { n = n | 256 }
+    if x.manage_call { n = n | 512 }
+    if x.manage_topics { n = n | 1024 }
+    n
+}
+
+/// channels.editAdmin with these rights (bits as rights_bits; 0 dismisses) and title.
+pub fn req_edit_admin_rights(id: i64, access_hash: i64, user_id: i64, user_hash: i64, bits: u32, rank: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let user = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash: user_hash })
+    let rights = tgproto.tl.types.ChatAdminRights { change_info: bits & 1 != 0, post_messages: bits & 2 != 0, edit_messages: bits & 4 != 0, delete_messages: bits & 8 != 0,
+        ban_users: bits & 16 != 0, invite_users: bits & 32 != 0, pin_messages: bits & 64 != 0, add_admins: bits & 128 != 0, anonymous: bits & 256 != 0, manage_call: bits & 512 != 0, manage_topics: bits & 1024 != 0, other: bits != 0 }
+    let q = tgproto.tl.fns.ChannelsEditAdmin { channel: input_channel(id, access_hash), user_id: user, admin_rights: tgproto.tl.enums.ChatAdminRights.ChatAdminRights(rights) }
+    if bits != 0 && rank.len() > 0 { q.rank = .Some(rank.clone()) }
+    q.write(mut b)
+    vec_of(move b)
+}
+
 pub fn req_edit_admin(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, admin: bool) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
     let user = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash: user_hash })

@@ -1251,6 +1251,30 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+/// What an admin may do in a channel or supergroup, and their title (supergroups), as in Telegram's admin page.
+function adminSheet(chat, m, isAdmin, bits, rank) {
+  const R = tg.RIGHTS, broadcast = !!chat.broadcast;
+  const list = broadcast ? ['changeInfo', 'post', 'editPosts', 'deleteMsgs', 'inviteUsers', 'manageCalls', 'addAdmins']
+    : ['changeInfo', 'deleteMsgs', 'banUsers', 'inviteUsers', 'pinMsgs', ...(chat.forum ? ['manageTopics'] : []), 'manageCalls', 'anonymous', 'addAdmins'];
+  // a new admin starts with everything but adding admins and staying anonymous, as in Telegram
+  const start = isAdmin ? bits : list.reduce((n, r) => (r === 'addAdmins' || r === 'anonymous' ? n : n | R[r]), 0);
+  const sheet = modal(`<h3>${t(isAdmin ? 'adminRights' : 'makeAdmin')}: ${esc(nameOf(m))}</h3>
+    <div class="sect"><h4>${t('whatCanAdmin')}</h4>${list.map((r) => `<label class="item"><span class="k">${t('right_' + r)}</span><input type="checkbox" class="switch" data-right="${r}" ${start & R[r] ? 'checked' : ''}></label>`).join('')}</div>
+    ${broadcast ? '' : `<div class="sect"><h4>${t('adminTitle')}</h4><input id="adm-rank" maxlength="16" placeholder="${t('adminRole')}" value="${esc(rank)}"></div>`}
+    <div class="actions">${isAdmin ? `<button data-x="dismiss" class="danger">${t('dismissAdmin')}</button>` : ''}<button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  const close = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="cancel"]').onclick = close;
+  const save = async (n) => {
+    close();
+    try { await tg.setAdminRights(core, s, chat, peer(m), n, sheet.querySelector('#adm-rank')?.value.trim() || ''); toast(t(n ? (isAdmin ? 'adminRights' : 'makeAdmin') : 'dismissAdmin') + ' ✓'); showInfo(); } catch (err) { toast(err.message); }
+  };
+  sheet.querySelector('[data-x="ok"]').onclick = () => {
+    const n = [...sheet.querySelectorAll('[data-right]')].reduce((x, b) => (b.checked ? x | R[b.dataset.right] : x), 0);
+    if (!n) { toast(t('pickOneRight')); return; }
+    save(n);
+  };
+  const d = sheet.querySelector('[data-x="dismiss"]'); if (d) d.onclick = () => save(0);
+}
 function editChatInfo(k, about) {
   const p = peer(k);
   const sheet = modal(`<h3>${t('editChat')}</h3><input id="ec-title" value="${esc(p.name)}"><textarea id="ec-about" rows="3" placeholder="${t('description')}">${esc(about || '')}</textarea>
@@ -1309,11 +1333,12 @@ async function showInfo() {
       if (f.keys.length) {
         const sect = document.createElement('div'); sect.className = 'sect';
         const role = (m) => f.roles?.[f.keys.indexOf(m)] || '', iOwn = role(st.me) === 'creator';
-        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role">${role(m) ? t(role(m) === 'creator' ? 'owner' : 'adminRole') : ''}${iOwn && m !== st.me ? ` <button class="icon" data-adm="${esc(m)}" title="${t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin')}">${role(m) === 'admin' ? '☆' : '★'}</button>` : ''}</span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button>` : '<span></span>'}</div>`).join('');
+        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role">${role(m) ? esc(f.ranks?.[f.keys.indexOf(m)] || t(role(m) === 'creator' ? 'owner' : 'adminRole')) : ''}${iOwn && m !== st.me ? ` <button class="icon" data-adm="${esc(m)}" title="${t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin')}">${role(m) === 'admin' ? '☆' : '★'}</button>` : ''}</span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button>` : '<span></span>'}</div>`).join('');
         panel.querySelector('.panel').append(sect); fillAvatars(sect);
         for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick], [data-adm]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
         for (const b of sect.querySelectorAll('[data-adm]')) b.onclick = async (e) => {
           e.stopPropagation(); const m = b.dataset.adm;
+          if (k[0] === 'h') { const i = f.keys.indexOf(m); return adminSheet(me, m, role(m) === 'admin', f.rights?.[i] || 0, f.ranks?.[i] || ''); }
           try { await tg.setAdmin(core, s, me, peer(m), role(m) !== 'admin'); toast(t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin') + ' ✓'); showInfo(); } catch (err) { toast(err.message); }
         };
         for (const b of sect.querySelectorAll('[data-kick]')) b.onclick = () => {
