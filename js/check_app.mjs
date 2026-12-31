@@ -561,6 +561,19 @@ click($('jump-at'));
 await until('mention seen', () => !world.findMsg('c9', 12).mention && $('jump-at').hidden);
 check('the @ button goes to the mention and clears it', !row('Team').querySelector('.badge.at') && $('msgs').querySelector('[data-id="12"]'));
 
+// t.me links open inside the app: a public channel I'm not in shows with a Join button
+await T.app.openChat('u42');
+await until('grace for link', () => T.app.st.open === 'u42');
+world.dialogs.get('u42').msgs.push({ id: world.newId('u42'), from: 'u42', text: 'читай https://t.me/bloodweekly/2', entities: [{ _: 'messageEntityUrl', offset: 6, length: 26 }], date: world.now() });
+T.app.st.msgs.get('u42').loaded = false; await T.app.openChat('u42');
+await until('link bubble', () => $$('#msgs a[href^="https://t.me/bloodweekly"]').length === 1);
+click($('msgs').querySelector('a[href^="https://t.me/bloodweekly"]'));
+await until('weekly open', () => $('title').textContent === 'Blood Weekly' && bubbles().some((b) => b.textContent.includes('Выпуск 2')));
+check('a t.me link opens the channel at the post, inside the app', $('composer').hidden && !$('readonly').hidden && $('mute-btn').textContent === 'Подписаться');
+click($('mute-btn'));
+await until('joined', () => !world.channels.get(500n).left && row('Blood Weekly'));
+check('Join adds the channel to my chats', $('mute-btn').textContent !== 'Подписаться');
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

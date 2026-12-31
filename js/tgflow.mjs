@@ -503,6 +503,14 @@ export async function unreadMentions(core, s, peer, limit = 20) {
 export async function readContents(core, s, peer, ids) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_read_contents(...peerArgs(peer), ...core.put(i32s(ids)), a, b)));
 }
+/// A username to its chat or person: { results: [key], peers } (USERNAME_NOT_OCCUPIED when nobody has it).
+export async function resolveUsername(core, s, name) {
+  return json(core, core.e.tg_resolved_json, await s.invoke(build(core, (a, b) => core.e.tg_req_resolve_username(...putStr(core, name), a, b))));
+}
+/// Joins a public channel or supergroup.
+export async function join(core, s, peer) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_join(BigInt(peer.id), BigInt(peer.access_hash || 0), a, b))));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));

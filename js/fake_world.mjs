@@ -31,6 +31,7 @@ export class FakeWorld {
       [200n, { title: 'Old group', hash: 4321n, megagroup: true, members: 12 }],
       [300n, { title: 'News chat', hash: 3434n, megagroup: true, members: 40 }],
       [400n, { title: 'Blood Dev', hash: 4545n, megagroup: true, forum: true, members: 25 }],
+      [500n, { title: 'Blood Weekly', hash: 5656n, broadcast: true, members: 900, username: 'bloodweekly', left: true }],
     ]);
     this.files = new Map(); // id -> { bytes, ref, dc }
     const photo = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd(600 * 1024)]), 2, 555n);
@@ -92,7 +93,9 @@ export class FakeWorld {
       ['u777000', { msgs: [{ id: 30, from: 'u777000', text: 'Login code: 54321. Do not give this code to anyone.', date: BASE + 30 }], unread: 0 }],
       ['h200', { msgs: [{ id: 1, from: 'u43', text: 'архивное сообщение', date: BASE + 50 }], unread: 0, folder: 1 }],
     ]);
-    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2], ['h300', 4], ['h400', 8]]);
+    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2], ['h300', 4], ['h400', 8], ['h500', 3]]);
+    // A public channel I'm not in: readable by its link, not in my chat list.
+    this.outside = new Map([['h500', { msgs: [{ id: 1, text: 'Выпуск 1', date: BASE + 30, views: 300 }, { id: 2, text: 'Выпуск 2', date: BASE + 60, views: 250 }], unread: 0 }]]);
     // News's discussion group: the copy of post 1 and two comments under it.
     this.discuss = [{ id: 1, fwd: 'h100', post: 1, text: 'Новости дня', date: BASE + 101 },
       { id: 2, from: 'u42', reply: 1, text: 'Отличная новость', date: BASE + 200 }, { id: 3, from: 'u43', reply: 1, text: 'Согласен', date: BASE + 300 }];
@@ -146,7 +149,7 @@ export class FakeWorld {
     const id = BigInt(key.slice(1));
     if (key[0] === 'c') { const c = this.chats.get(id); return { _: 'chat', id, title: c.title, photo: { _: 'chatPhotoEmpty' }, participants_count: (c.users || [SELF, 42n, 43n]).length, date: BASE, version: 1, ...((c.users || [SELF])[0] === SELF ? { creator: true } : {}) }; }
     const c = this.channels.get(id);
-    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}), ...(c.forum ? { forum: true } : {}) };
+    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.users ? c.users.length : c.members, ...(c.creator ? { creator: true } : {}), ...(c.username ? { username: c.username } : {}), ...(c.forum ? { forum: true } : {}), ...(c.left ? { left: true } : {}) };
   }
   msgTL(peer, m) {
     const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.mention ? { mentioned: true, media_unread: true } : {}), ...(m.pinned ? { pinned: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
@@ -219,7 +222,7 @@ export class FakeWorld {
         return { _: 'messages.dialogs', dialogs, messages: tops.map(([k, m]) => this.msgTL(k, m)), ...rel };
       }
       case 'messages.getHistory': {
-        const peer = this.keyOf(q.peer), d = this.dialogs.get(peer);
+        const peer = this.keyOf(q.peer), d = this.dialogs.get(peer) || this.outside.get(peer);
         if (!d) return this.messagesTL([]);
         if (q.offset_date && (q.add_offset | 0) < 0) { // reading forward from a moment: the first messages at or after it, newest first
           const after = d.msgs.filter((m) => m.date >= q.offset_date).sort((x, y) => x.id - y.id).slice(0, q.limit).reverse();
@@ -532,6 +535,19 @@ export class FakeWorld {
         const pairs = missed.map((x) => [x.peer, x.m]);
         return { _: 'updates.difference', new_messages: pairs.map(([p, m]) => this.msgTL(p, m)), new_encrypted_messages: [], other_updates: gaps.map((k) => ({ _: 'updateChannelTooLong', channel_id: BigInt(k.slice(1)) })),
           ...this.related([...pairs.map(([p]) => p), ...gaps], pairs), state: { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 } };
+      }
+      case 'contacts.resolveUsername': {
+        const name = q.username.toLowerCase();
+        for (const [id, u] of this.users) if (u.username?.toLowerCase() === name) return { _: 'contacts.resolvedPeer', peer: peerTL('u' + id), chats: [], users: [this.userTL(id)] };
+        for (const [id, c] of this.channels) if (c.username?.toLowerCase() === name) return { _: 'contacts.resolvedPeer', peer: peerTL('h' + id), chats: [this.chatTL('h' + id)], users: [] };
+        return { error: [400, 'USERNAME_NOT_OCCUPIED'] };
+      }
+      case 'channels.joinChannel': {
+        const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1)));
+        if (!c.left) return { error: [400, 'USER_ALREADY_PARTICIPANT'] };
+        c.left = false;
+        if (this.outside.has(key)) { this.dialogs.set(key, this.outside.get(key)); this.outside.delete(key); }
+        return this.chatUpdates(key);
       }
       case 'contacts.search': {
         const s = q.q.toLowerCase(), found = [];

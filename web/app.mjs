@@ -172,7 +172,7 @@ const peer = (k) => st.peers.get(k);
 function addPeers(list = []) { for (const p of list) { const old = st.peers.get(p.key); st.peers.set(p.key, old && !p.access_hash ? { ...old, ...p, access_hash: old.access_hash } : p); if (p.is_self) st.me = p.key; } }
 const nameOf = (k) => k === st.me ? t('saved') : (peer(k)?.name || k);
 const isGroup = (k) => k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast);
-const canWrite = (k) => !(k[0] === 'h' && peer(k)?.broadcast);
+const canWrite = (k) => !(k[0] === 'h' && (peer(k)?.broadcast || peer(k)?.left));
 function cache(k) { if (!st.msgs.has(k)) st.msgs.set(k, { byId: new Map(), all: false }); return st.msgs.get(k); }
 
 // ---------- notification defaults ----------
@@ -487,7 +487,7 @@ function wireMsg(li) {
   const cb = li.querySelector('[data-comments]'); if (cb) cb.onclick = (e) => { e.stopPropagation(); if (!st.selected) showComments(id); };
   const sb = li.querySelector('.sticker-box[data-id]');
   if (sb) sb.onclick = (e) => { if (st.selected) return; const md = cache(st.open).byId.get(id)?.media; if (md?.set_id) { e.stopPropagation(); showStickerSet({ id: md.set_id, access_hash: md.set_hash }); } };
-  for (const a of li.querySelectorAll('a[href*="t.me/addstickers/"]')) a.onclick = (e) => { const name = /t\.me\/addstickers\/([A-Za-z0-9_]+)/.exec(a.href)?.[1]; if (!name) return; e.preventDefault(); e.stopPropagation(); showStickerSet({ name }); };
+  for (const a of li.querySelectorAll('a[href]')) a.addEventListener('click', (e) => { if (st.selected || e.ctrlKey || e.metaKey) return; if (openTmeLink(a.href)) { e.preventDefault(); e.stopPropagation(); } });
   for (const b of li.querySelectorAll('.contact-card [data-open]')) b.onclick = (e) => { e.stopPropagation(); const ck = b.dataset.open; if (!peer(ck)) { toast(t('nothing')); return; } openChat(ck); };
   for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
   const rt = li.querySelector('.poll .retract'); if (rt) rt.onclick = () => castVote(id, []);
@@ -1379,7 +1379,7 @@ function scopeNote(i) {
   const n = [...st.dialogs.values()].filter((d) => d.mute_set && scopeOf(d.peer) === i && (d.mute_until > Date.now() / 1000) === on).length;
   return n ? t('exceptions', n) : (on ? t('on') : t('off'));
 }
-function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
+function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = peer(st.open)?.left ? t(peer(st.open).broadcast ? 'joinChannel' : 'joinGroup') : d?.muted ? t('unmute') : t('mute'); }
 
 // ---------- bot buttons ----------
 function openLinkAsk(url) {
@@ -1471,9 +1471,41 @@ async function mentionPicker() {
     const pos = at + ins.length; ta.setSelectionRange?.(pos, pos); pop.hidden = true; ta.focus(); grow();
   };
 }
+/// Opens a chat by its username (a t.me link or an @mention), at a message when one is given.
+async function openUsername(name, msgId = 0) {
+  const known = [...st.peers.values()].find((p) => p.username?.toLowerCase() === name.toLowerCase());
+  try {
+    let k = known?.key;
+    if (!k) { const r = await tg.resolveUsername(core, s, name); addPeers(r.peers); k = r.results[0]; }
+    if (!k) return toast(t('nothing'));
+    $('info').hidden = true;
+    await openChat(k, msgId ? { around: msgId } : {});
+  } catch (err) { toast(/USERNAME_NOT_OCCUPIED|USERNAME_INVALID/.test(err.message) ? t('noSuchUser') : err.message); }
+}
+/// A t.me link that opens inside the app: a chat, a post, a sticker set. Anything else returns false.
+function openTmeLink(href) {
+  let u; try { u = new URL(href); } catch { return false; }
+  if (!/^(www\.)?(t\.me|telegram\.me)$/i.test(u.hostname)) return false;
+  const [a, b, c] = u.pathname.split('/').filter(Boolean);
+  if (!a || a.startsWith('+') || /^(joinchat|addlist|share|proxy|socks|login|setlanguage|invoice|boost)$/i.test(a)) return false;
+  if (a === 'addstickers' && b) { showStickerSet({ name: b }); return true; }
+  if (a === 'c' && /^\d+$/.test(b || '')) { const k = 'h' + b; if (!peer(k)) return false; openChat(k, /^\d+$/.test(c || '') ? { around: Number(c) } : {}); return true; }
+  if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(a)) return false;
+  openUsername(a, /^\d+$/.test(b || '') ? Number(b) : 0);
+  return true;
+}
+async function joinOpen() {
+  const k = st.open, p = peer(k); if (!p) return;
+  try {
+    const ev = await tg.join(core, s, p); applyEvents(ev); addPeers(ev.peers);
+    await loadDialogs(0);
+    $('composer').hidden = !canWrite(k); $('readonly').hidden = canWrite(k); updateMuteButton(); renderHead();
+    toast(t(p.broadcast ? 'joinedChannel' : 'joinedGroup'));
+  } catch (err) { toast(err.message); }
+}
 function onMentionClick(el) {
   if (el.dataset.peer) { if (peer(el.dataset.peer)) openChat(el.dataset.peer); return; }
-  if (el.dataset.user) { const u = [...st.peers.values()].find((p) => p.username?.toLowerCase() === el.dataset.user.toLowerCase()); if (u) openChat(u.key); else { $('search').value = '@' + el.dataset.user; runSearch(el.dataset.user); } return; }
+  if (el.dataset.user) { openUsername(el.dataset.user); return; }
   if (el.dataset.tag) { $('search').value = el.dataset.tag; runSearch(el.dataset.tag); }
 }
 function muteMenu(k, x, y) {
@@ -2007,7 +2039,7 @@ function wire() {
   $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };
   for (const b of $('new-menu').querySelectorAll('[data-new]')) b.onclick = () => newChat(b.dataset.new);
   $('emoji-btn').onclick = (e) => { e.stopPropagation(); $('emoji').hidden = !$('emoji').hidden; };
-  $('mute-btn').onclick = () => setMuted(st.open, !st.dialogs.get(st.open)?.muted);
+  $('mute-btn').onclick = () => peer(st.open)?.left ? joinOpen() : setMuted(st.open, !st.dialogs.get(st.open)?.muted);
   $('chats').onscroll = () => { const c = $('chats'); if (c.scrollTop + c.clientHeight > c.scrollHeight - 300 && st.more[st.folder] && !st.loadingMore) { st.loadingMore = true; loadDialogs(st.folder, true).finally(() => { st.loadingMore = false; }); } };
   document.addEventListener('click', (e) => { if (!e.target.closest('.popup')) closePopups(); });
   document.addEventListener('keydown', onShortcut);

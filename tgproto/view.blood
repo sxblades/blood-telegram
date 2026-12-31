@@ -160,6 +160,8 @@ pub struct VPeer {
     pub admin: bool
     /// A supergroup split into topics.
     pub forum: bool = false
+    /// A public channel or group I am not in (seen through a link or a search).
+    pub left: bool = false
 }
 
 @derive(std.Json)
@@ -306,7 +308,7 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name: x.title.clone(),
                 username: (x.username ?? "").clone(), is_self: false, bot: false, verified: x.verified, broadcast: x.broadcast,
-                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some(), forum: x.forum
+                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some(), forum: x.forum, left: x.left
             })
         }
         .ChatForbidden(x) => .Some(VPeer {

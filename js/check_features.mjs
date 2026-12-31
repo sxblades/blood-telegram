@@ -123,6 +123,14 @@ const um = await tg.unreadMentions(core, s, team);
 check('the unread messages that mention me', um.messages.map((m) => m.id).join() === '12');
 await tg.readContents(core, s, team, [12]);
 check('seeing a mention clears it', (await tg.unreadMentions(core, s, team)).messages.length === 0 && (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'c9').mentions === 0);
+const rs = await tg.resolveUsername(core, s, 'bloodweekly');
+const weekly = rs.peers.find((p) => p.key === rs.results[0]);
+check('resolve a username to a public channel I am not in', weekly?.name === 'Blood Weekly' && weekly.left === true);
+check('read a public channel before joining', (await tg.history(core, s, weekly, { limit: 10 })).messages.map((m) => m.text).join() === 'Выпуск 2,Выпуск 1');
+const jEv = await tg.join(core, s, weekly);
+check('join it', jEv.peers.find((p) => p.key === 'h500')?.left === false && (await tg.dialogs(core, s)).dialogs.some((x) => x.peer === 'h500'));
+let noUser = ''; try { await tg.resolveUsername(core, s, 'nobody_here'); } catch (err) { noUser = err.message; }
+check('an unknown username says so', noUser.includes('USERNAME_NOT_OCCUPIED'));
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

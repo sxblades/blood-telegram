@@ -1494,3 +1494,27 @@ pub fn req_read_contents(kind: u32, id: i64, access_hash: i64, ids: [u8]) -> Vec
     else { tgproto.tl.fns.MessagesReadMessageContents { id: i32s(ids) }.write(mut b) }
     vec_of(move b)
 }
+
+// ---------- t.me links: resolving a username, joining a public chat ----------
+
+pub fn req_resolve_username(name: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ContactsResolveUsername { username: name.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+/// contacts.ResolvedPeer -> {"me", "mine": [], "results": [the peer key], "peers"}.
+pub fn resolved_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.ContactsResolvedPeer.read(mut r) catch { e => fail api("contacts.ResolvedPeer decode at ${e.at}, id ${e.id}") }
+    let .ContactsResolvedPeer(x) = v
+    let me = ""
+    let peers = peers_of(x.users, x.chats, mut me)
+    std.json.encode(VFound { me, mine: [], results: [peer_key(x.peer)], peers })
+}
+
+pub fn req_join(id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ChannelsJoinChannel { channel: input_channel(id, access_hash) }.write(mut b)
+    vec_of(move b)
+}
