@@ -885,10 +885,13 @@ priv fn privacy_key(key: u32) -> tgproto.tl.enums.InputPrivacyKey {
     else if key == 4 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyPhoneCall(tgproto.tl.types.InputPrivacyKeyPhoneCall {}) }
     else if key == 5 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyChatInvite(tgproto.tl.types.InputPrivacyKeyChatInvite {}) }
     else if key == 6 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyAbout(tgproto.tl.types.InputPrivacyKeyAbout {}) }
+    else if key == 8 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyBirthday(tgproto.tl.types.InputPrivacyKeyBirthday {}) }
+    else if key == 9 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyAddedByPhone(tgproto.tl.types.InputPrivacyKeyAddedByPhone {}) }
     else { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyVoiceMessages(tgproto.tl.types.InputPrivacyKeyVoiceMessages {}) }
 }
 
-/// Keys: 0 phone number, 1 last seen, 2 profile photo, 3 forwards, 4 calls, 5 group invites, 6 bio, 7 voice messages.
+/// Keys: 0 phone number, 1 last seen, 2 profile photo, 3 forwards, 4 calls, 5 group invites, 6 bio, 7 voice messages,
+/// 8 date of birth, 9 who can find me by my number.
 pub fn req_get_privacy(key: u32) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
     tgproto.tl.fns.AccountGetPrivacy { key: privacy_key(key) }.write(mut b)

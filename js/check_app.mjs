@@ -1519,6 +1519,25 @@ check('the Blood theme applies', w.document.documentElement.dataset.theme === 'b
 const back = $$('#settings [name="theme"]').find((r) => r.value === themeBefore); click(back); back.dispatchEvent(new w.Event('change'));
 $('settings').hidden = true;
 
+// privacy: Bio and Date of birth rows; Phone number has "Who can find me by my number"
+await T.app.showSettings('privacy');
+await until('privacy rows', () => $('settings').querySelector('[data-go="pv8"]') && $('settings').querySelector('[data-pv="8"]').textContent !== '…');
+check('Privacy lists Bio and Date of birth in Telegram\'s order', $$('#settings [data-go^="pv"]').map((b) => b.dataset.go).join() === 'pv0,pv1,pv2,pv6,pv8,pv3,pv4,pv5');
+click($('settings').querySelector('[data-go="pv8"]'));
+await until('birthday privacy', () => $$('#settings [name="pv"]').length === 3);
+click($$('#settings [name="pv"]')[1]); $$('#settings [name="pv"]')[1].dispatchEvent(new w.Event('change'));
+await until('birthday contacts', () => (world.privacy.get('inputPrivacyKeyBirthday') || []).some((r) => r._ === 'privacyValueAllowContacts'));
+await until('birthday page saved', () => T.app.st.privacy[8]?.value === 1 && $$('#settings [name="pv"]')[1]?.checked);
+await sleep(100);
+check('date of birth: my contacts', true);
+await T.app.showSettings('pv0');
+await until('find by phone', () => $$('#settings [name="pv9"]').some((r) => r.checked));
+check('"Who can find me by my number" starts at everybody', $$('#settings [name="pv9"]')[0].checked);
+click($$('#settings [name="pv9"]')[1]); $$('#settings [name="pv9"]')[1].dispatchEvent(new w.Event('change'));
+await until('find by phone contacts', () => (world.privacy.get('inputPrivacyKeyAddedByPhone') || []).some((r) => r._ === 'privacyValueAllowContacts'));
+check('only my contacts can find me by my number', true);
+$('settings').hidden = true;
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();

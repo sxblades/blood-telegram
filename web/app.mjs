@@ -8,6 +8,8 @@ const { t, esc } = ui;
 
 const KEY = 'blood-telegram:session', API = 'blood-telegram:api', MEDIA = 'blood-telegram:media-keys', PREFS = 'blood-telegram:prefs';
 /// The other signed-in accounts (up to 2 more, as in Telegram): [{ session, media, name }]; the active one is KEY.
+/// Privacy rows in Telegram's order: phone, last seen, photo, bio, date of birth, forwards, calls, invites.
+const PV_KEYS = [0, 1, 2, 6, 8, 3, 4, 5];
 const ACCTS = 'blood-telegram:accounts', MAX_ACCOUNTS = 3, PASSCODE = 'blood-telegram:passcode';
 const others = () => JSON.parse(localStorage.getItem(ACCTS) || '[]');
 const setOthers = (list) => list.length ? localStorage.setItem(ACCTS, JSON.stringify(list)) : localStorage.removeItem(ACCTS);
@@ -2709,7 +2711,7 @@ async function showSettings(page = 'main') {
     const au = el.querySelector('#pc-auto'); if (au) au.onchange = () => { const p0 = passcode(); p0.auto = Number(au.value); localStorage.setItem(PASSCODE, JSON.stringify(p0)); };
     const off = el.querySelector('#pc-off'); if (off) off.onclick = () => { localStorage.removeItem(PASSCODE); renderLockButton(); showSettings('passcode'); };
   } else if (page === 'privacy') {
-    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('privacy')}</h4>${[0, 1, 2, 3, 4, 5].map((k) => `<button class="item" data-go="pv${k}"><span class="k">${t('pvKey' + k)}<small data-pv="${k}">…</small></span></button>`).join('')}</div>
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('privacy')}</h4>${PV_KEYS.map((k) => `<button class="item" data-go="pv${k}"><span class="k">${t('pvKey' + k)}<small data-pv="${k}">…</small></span></button>`).join('')}</div>
       <div class="sect"><button class="item" data-go="blocked"><span>⛔</span><span class="k">${t('blockedUsers')}<small id="bl-n">…</small></span></button>
       <button class="item" data-go="twostep"><span>🔑</span><span class="k">${t('twoStep')}<small id="pw-s">…</small></span></button>
       <button class="item" data-go="passcode"><span>🔒</span><span class="k">${t('passcodeLock')}<small>${passcode() ? t('on') : t('off')}</small></span></button>
@@ -2718,7 +2720,7 @@ async function showSettings(page = 'main') {
       <div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
     const alive = () => !!el.querySelector('#sess');
     gpSwitch(el.querySelector('#gp-archive'), 'archive_mute');
-    for (const k of [0, 1, 2, 3, 4, 5]) tg.privacy(core, s, k).then((pv) => { st.privacy[k] = pv; addPeers(pv.peers); const sm = el.querySelector(`[data-pv="${k}"]`); if (sm) sm.textContent = pvSummary(pv); }).catch(() => {});
+    for (const k of PV_KEYS) tg.privacy(core, s, k).then((pv) => { st.privacy[k] = pv; addPeers(pv.peers); const sm = el.querySelector(`[data-pv="${k}"]`); if (sm) sm.textContent = pvSummary(pv); }).catch(() => {});
     tg.blocked(core, s).then((b) => { addPeers(b.peers); const n = el.querySelector('#bl-n'); if (n) n.textContent = b.count ? String(b.count) : t('none'); }).catch(() => {});
     tg.passwordInfo(core, s).then((p) => { const n = el.querySelector('#pw-s'); if (n) n.textContent = p.has_password ? t('on') : t('off'); }).catch(() => {});
     await fillSessions(el, 'privacy');
@@ -2731,6 +2733,7 @@ async function showSettings(page = 'main') {
       <div class="sect"><h4>${t('whoCan')}</h4>${[0, 1, 2].map((v) => `<label class="item"><input type="radio" name="pv" value="${v}" ${pv.value === v ? 'checked' : ''}> <span class="k">${t(['everybody', 'myContacts', 'nobody'][v])}</span></label>`).join('')}</div>
       ${pv.value !== 0 ? `<div class="sect"><h4>${t('alwaysShare')}</h4>${excRows(pv.allow, 'allow')}<button class="item" data-add="allow"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}
       ${pv.value !== 2 ? `<div class="sect"><h4>${t('neverShare')}</h4>${excRows(pv.deny, 'deny')}<button class="item" data-add="deny"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}
+      ${key === 0 ? `<div class="sect"><h4>${t('findByPhone')}</h4>${[0, 1].map((v) => `<label class="item"><input type="radio" name="pv9" value="${v}"> <span class="k">${t(['everybody', 'myContacts'][v])}</span></label>`).join('')}<p class="muted" style="padding:0 16px">${t('findByPhoneNote')}</p></div>` : ''}
       ${key === 1 ? `<div class="sect"><label class="item"><span class="k">${t('hideReadTime')}<small>${t('hideReadTimeNote')}</small></span><input type="checkbox" class="switch" id="gp-read" disabled></label></div>` : ''}`;
     gpSwitch(el.querySelector('#gp-read'), 'hide_read_marks');
     const save = async (value, allow, deny) => {
@@ -2738,6 +2741,11 @@ async function showSettings(page = 'main') {
       catch (err) { toast(err.message); }
     };
     for (const r of el.querySelectorAll('[name="pv"]')) r.onchange = () => save(Number(r.value), pv.allow, pv.deny);
+    if (key === 0) {
+      const radios = [...el.querySelectorAll('[name="pv9"]')];
+      tg.privacy(core, s, 9).then((p9) => { st.privacy[9] = p9; const r = radios[p9.value === 0 ? 0 : 1]; if (r) r.checked = true; }).catch(() => {});
+      for (const r of radios) r.onchange = async () => { try { st.privacy[9] = await tg.setPrivacy(core, s, 9, Number(r.value), { allow: [], deny: [] }); } catch (err) { toast(friendly(err)); } };
+    }
     for (const b of el.querySelectorAll('[data-rm]')) b.onclick = () => { const [which, k] = b.dataset.rm.split(':'); save(pv.value, which === 'allow' ? pv.allow.filter((x) => x !== k) : pv.allow, which === 'deny' ? pv.deny.filter((x) => x !== k) : pv.deny); };
     for (const b of el.querySelectorAll('[data-add]')) b.onclick = async () => {
       const ks = await pickContacts(true, t(b.dataset.add === 'allow' ? 'alwaysShare' : 'neverShare')); if (!ks.length) return;
