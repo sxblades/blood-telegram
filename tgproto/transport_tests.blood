@@ -1,0 +1,25 @@
+namespace tgproto
+
+test "ctr roundtrip across calls" {
+    let key: Vec<u8> = Vec.filled(32, 7u8)
+    let iv: Vec<u8> = Vec.filled(16, 255u8)
+    let a = ctr_state(key, iv)
+    let b = ctr_state(key, iv)
+    let data: Vec<u8> = []
+    for i in 0..100 { data.push(i.to_u8()) }
+    let x = data.clone()
+    let p1 = x.slice(0, 33)
+    let p2 = x.slice(33, 100)
+    ctr_xor(mut a, mut p1)?
+    ctr_xor(mut a, mut p2)?
+    for v in p2 { p1.push(v) }
+    ctr_xor(mut b, mut p1)?
+    assert std.enc.hex_str(p1) == std.enc.hex_str(data)
+}
+
+test "frame size" {
+    assert frame_size([5, 0, 0]) == 0
+    assert frame_size([2, 0, 0, 0, 9, 9]) == 6
+    assert frame_size([16, 0, 0, 0]) == 20
+    assert frame_size([4, 0, 0, 0, 0x6c, 0xfe, 0xff, 0xff]) == -404
+}

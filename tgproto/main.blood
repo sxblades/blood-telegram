@@ -133,6 +133,76 @@ pub fn tg_modpow(base: [u8], exp: [u8], modulus: [u8], mut out: [u8]) -> i32 {
 @export("tg_trusted_keys")
 pub fn tg_trusted_keys(test_dc: u32, mut out: [u8]) -> i32 { put_out(trusted_keys(test_dc == 1), mut out) }
 
+// ---------- transport + session ABI ----------
+
+@export("tg_obf_init")
+pub fn tg_obf_init(random: [u8], tag: u32, dc: i32, mut header: [u8], mut enc: [u8], mut dec: [u8]) -> i32 {
+    if header.len() != 64 || enc.len() != CTR_STATE_LEN || dec.len() != CTR_STATE_LEN { return -3 }
+    let r = try obfuscated_init(random, tag, dc)
+    let .Ok(o) = r else { return -1 }
+    for i in 0..64 { header[i] = o.header[i] }
+    for i in 0..CTR_STATE_LEN {
+        enc[i] = o.enc[i]
+        dec[i] = o.dec[i]
+    }
+    0
+}
+
+/// In-place AES-CTR with a host-held stream state.
+@export("tg_ctr")
+pub fn tg_ctr(mut st: [u8], mut data: [u8]) -> i32 {
+    let r = try ctr_xor(mut st, mut data)
+    if r.is_err() { return -1 }
+    0
+}
+
+@export("tg_frame")
+pub fn tg_frame(mut enc: [u8], payload: [u8], mut out: [u8]) -> i32 {
+    let r = try frame(mut enc, payload)
+    let .Ok(v) = r else { return -1 }
+    put_out(v, mut out)
+}
+
+@export("tg_frame_size")
+pub fn tg_frame_size(buf: [u8]) -> i64 { frame_size(buf) }
+
+/// Builds and encrypts one client message (x = 0).
+@export("tg_encrypt")
+pub fn tg_encrypt(auth_key: [u8], salt: u64, session_id: u64, msg_id: u64, seq_no: u32, body: [u8], pad: [u8], mut out: [u8]) -> i32 {
+    let inner = std.bytes.Bytes.with_capacity(32 + body.len())
+    inner.push_u64_le(salt)
+    inner.push_u64_le(session_id)
+    inner.push_u64_le(msg_id)
+    inner.push_u32_le(seq_no)
+    inner.push_u32_le(body.len().to_u32())
+    inner.push_bytes(body)
+    let r = try encrypt_message(auth_key, inner.view_of(), pad)
+    let .Ok(v) = r else { return -1 }
+    put_out(v, mut out)
+}
+
+/// Decrypts a server message. meta gets salt (8) | session_id (8) | msg_id (8) | seq_no (4).
+@export("tg_decrypt")
+pub fn tg_decrypt(auth_key: [u8], msg: [u8], mut body: [u8], mut meta: [u8], mut err: [u8]) -> i32 {
+    if meta.len() != 28 { return -3 }
+    let d = decrypt_message(auth_key, msg) catch { e => return put_err(e, mut err) }
+    for i in 0..8 {
+        meta[i] = ((d.salt >> (i * 8)) & 255).to_u8()
+        meta[8 + i] = ((d.session_id >> (i * 8)) & 255).to_u8()
+        meta[16 + i] = ((d.msg_id >> (i * 8)) & 255).to_u8()
+    }
+    for i in 0..4 { meta[24 + i] = ((d.seq_no >> (i * 8).to_u32()) & 255).to_u8() }
+    put_out(d.body, mut body)
+}
+
+/// ping#7abe77ec ping_id:long
+@export("tg_ping_body")
+pub fn tg_ping_body(ping_id: i64, mut out: [u8]) -> i32 {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.Ping { ping_id }.write(mut b)
+    put_out(b.view_of(), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

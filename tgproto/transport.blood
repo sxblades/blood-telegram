@@ -1,0 +1,135 @@
+// Transport for browser WebSockets (wss://<dc>.web.telegram.org/apiws):
+// obfuscated2 over AES-256-CTR with intermediate framing.
+// https://core.telegram.org/mtproto/mtproto-transports
+namespace tgproto
+
+/// CTR stream state kept by the host between calls: key (32) | counter (16) | keystream (16) | pos (1).
+pub const CTR_STATE_LEN: u64 = 65
+
+/// Encrypts or decrypts `data` in place, advancing the stream.
+pub fn ctr_xor(mut st: [u8], mut data: [u8]) fails { BadLength } {
+    if st.len() != CTR_STATE_LEN { fail BadLength { what: "ctr state", want: CTR_STATE_LEN, got: st.len() } }
+    let k = Aes256.new(st[0..32])?
+    let pos = st[64].to_u64()
+    for i in 0..data.len() {
+        if pos >= 16 {
+            let blk: [u8; 16] = [0; 16]
+            for j in 0..16 { blk[j] = st[32 + j] }
+            k.encrypt_block(mut blk)
+            for j in 0..16 { st[48 + j] = blk[j] }
+            // 128-bit big-endian counter + 1
+            let j: u64 = 16
+            while j > 0 {
+                j -= 1
+                let v = st[32 + j]
+                st[32 + j] = if v == 255 { 0 } else { v + 1 }
+                if v != 255 { break }
+            }
+            pos = 0
+        }
+        data[i] ^= st[48 + pos]
+        pos += 1
+    }
+    st[64] = pos.to_u8()
+}
+
+priv fn ctr_state(key: [u8], iv: [u8]) -> Vec<u8> {
+    let s: Vec<u8> = Vec.filled(CTR_STATE_LEN, 0u8)
+    for i in 0..32 { s[i] = key[i] }
+    for i in 0..16 { s[32 + i] = iv[i] }
+    s[64] = 16
+    s
+}
+
+pub struct Obfuscated {
+    /// The 64 bytes to send first.
+    pub header: Vec<u8>
+    pub enc: Vec<u8>
+    pub dec: Vec<u8>
+}
+
+/// Builds the obfuscated2 header from 64 random bytes. `tag` is 0xeeeeeeee (intermediate) or
+/// 0xdddddddd (padded intermediate); `dc` goes in bytes 60..62 (negative for test DCs).
+pub fn obfuscated_init(random: [u8], tag: u32, dc: i32) -> Obfuscated fails { BadLength } {
+    if random.len() != 64 { fail BadLength { what: "obfuscated2 random", want: 64, got: random.len() } }
+    let init: Vec<u8> = random.to_vec()
+    // Avoid prefixes a middlebox could take for another protocol.
+    loop {
+        let first = std.bytes.load_u32_le(init, 0)
+        let second = std.bytes.load_u32_le(init, 4)
+        let bad = init[0] == 0xef || first == 0x44414548 || first == 0x54534f50 || first == 0x20544547 || first == 0x4954504f || first == 0xdddddddd || first == 0xeeeeeeee || first == 0x02010316 || second == 0
+        if !bad { break }
+        init[0] = init[0] ^ 0x5a
+        init[4] = init[4] | 1
+    }
+    init[56] = (tag & 255).to_u8()
+    init[57] = ((tag >> 8) & 255).to_u8()
+    init[58] = ((tag >> 16) & 255).to_u8()
+    init[59] = ((tag >> 24) & 255).to_u8()
+    let d = dc.to_u32()
+    init[60] = (d & 255).to_u8()
+    init[61] = ((d >> 8) & 255).to_u8()
+    let rev: Vec<u8> = Vec.filled(48, 0u8)
+    for i in 0..48 { rev[i] = init[55 - i] }
+    let enc = ctr_state(init[8..40], init[40..56])
+    let dec = ctr_state(rev[0..32], rev[32..48])
+    let encrypted = init.clone()
+    ctr_xor(mut enc, mut encrypted)?
+    let header = init[0..56].to_vec()
+    for i in 56..64 { header.push(encrypted[i]) }
+    Obfuscated { header, enc, dec }
+}
+
+/// Frames a packet (4-byte length + payload) and encrypts it with the send stream.
+pub fn frame(mut enc: [u8], payload: [u8]) -> Vec<u8> fails { BadLength } {
+    let b = std.bytes.Bytes.with_capacity(4 + payload.len())
+    b.push_u32_le(payload.len().to_u32())
+    b.push_bytes(payload)
+    let v = std.bytes.Bytes.into_vec(move b)
+    ctr_xor(mut enc, mut v)?
+    v
+}
+
+/// For the first bytes of the decrypted stream: the size of the next frame (4 + length), or 0 if
+/// fewer than 4 bytes are there. The host waits until it holds that many bytes. A 4-byte payload
+/// is a transport error code (e.g. -404) and is returned negative.
+pub fn frame_size(buf: [u8]) -> i64 {
+    if buf.len() < 4 { return 0 }
+    let n = std.bytes.load_u32_le(buf, 0).to_u64() & 0x7fffffff
+    if n == 4 {
+        if buf.len() < 8 { return 0 }
+        return -(std.bytes.load_i32_le(buf, 4).to_i64().abs())
+    }
+    (4 + n).to_i64()
+}
+
+pub struct Decrypted {
+    pub salt: u64
+    pub session_id: u64
+    pub msg_id: u64
+    pub seq_no: u32
+    pub body: Vec<u8>
+}
+
+/// Decrypts a server message (x = 8) and checks its msg_key.
+pub fn decrypt_message(auth_key: [u8], msg: [u8]) -> Decrypted fails { HsError } {
+    if auth_key.len() != 256 { fail HsError { what: "auth key length" } }
+    if msg.len() < 24 + 32 || (msg.len() - 24) % 16 != 0 { fail HsError { what: "encrypted message length" } }
+    if std.bytes.load_u64_le(msg, 0) != auth_key_id(auth_key) { fail HsError { what: "auth_key_id mismatch" } }
+    let mk = msg[8..24].to_vec()
+    let kv = derive_aes(auth_key, mk, 8)
+    let plain = ige_decrypt(msg[24..msg.len()], kv[0..32], kv[32..64]) catch { BadLength { .. } => fail HsError { what: "ige" } }
+    let check = msg_key_for(auth_key, plain, 8)
+    for i in 0..16 {
+        if check[i] != mk[i] { fail HsError { what: "msg_key mismatch" } }
+    }
+    let n = std.bytes.load_u32_le(plain, 28).to_u64()
+    if 32 + n > plain.len() || plain.len() - 32 - n < 12 || plain.len() - 32 - n > 1024 { fail HsError { what: "message length" } }
+    Decrypted {
+        salt: std.bytes.load_u64_le(plain, 0)
+        session_id: std.bytes.load_u64_le(plain, 8)
+        msg_id: std.bytes.load_u64_le(plain, 16)
+        seq_no: std.bytes.load_u32_le(plain, 24)
+        body: plain[32..32 + n].to_vec()
+    }
+}
