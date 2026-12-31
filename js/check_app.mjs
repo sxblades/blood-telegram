@@ -1634,6 +1634,18 @@ $('settings').hidden = true;
   $('modal').hidden = true;
 }
 
+// contacts: sorted by last seen (online first) or by name
+await T.app.showSettings('contacts');
+await until('contacts list', () => $$('#ct-list .row').length >= 2);
+const ctOrder = () => $$('#ct-list .row').map((r) => r.dataset.k).join();
+check('contacts by last seen put the online one first', ctOrder().startsWith('u42'));
+click($('settings').querySelector('[data-sort="name"]'));
+await until('by name', () => $('settings').querySelector('[data-sort="name"].on') && $$('#ct-list .row').length >= 2);
+const ctNames = $$('#ct-list .row .name').map((n) => n.textContent);
+check('contacts by name are alphabetical', ctNames.join() === [...ctNames].sort((a, b) => a.localeCompare(b)).join() && T.app.prefs.contactSort === 'name');
+click($('settings').querySelector('[data-sort="seen"]'));
+$('settings').hidden = true;
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();

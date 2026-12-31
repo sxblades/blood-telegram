@@ -2886,10 +2886,14 @@ async function showSettings(page = 'main') {
     };
   } else if (page === 'contacts') {
     el.innerHTML = `${back('')}<div class="sect" style="padding:8px 16px"><input id="ct-q" type="search" placeholder="${t('search')}"></div>
-      <div class="sect"><button class="item" id="ct-add"><span>＋</span><span class="k">${t('addContact')}</span></button></div><div class="sect" id="ct-list">${t('loading')}</div>`;
+      <div class="sect"><button class="item" id="ct-add"><span>＋</span><span class="k">${t('addContact')}</span></button></div>
+      <div class="sect" style="padding:0 12px"><nav class="chips">${['seen', 'name'].map((x) => `<button data-sort="${x}" class="${(prefs.contactSort || 'seen') === x ? 'on' : ''}">${t('sort_' + x)}</button>`).join('')}</nav></div><div class="sect" id="ct-list">${t('loading')}</div>`;
+    for (const b of el.querySelectorAll('[data-sort]')) b.onclick = () => { prefs.contactSort = b.dataset.sort; savePrefs(); showSettings('contacts'); };
     const cs = await tg.contacts(core, s); addPeers(cs.peers);
     const box = el.querySelector('#ct-list'); if (!box) return;
-    const order = [...cs.keys].sort((a, b) => (ui.statusText(peer(b)) === t('online2') ? 1 : 0) - (ui.statusText(peer(a)) === t('online2') ? 1 : 0) || nameOf(a).localeCompare(nameOf(b)));
+    // By last seen: online first, then the most recent; by name: alphabetical.
+    const seenAt = (k) => { const v = peer(k)?.status || ''; return v === 'online' ? Infinity : Number(v.split(':')[1]) || 0; };
+    const order = [...cs.keys].sort((a, b) => (prefs.contactSort === 'name' ? 0 : seenAt(b) - seenAt(a)) || nameOf(a).localeCompare(nameOf(b)));
     box.innerHTML = order.length ? order.map((k) => `<div class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span><span></span><span class="sub">${esc(ui.statusText(peer(k)))}</span><button class="icon danger" data-delc="${esc(k)}" aria-label="${t('deleteContact')}">✕</button></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`;
     for (const r of box.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-delc]')) return; el.hidden = true; openChat(r.dataset.k); };
     for (const b of box.querySelectorAll('[data-delc]')) b.onclick = () => {
