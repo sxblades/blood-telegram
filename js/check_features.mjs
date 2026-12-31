@@ -228,6 +228,14 @@ const nowEv = await tg.sendScheduledNow(core, s3, sGrace, [sch.messages[0].id]);
 check('send a scheduled message now', nowEv.events.some((e) => e.kind === 'new' && e.msg.text === 'напомнить завтра') && w.dialogs.get('u42').msgs.at(-1).text === 'напомнить завтра');
 await tg.deleteScheduled(core, s3, sGrace, [(await tg.scheduled(core, s3, sGrace)).messages[0].id]);
 check('delete a scheduled message', (await tg.scheduled(core, s3, sGrace)).messages.length === 0);
+
+// add and delete a contact by phone number
+const nobody = await tg.addContact(core, s3, '+1 555 0999', 'Никто');
+check('a number nobody uses adds nobody', nobody.keys.length === 0);
+const alan = await tg.addContact(core, s3, '+1 555 0144', 'Алан', 'Тьюринг');
+check('add a contact by phone number', alan.keys.join() === 'u44' && alan.peers[0].name === 'Алан Тьюринг' && (await tg.contacts(core, s3)).keys.includes('u44'));
+await tg.deleteContact(core, s3, alan.peers[0]);
+check('delete a contact', !(await tg.contacts(core, s3)).keys.includes('u44'));
 s3.close();
 console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
 process.exit(fails.length ? 1 : 0);

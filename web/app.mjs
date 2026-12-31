@@ -1136,6 +1136,32 @@ async function showSettings(page = 'main') {
       const v = inp.value.trim().replace(/^@/, '');
       try { await tg.setUsername(core, s, v); if (peer(st.me)) peer(st.me).username = v; toast(t('save') + ' ✓'); showSettings('privacy'); } catch (err) { toast(err.message); }
     };
+  } else if (page === 'contacts') {
+    el.innerHTML = `${back('')}<div class="sect" style="padding:8px 16px"><input id="ct-q" type="search" placeholder="${t('search')}"></div>
+      <div class="sect"><button class="item" id="ct-add"><span>＋</span><span class="k">${t('addContact')}</span></button></div><div class="sect" id="ct-list">${t('loading')}</div>`;
+    const cs = await tg.contacts(core, s); addPeers(cs.peers);
+    const box = el.querySelector('#ct-list'); if (!box) return;
+    const order = [...cs.keys].sort((a, b) => (ui.statusText(peer(b)) === t('online2') ? 1 : 0) - (ui.statusText(peer(a)) === t('online2') ? 1 : 0) || nameOf(a).localeCompare(nameOf(b)));
+    box.innerHTML = order.length ? order.map((k) => `<div class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span><span></span><span class="sub">${esc(ui.statusText(peer(k)))}</span><button class="icon danger" data-delc="${esc(k)}" aria-label="${t('deleteContact')}">✕</button></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`;
+    for (const r of box.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-delc]')) return; el.hidden = true; openChat(r.dataset.k); };
+    for (const b of box.querySelectorAll('[data-delc]')) b.onclick = () => {
+      const k = b.dataset.delc;
+      const sheet = modal(`<h3>${t('deleteContact')}: ${esc(nameOf(k))}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('deleteContact')}</button></div>`);
+      sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+      sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { await tg.deleteContact(core, s, peer(k)); showSettings('contacts'); } catch (err) { toast(err.message); } };
+    };
+    el.querySelector('#ct-q').oninput = (e) => { const q = e.target.value.toLowerCase(); for (const r of box.querySelectorAll('.row')) r.hidden = !nameOf(r.dataset.k).toLowerCase().includes(q); };
+    el.querySelector('#ct-add').onclick = () => {
+      const sheet = modal(`<h3>${t('addContact')}</h3><input id="ac-first" placeholder="${t('first')}"><input id="ac-last" placeholder="${t('last')}"><input id="ac-phone" type="tel" placeholder="${t('phone')}">
+        <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('add')}</button></div>`);
+      sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+      sheet.querySelector('[data-x="ok"]').onclick = async () => {
+        const first = sheet.querySelector('#ac-first').value.trim(), last = sheet.querySelector('#ac-last').value.trim(), phone = sheet.querySelector('#ac-phone').value.trim();
+        if (!first || phone.replace(/\D/g, '').length < 5) return;
+        $('modal').hidden = true;
+        try { const r = await tg.addContact(core, s, phone, first, last); addPeers(r.peers); toast(r.keys.length ? t('contactAdded') : t('notOnTelegram')); showSettings('contacts'); } catch (err) { toast(err.message); }
+      };
+    };
   } else if (page === 'folders') {
     el.innerHTML = `${back('main')}<div class="sect">${st.filters.length ? st.filters.map((f) => `<div class="item"><span>🗂</span><span class="k">${esc(f.title)}<small>${[...f.include, ...f.pinned].length} + ${['groups', 'broadcasts', 'bots', 'contacts', 'non_contacts'].filter((x) => f[x]).join(', ')}</small></span></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`}</div>`;
   } else if (page === 'data') {
@@ -1175,7 +1201,7 @@ function wire() {
   $('menu-btn').onclick = (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
   for (const b of $('menu').querySelectorAll('[data-act]')) b.onclick = () => {
     closePopups();
-    ({ saved: () => openChat(st.me), archive: () => showArchive(true), settings: () => showSettings(), logout,
+    ({ saved: () => openChat(st.me), contacts: () => showSettings('contacts'), archive: () => showArchive(true), settings: () => showSettings(), logout,
       night: () => { prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; savePrefs(); } })[b.dataset.act]();
   };
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);

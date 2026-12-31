@@ -399,6 +399,17 @@ export async function deleteScheduled(core, s, peer, ids) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_scheduled_action(...peerArgs(peer), ...core.put(i32s(ids)), 0, a, b)));
 }
 
+
+// ---------- adding and deleting contacts ----------
+
+/// {keys: ['u…'] or [] when nobody uses the number, peers}
+export async function addContact(core, s, phone, first, last = '') {
+  return json(core, core.e.tg_imported_json, await s.invoke(build(core, (a, b) => core.e.tg_req_import_contact(...putStr(core, phone), ...putStr(core, first), ...putStr(core, last), a, b))));
+}
+export async function deleteContact(core, s, user) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_delete_contact(BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
+}
+
 // ---------- files ----------
 
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));

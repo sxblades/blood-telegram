@@ -640,6 +640,18 @@ pub fn tg_req_get_scheduled(kind: u32, id: i64, access_hash: i64, mut out: [u8])
 @export("tg_req_scheduled_action")
 pub fn tg_req_scheduled_action(kind: u32, id: i64, access_hash: i64, ids: [u8], now: u32, mut out: [u8]) -> i32 { put_out(req_scheduled_action(kind, id, access_hash, ids, now != 0), mut out) }
 
+@export("tg_req_import_contact")
+pub fn tg_req_import_contact(phone: [u8], first: [u8], last: [u8], mut out: [u8]) -> i32 { put_out(req_import_contact(utf8(phone), utf8(first), utf8(last)), mut out) }
+
+@export("tg_imported_json")
+pub fn tg_imported_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = imported_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_delete_contact")
+pub fn tg_req_delete_contact(user_id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_delete_contact(user_id, access_hash), mut out) }
+
 pub fn main() -> u8 {
     0
 }

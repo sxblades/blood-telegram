@@ -408,6 +408,25 @@ await until('added', () => world.chats.get(9n).users.includes(43n) && $('info').
 check('add a member', true);
 $('info').hidden = true;
 
+// contacts page from the menu: add by phone, open, delete
+click($('menu').querySelector('[data-act="contacts"]'));
+await until('contacts page', () => $$('#ct-list .row').length === 2);
+check('contacts page lists my contacts', $('settings').textContent.includes('Grace') && $('settings').textContent.includes('Linus'));
+click($('ct-add'));
+await until('add contact sheet', () => $('ac-phone'));
+$('ac-first').value = 'Алан'; $('ac-phone').value = '+1 555 0144';
+click($('modal').querySelector('[data-x="ok"]'));
+await until('contact added', () => $$('#ct-list .row').length === 3);
+check('add a contact by phone number', world.contactIds.includes(44n) && $('ct-list').textContent.includes('Алан'));
+click($('ct-list').querySelector('[data-delc="u44"]'));
+await until('delete contact sheet', () => !$('modal').hidden && $('modal').textContent.includes('Алан'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('contact deleted', () => $$('#ct-list .row').length === 2);
+check('delete a contact', !world.contactIds.includes(44n));
+click($$('#ct-list .row').find((r) => r.textContent.includes('Linus')));
+await until('chat from contacts', () => $('settings').hidden && $('title').textContent === 'Linus');
+check('a contact opens its chat', true);
+
 // network drop: banner, reconnect and the messages that came meanwhile
 dc.dropAll();
 await until('banner', () => !$('conn').hidden);

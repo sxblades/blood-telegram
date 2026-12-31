@@ -18,6 +18,7 @@ export class FakeWorld {
     this.homeDc = homeDc;
     this.users = new Map([
       [SELF, { first: 'Ada', last: 'Lovelace', hash: 31337n, username: 'ada', phone: '15550100', self: true, about: 'Analytical engine' }],
+      [44n, { first: 'Alan', last: 'Turing', hash: 4444n, phone: '15550144', status: 'offline' }],
       [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers', username: 'grace_h' }],
       [43n, { first: 'Linus', hash: 98n, status: 'offline' }],
       [777000n, { first: 'Telegram', hash: 5n, verified: true }],
@@ -264,6 +265,19 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'contacts.importContacts': {
+        const imported = [], users = [];
+        for (const c of q.contacts) {
+          const digits = c.phone.replace(/\D/g, '');
+          const hit = [...this.users].find(([, u]) => !u.self && u.phone === digits);
+          if (!hit) continue;
+          const [id, u] = hit; u.first = c.first_name || u.first; u.last = c.last_name || u.last;
+          if (!this.contactIds.includes(id)) this.contactIds.push(id);
+          imported.push({ _: 'importedContact', user_id: id, client_id: c.client_id }); users.push(this.userTL(id));
+        }
+        return { _: 'contacts.importedContacts', imported, popular_invites: [], retry_contacts: [], users };
+      }
+      case 'contacts.deleteContacts': { const ids = q.id.map((u) => u.user_id); this.contactIds = this.contactIds.filter((x) => !ids.includes(x)); return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
       case 'messages.getScheduledHistory': { const k = this.keyOf(q.peer); return this.messagesTL((this.dialogs.get(k)?.sched || []).map((m) => [k, m])); }
       case 'messages.sendScheduledMessages': case 'messages.deleteScheduledMessages': {
         const k = this.keyOf(q.peer), d = this.dialogs.get(k), moved = (d.sched || []).filter((m) => q.id.includes(m.id));

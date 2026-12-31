@@ -961,3 +961,34 @@ pub fn req_scheduled_action(kind: u32, id: i64, access_hash: i64, ids: [u8], now
     else { tgproto.tl.fns.MessagesDeleteScheduledMessages { peer: input_peer(kind, id, access_hash), id: i32s(ids) }.write(mut b) }
     vec_of(move b)
 }
+
+// ---------- adding and deleting contacts ----------
+
+pub fn req_import_contact(phone: str, first: str, last: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let c = tgproto.tl.enums.InputContact.InputPhoneContact(tgproto.tl.types.InputPhoneContact { client_id: 1, phone: phone.clone(), first_name: first.clone(), last_name: last.clone() })
+    tgproto.tl.fns.ContactsImportContacts { contacts: [c] }.write(mut b)
+    vec_of(move b)
+}
+
+/// contacts.ImportedContacts -> VPeers: keys holds the user found for the number (empty if nobody uses it).
+pub fn imported_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.ContactsImportedContacts.read(mut r) catch { e => fail api("contacts.ImportedContacts decode at ${e.at}, id ${e.id}") }
+    let me = ""
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    if v is .ContactsImportedContacts(x) {
+        let none: Vec<tgproto.tl.enums.Chat> = []
+        out.peers = peers_of(x.users, none, mut me)
+        for c in x.imported { if c is .ImportedContact(y) { out.keys.push("u${y.user_id}") } }
+        out.count = out.keys.len().to_i32()
+    }
+    out.me = me
+    std.json.encode(out)
+}
+
+pub fn req_delete_contact(user_id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ContactsDeleteContacts { id: [tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash })] }.write(mut b)
+    vec_of(move b)
+}
