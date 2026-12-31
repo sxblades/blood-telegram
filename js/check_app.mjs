@@ -532,6 +532,26 @@ $('topic-title').value = 'Релизы'; click($('modal').querySelector('[data-x
 await until('topic created', () => $('title').textContent === 'Релизы');
 check('create a topic and open it', world.dialogs.get('h400').msgs.at(-1).service?.title === 'Релизы');
 
+// Data and storage: with photo download off in private chats, photos wait for a tap
+await T.app.showSettings('data');
+const photoSw = $('settings').querySelector('[data-auto="u:photo"]');
+check('Data and storage has download switches for each kind of chat', $$('#settings [data-auto]').length === 6 && photoSw.checked);
+photoSw.checked = false; photoSw.dispatchEvent(new w.Event('change'));
+check('the switch is saved', T.app.prefs.auto.u.photo === false && T.app.prefs.auto.g.photo === true);
+$('settings').hidden = true;
+for (const m of T.app.st.msgs.get('u43').byId.values()) if (m.media) delete m.media._url;
+await T.app.openChat('u43');
+await until('download buttons', () => $$('#msgs .photo .dl-btn').length >= 1);
+check('photos in a private chat wait for a tap', !$('msgs').querySelector('.photo img'));
+click($('msgs').querySelector('.photo .dl-btn'));
+await until('photo loaded on tap', () => $('msgs').querySelector('.photo img'));
+check('a tap downloads the photo', true);
+T.app.prefs.auto.u.photo = true;
+await T.app.showSettings('devices');
+await until('devices page', () => $('sess') && $('sess').textContent.includes('blood-telegram'));
+check('Devices lists the sessions', true);
+$('settings').hidden = true;
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

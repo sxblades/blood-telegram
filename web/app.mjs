@@ -18,7 +18,10 @@ const WS = T.WebSocket || globalThis.WebSocket;
 const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 
 let core, s, media, session;
-const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
+const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true,
+  // Automatic download per kind of chat (u private, g groups, c channels): photos, and GIFs with video previews.
+  auto: { u: { photo: true, video: true }, g: { photo: true, video: true }, c: { photo: true, video: true } }, autoplayGif: true,
+  ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
 const st = {
   me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, syncedDraft: {}, scopes: [0, 1, 2].map(() => ({ mute_until: 0, previews: true })), folderCount: { 1: 0 }, more: { 0: true, 1: true },
   folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
@@ -390,8 +393,9 @@ function renderMessages(toBottom = false) {
   for (const li of $('msgs').querySelectorAll('.msg')) wireMsg(li);
   renderReplyKeyboard(k, list);
   fillAvatars($('msgs'));
-  for (const box of $('msgs').querySelectorAll('.photo[data-id]')) loadPhoto(box);
-  for (const box of $('msgs').querySelectorAll('.sticker-box[data-id], .video[data-id]')) loadInline(box);
+  const auto = autoFor(st.open);
+  for (const box of $('msgs').querySelectorAll('.photo[data-id]')) auto.photo || cache(st.open).byId.get(Number(box.dataset.id))?.media?._url ? loadPhoto(box) : askToLoad(box, () => loadPhoto(box));
+  for (const box of $('msgs').querySelectorAll('.sticker-box[data-id], .video[data-id]')) box.classList.contains('video') && !auto.video ? askToLoad(box, () => loadInline(box, true)) : loadInline(box);
   if (toBottom) wrap.scrollTop = wrap.scrollHeight; else wrap.scrollTop = wrap.scrollHeight - before;
   updateJump();
 }
@@ -484,6 +488,18 @@ function wireMsg(li) {
   const vid = li.querySelector('.video[data-id]'); if (vid && !vid.dataset.gif) vid.onclick = () => playVideo(Number(vid.dataset.id), vid);
 }
 
+/// The automatic-download settings for a chat's kind.
+function autoFor(k) {
+  const kind = !k || k[0] === 'u' ? 'u' : peer(k)?.broadcast ? 'c' : 'g';
+  return { ...{ photo: true, video: true }, ...(prefs.auto?.[kind] || {}) };
+}
+/// With automatic download off, a media box waits for a tap (its size shows when known).
+function askToLoad(box, load) {
+  const md = cache(st.open).byId.get(Number(box.dataset.id))?.media;
+  if (box.querySelector('.dl-btn') || box.querySelector('img, video, canvas')) return;
+  box.insertAdjacentHTML('beforeend', `<button class="dl-btn" aria-label="${t('download')}">⬇${md?.bytes ? `<small>${ui.size(md.bytes)}</small>` : ''}</button>`);
+  box.querySelector('.dl-btn').onclick = (e) => { e.stopPropagation(); box.querySelector('.dl-btn')?.remove(); load(); };
+}
 function loadPhoto(box) {
   const m = cache(st.open).byId.get(Number(box.dataset.id)); if (!m) return;
   const show = (url) => { box.innerHTML = `<img src="${url}" alt="">`; box.querySelector('img').onclick = () => viewer(m.id); };
@@ -510,7 +526,7 @@ async function playTgs(box, md, px, loops = Infinity) {
 }
 
 // Stickers and GIFs play inline; videos show their thumbnail until clicked.
-function loadInline(box) {
+function loadInline(box, asked = false) {
   const m = cache(st.open).byId.get(Number(box.dataset.id)); const md = m?.media; if (!md) return;
   const video = (url, controls = false) => `<video src="${url}" ${controls ? 'controls autoplay' : 'autoplay loop muted playsinline'}></video>`;
   if (md.kind === 'sticker') {
@@ -522,7 +538,7 @@ function loadInline(box) {
     const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url) : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
     if (md._url) return show(md._url);
     media.document(md).then((b) => { md._url = URL.createObjectURL(new Blob([b], { type: md.mime })); if (box.isConnected) show(md._url); }).catch(() => {});
-  } else if (md.kind === 'gif' && md.bytes < 8 << 20) {
+  } else if (md.kind === 'gif' && md.bytes < 8 << 20 && (prefs.autoplayGif || asked)) {
     box.dataset.gif = '1';
     const show = (url) => { box.innerHTML = video(url); };
     if (md._url) return show(md._url);
@@ -1316,6 +1332,25 @@ async function setMuted(k, on) {
   const d = st.dialogs.get(k);
   try { await tg.mute(core, s, peer(k), on ? 2147483647 : 0); if (d) { d.muted = on; d.mute_set = true; d.mute_until = on ? 2147483647 : 0; } renderChats(); updateMuteButton(); toast(on ? t('mute') : t('unmute')); } catch (err) { toast(err.message); }
 }
+/// The active sessions with Terminate buttons, into the page's #sess box.
+async function fillSessions(el, page) {
+    const alive = () => !!el.querySelector('#sess');
+    const list = await tg.sessions(core, s);
+    const date = (u) => ui.listTime(u);
+    if (!alive()) return; // the page changed while loading
+    el.querySelector('#sess').innerHTML = list.map((x) => `<div class="item"><span>${x.current ? '💻' : '📱'}</span><span class="k">${esc(x.app)}<small>${esc(x.device)}, ${esc(x.platform)} · ${esc(x.ip)} ${esc(x.country)}</small><small>${x.current ? t('thisDevice') : date(x.active)}</small></span>${x.current ? '' : `<button class="danger" data-h="${x.hash}">${t('terminate')}</button>`}</div>`).join('');
+    for (const b of el.querySelectorAll('[data-h]')) b.onclick = async () => { try { await tg.endSession(core, s, b.dataset.h); showSettings(page); } catch (err) { toast(err.message); } };
+    if (list.some((x) => !x.current)) {
+      const end = document.createElement('button'); end.className = 'item danger'; end.id = 'end-others'; end.innerHTML = `<span>✋</span><span class="k">${t('endOthers')}</span>`;
+      el.querySelector('#sess').prepend(end);
+      end.onclick = () => {
+        const sheet = modal(`<h3>${t('endOthersAsk')}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('terminate')}</button></div>`);
+        sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+        sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { await tg.endOtherSessions(core, s); toast(t('othersEnded')); showSettings(page); } catch (err) { toast(err.message); } };
+      };
+    }
+}
+const autoKind = (kk) => ({ photo: true, video: true, ...(prefs.auto?.[kk] || {}) });
 /// "3 exceptions" under a kind's switch: chats of that kind with their own setting that differs.
 function scopeNote(i) {
   const on = !(st.scopes[i].mute_until > Date.now() / 1000);
@@ -1656,6 +1691,8 @@ async function showSettings(page = 'main') {
       <button class="item" data-go="general"><span>⚙</span><span class="k">${t('general')}</span></button>
       <button class="item" data-go="notifications"><span>🔔</span><span class="k">${t('notifications')}</span></button>
       <button class="item" data-go="stickers"><span>🐱</span><span class="k">${t('stickersPage')}</span></button>
+      <button class="item" data-go="data"><span>💾</span><span class="k">${t('dataStorage')}</span></button>
+      <button class="item" data-go="devices"><span>💻</span><span class="k">${t('devices')}</span></button>
       <button class="item" data-go="privacy"><span>🔒</span><span class="k">${t('privacy')}</span></button>
       <button class="item" data-go="folders"><span>🗂</span><span class="k">${t('folders')}</span></button>
       <button class="item" data-go="data"><span>💾</span><span class="k">${t('data')}</span></button></div>
@@ -1696,6 +1733,20 @@ async function showSettings(page = 'main') {
       if (q.length < 2) { out.innerHTML = ''; return; }
       try { const found = await tg.searchStickerSets(core, s, q); if (my !== seqSets) return; out.innerHTML = found.length ? found.map((x) => row(x, true)).join('') : `<div class="item muted">${t('nothing')}</div>`; wireRows(out, found); } catch (err) { out.textContent = err.message; }
     };
+  } else if (page === 'data') {
+    const kinds = [['u', 'scopeUsers'], ['g', 'scopeGroups'], ['c', 'scopeChannels']];
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('autoDownload')}</h4>${kinds.map(([kk, label]) => `<div class="item sub-h"><span class="k">${t(label)}</span></div>
+      <label class="item"><span class="k">${t('photos')}</span><input type="checkbox" class="switch" data-auto="${kk}:photo" ${autoKind(kk).photo ? 'checked' : ''}></label>
+      <label class="item"><span class="k">${t('videosGifs')}</span><input type="checkbox" class="switch" data-auto="${kk}:video" ${autoKind(kk).video ? 'checked' : ''}></label>`).join('')}</div>
+      <div class="sect"><h4>${t('autoplay')}</h4><label class="item"><span class="k">GIF</span><input type="checkbox" class="switch" id="p-gif" ${prefs.autoplayGif ? 'checked' : ''}></label></div>`;
+    for (const b of el.querySelectorAll('[data-auto]')) b.onchange = () => {
+      const [kk, what] = b.dataset.auto.split(':');
+      prefs.auto = { ...prefs.auto, [kk]: { ...autoKind(kk), [what]: b.checked } }; savePrefs();
+    };
+    el.querySelector('#p-gif').onchange = (e) => { prefs.autoplayGif = e.target.checked; savePrefs(); };
+  } else if (page === 'devices') {
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
+    await fillSessions(el, 'devices');
   } else if (page === 'notifications') {
     el.innerHTML = `${back('main')}<div class="sect"><label class="item"><span class="k">${t('desktopNotes')}</span><input type="checkbox" class="switch" id="p-notify" ${prefs.notify ? 'checked' : ''}></label>
       <label class="item"><span class="k">${t('previews')}</span><input type="checkbox" class="switch" id="p-prev" ${prefs.previews ? 'checked' : ''}></label>
@@ -1726,20 +1777,7 @@ async function showSettings(page = 'main') {
     for (const k of [0, 1, 2, 3, 4, 5]) tg.privacy(core, s, k).then((pv) => { st.privacy[k] = pv; addPeers(pv.peers); const sm = el.querySelector(`[data-pv="${k}"]`); if (sm) sm.textContent = pvSummary(pv); }).catch(() => {});
     tg.blocked(core, s).then((b) => { addPeers(b.peers); const n = el.querySelector('#bl-n'); if (n) n.textContent = b.count ? String(b.count) : t('none'); }).catch(() => {});
     tg.passwordInfo(core, s).then((p) => { const n = el.querySelector('#pw-s'); if (n) n.textContent = p.has_password ? t('on') : t('off'); }).catch(() => {});
-    const list = await tg.sessions(core, s);
-    const date = (u) => ui.listTime(u);
-    if (!alive()) return; // the page changed while loading
-    el.querySelector('#sess').innerHTML = list.map((x) => `<div class="item"><span>${x.current ? '💻' : '📱'}</span><span class="k">${esc(x.app)}<small>${esc(x.device)}, ${esc(x.platform)} · ${esc(x.ip)} ${esc(x.country)}</small><small>${x.current ? t('thisDevice') : date(x.active)}</small></span>${x.current ? '' : `<button class="danger" data-h="${x.hash}">${t('terminate')}</button>`}</div>`).join('');
-    for (const b of el.querySelectorAll('[data-h]')) b.onclick = async () => { try { await tg.endSession(core, s, b.dataset.h); showSettings('privacy'); } catch (err) { toast(err.message); } };
-    if (list.some((x) => !x.current)) {
-      const end = document.createElement('button'); end.className = 'item danger'; end.id = 'end-others'; end.innerHTML = `<span>✋</span><span class="k">${t('endOthers')}</span>`;
-      el.querySelector('#sess').prepend(end);
-      end.onclick = () => {
-        const sheet = modal(`<h3>${t('endOthersAsk')}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('terminate')}</button></div>`);
-        sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
-        sheet.querySelector('[data-x="ok"]').onclick = async () => { $('modal').hidden = true; try { await tg.endOtherSessions(core, s); toast(t('othersEnded')); showSettings('privacy'); } catch (err) { toast(err.message); } };
-      };
-    }
+    await fillSessions(el, 'privacy');
   } else if (/^pv\d$/.test(page)) {
     const key = Number(page[2]);
     const pv = st.privacy[key] || await tg.privacy(core, s, key);
