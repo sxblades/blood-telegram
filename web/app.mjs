@@ -311,7 +311,7 @@ async function openChat(k, { around = 0, topic = 0 } = {}) {
   $('pinned').hidden = true; $('sched-btn').hidden = true;
   loadScheduled(k);
   loadPinned(k);
-  st.open = k; st.reply = null; st.edit = null; st.selected = null; showBar(); $('select-bar').hidden = true; $('msgs').classList.remove('selecting');
+  st.open = k; st.reply = null; st.replyPeer = null; st.edit = null; st.selected = null; showBar(); $('select-bar').hidden = true; $('msgs').classList.remove('selecting');
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
   $('chat-search').hidden = true;
@@ -412,7 +412,7 @@ function msgHtml(m, first, last) {
   const author = group && !m.out && first ? `<span class="author" style="color:${ui.avatarColor(peer(m.from)?.id || 0)}">${esc(nameOf(m.from))}</span>` : '';
   const fwd = m.fwd_from ? `<span class="fwd">${t('forwarded')} ${esc(peer(m.fwd_from)?.name || m.fwd_from)}</span>` : '';
   let quote = '';
-  if (m.reply_to) { const r = cache(k).byId.get(m.reply_to); quote = `<span class="quote" data-to="${m.reply_to}"><b>${esc(r ? (r.out ? t('you') : nameOf(r.from)) : t('reply'))}</b><span>${esc(m.quote ? `«${m.quote}»` : r ? ui.previewText(r) : '…')}</span></span>`; }
+  if (m.reply_to) { const r = cache(m.reply_peer || k).byId.get(m.reply_to); quote = `<span class="quote" data-to="${m.reply_to}" ${m.reply_peer ? `data-peer="${esc(m.reply_peer)}"` : ''}><b>${esc(r ? (r.out ? t('you') : nameOf(r.from)) : t('reply'))}${m.reply_peer ? ` · ${esc(nameOf(m.reply_peer))}` : ''}</b><span>${esc(m.quote ? `«${m.quote}»` : r ? ui.previewText(r) : '…')}</span></span>`; }
   let body = '';
   const md = m.media;
   if (md?.type === 'photo') {
@@ -478,7 +478,7 @@ function wireMsg(li) {
   li.onpointerup = li.onpointercancel = () => clearTimeout(timer);
   li.ondblclick = () => startReply(id);
   for (const sp of li.querySelectorAll('.spoiler')) sp.onclick = () => sp.classList.add('show');
-  const q = li.querySelector('.quote'); if (q) q.onclick = () => jumpTo(Number(q.dataset.to));
+  const q = li.querySelector('.quote'); if (q) q.onclick = () => q.dataset.peer ? openChat(q.dataset.peer, { around: Number(q.dataset.to) }) : jumpTo(Number(q.dataset.to));
   for (const b of li.querySelectorAll('[data-kb]')) b.onclick = (e) => { e.stopPropagation(); pressButton(id, b); };
   for (const mm of li.querySelectorAll('.mention[data-peer], .mention[data-user], .mention[data-tag]')) mm.onclick = (e) => { if (st.selected) return; e.stopPropagation(); onMentionClick(mm); };
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
@@ -902,7 +902,7 @@ function showCtx(id, x, y) {
   const sel = (globalThis.getSelection?.()?.toString() || '').trim();
   st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
-  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button class="more" data-more aria-label="${t('allReactions')}">⌄</button></div>` +
@@ -931,17 +931,24 @@ function showCtx(id, x, y) {
       };
     }).catch(() => {});
   }
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, replyPrivately, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;
   if (!r) { bar.hidden = true; return; }
-  const m = cache(st.open).byId.get(r);
+  const elsewhere = st.reply && st.replyPeer && st.replyPeer !== st.open;
+  const m = cache(elsewhere ? st.replyPeer : st.open).byId.get(r);
   bar.hidden = false;
-  bar.querySelector('b').textContent = st.edit ? t('editing') : `${t('replyTo')} ${m ? (m.out ? t('you') : nameOf(m.from)) : ''}`;
+  bar.querySelector('b').textContent = st.edit ? t('editing') : `${t('replyTo')} ${m ? (m.out ? t('you') : nameOf(m.from)) : ''}${elsewhere ? ` · ${nameOf(st.replyPeer)}` : ''}`;
   bar.querySelector('.body span').textContent = st.reply && st.quote ? `«${st.quote.text}»` : m ? ui.previewText(m) : '';
 }
-function startReply(id) { st.edit = null; st.reply = id; st.quote = st.ctxQuote?.id === id ? st.ctxQuote : null; st.ctxQuote = null; showBar(); $('text').focus(); }
+/// Answers a group message in a private chat with its author, as Telegram's "Reply privately".
+async function replyPrivately(id) {
+  const g = st.open, m = cache(g).byId.get(id); if (!m?.from || !peer(m.from)) return;
+  await openChat(m.from);
+  st.edit = null; st.reply = id; st.replyPeer = g; st.quote = null; showBar(); $('text').focus();
+}
+function startReply(id) { st.replyPeer = null; st.edit = null; st.reply = id; st.quote = st.ctxQuote?.id === id ? st.ctxQuote : null; st.ctxQuote = null; showBar(); $('text').focus(); }
 function startEdit(id) {
   const m = cache(st.open).byId.get(id); st.reply = null; st.edit = id; showBar();
   $('text').value = toMarkdown(m.text || '', m.entities || []); grow(); $('text').focus();
@@ -1026,11 +1033,12 @@ async function send() {
     try { applyEvents(await tg.editText(core, s, p, id, text, entities)); } catch (err) { toast(err.message); }
     return;
   }
-  const replyTo = replyTarget(), quote = st.reply ? st.quote : null; st.reply = null; st.quote = null; showBar();
+  const replyTo = replyTarget(), quote = st.reply ? st.quote : null, replyPeer = st.reply && st.replyPeer && st.replyPeer !== k ? peer(st.replyPeer) : null;
+  st.reply = null; st.quote = null; st.replyPeer = null; showBar();
   try {
-    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote });
+    const res = await tg.sendText(core, s, p, text, { replyTo, entities, quote, replyPeer });
     const sent = res.events.find((e) => e.kind === 'sent');
-    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, quote: quote?.text || '', reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
+    if (sent) { addMessage({ peer: k, id: sent.ids[0], out: true, date: sent.max_id, from: st.me, text, entities, reply_to: replyTo, reply_peer: replyPeer?.key || '', quote: quote?.text || '', reactions: [], edit_date: 0, views: 0 }); if (st.open === k) renderMessages(true); renderChats(); }
     applyEvents(res);
     tg.typing(core, s, p, true).catch(() => {});
   } catch (err) { toast(err.message); $('text').value = raw; }

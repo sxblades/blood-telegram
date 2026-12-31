@@ -615,6 +615,19 @@ check('the search shows that member\'s messages', $('chat-search-who').textConte
 click($('chat-search').querySelector('.close'));
 check('closing the search drops the member', !T.app.st.searchFrom && $('chat-search-who').hidden);
 
+// reply privately: a group message answered in a private chat with its author
+await T.app.openChat('c9');
+await until('team for private reply', () => $('msgs').querySelector('[data-id="12"]'));
+T.app.showCtx(12, 10, 10);
+check('the menu of someone else\'s group message offers Reply privately', $('ctx').querySelector('[data-a="replyPrivately"]'));
+click($('ctx').querySelector('[data-a="replyPrivately"]'));
+await until('private chat with the reply bar', () => T.app.st.open === 'u42' && !$('bar').hidden && $('bar').textContent.includes('Team'));
+await typeAndSend('лично отвечаю');
+await until('private reply sent', () => world.dialogs.get('u42').msgs.at(-1).text === 'лично отвечаю');
+check('the private reply quotes the group message', world.dialogs.get('u42').msgs.at(-1).reply === 12 && world.dialogs.get('u42').msgs.at(-1).replyPeer === 'c9');
+await until('quote shows the group', () => bubbles().at(-1).querySelector('.quote')?.textContent.includes('Team'));
+check('the bubble shows where the quoted message is', true);
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

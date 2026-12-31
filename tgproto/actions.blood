@@ -1544,3 +1544,12 @@ pub fn req_search_from(kind: u32, id: i64, access_hash: i64, q: str, from_kind: 
     tgproto.tl.fns.MessagesSearch { peer: input_peer(kind, id, access_hash), q: q.clone(), from_id: .Some(input_peer(from_kind, from_id, from_hash)), filter, min_date: 0, max_date: 0, offset_id: 0, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- replying in another chat (e.g. privately to a group message) ----------
+
+pub fn req_send_reply_in(kind: u32, id: i64, access_hash: i64, text: str, random_id: i64, reply_to: i32, entities: str, rkind: u32, rid: i64, rhash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let rt = tgproto.tl.enums.InputReplyTo.InputReplyToMessage(tgproto.tl.types.InputReplyToMessage { reply_to_msg_id: reply_to, reply_to_peer_id: .Some(input_peer(rkind, rid, rhash)) })
+    tgproto.tl.fns.MessagesSendMessage { peer: input_peer(kind, id, access_hash), reply_to: .Some(rt), message: text.clone(), random_id, entities: entities_in(entities) }.write(mut b)
+    vec_of(move b)
+}

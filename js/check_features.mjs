@@ -142,6 +142,9 @@ check('mark reactions seen', (await tg.dialogs(core, s)).dialogs.find((x) => x.p
 const byLinus = await tg.searchFrom(core, s, team, P('u43'));
 check('search a group for one member\'s messages', byLinus.messages.length > 0 && byLinus.messages.every((m) => m.from === 'u43'));
 check('a member\'s messages with words', (await tg.searchFrom(core, s, team, P('u42'), 'смотри')).messages.map((m) => m.id).join() === '12');
+await tg.sendText(core, s, P('u43'), 'отвечаю лично', { replyTo: 12, replyPeer: team });
+const priv = (await tg.history(core, s, P('u43'), { limit: 1 })).messages[0];
+check('reply privately to a group message', priv.text === 'отвечаю лично' && priv.reply_to === 12 && priv.reply_peer === 'c9');
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

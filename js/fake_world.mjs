@@ -158,7 +158,7 @@ export class FakeWorld {
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
     return { _: 'message', ...base, message: m.text || '', ...media, ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
-      ...(m.topic ? { reply_to: { _: 'messageReplyHeader', forum_topic: true, reply_to_msg_id: m.reply || m.topic, ...(m.reply && m.reply !== m.topic ? { reply_to_top_id: m.topic } : {}) } } : m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
+      ...(m.topic ? { reply_to: { _: 'messageReplyHeader', forum_topic: true, reply_to_msg_id: m.reply || m.topic, ...(m.reply && m.reply !== m.topic ? { reply_to_top_id: m.topic } : {}) } } : m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.replyPeer ? { reply_to_peer_id: peerTL(m.replyPeer) } : {}), ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
       ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.comments !== undefined ? { replies: { _: 'messageReplies', comments: true, replies: m.comments, replies_pts: 1, channel_id: 300n } } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
   related(peers, msgs) {
@@ -298,7 +298,7 @@ export class FakeWorld {
           (d.sched ||= []).push(m);
           return { _: 'updates', updates: [{ _: 'updateNewScheduledMessage', message: this.msgTL(peer, m) }], users: [], chats: [], date: this.now(), seq: 0 };
         }
-        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id, ...(q.reply_to.quote_text ? { quote: q.reply_to.quote_text, quoteOffset: q.reply_to.quote_offset } : {}) } : {}) };
+        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id, ...(q.reply_to.reply_to_peer_id ? { replyPeer: this.keyOf(q.reply_to.reply_to_peer_id) } : {}), ...(q.reply_to.quote_text ? { quote: q.reply_to.quote_text, quoteOffset: q.reply_to.quote_offset } : {}) } : {}) };
         if (peer === 'h400' && m.reply) {
           // In a forum a reply lands in the replied message's topic; replying to a topic's first message starts there.
           const to = d.msgs.find((x) => x.id === m.reply), root = to?.service?._ === 'messageActionTopicCreate';

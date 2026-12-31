@@ -820,6 +820,9 @@ pub fn tg_req_read_reactions(kind: u32, id: i64, access_hash: i64, mut out: [u8]
 @export("tg_req_search_from")
 pub fn tg_req_search_from(kind: u32, id: i64, access_hash: i64, q: [u8], from_kind: u32, from_id: i64, from_hash: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_search_from(kind, id, access_hash, utf8(q), from_kind, from_id, from_hash, limit), mut out) }
 
+@export("tg_req_send_reply_in")
+pub fn tg_req_send_reply_in(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, reply_to: i32, entities: [u8], rkind: u32, rid: i64, rhash: i64, mut out: [u8]) -> i32 { put_out(req_send_reply_in(kind, id, access_hash, utf8(text), random_id, reply_to, utf8(entities), rkind, rid, rhash), mut out) }
+
 pub fn main() -> u8 {
     0
 }
