@@ -178,6 +178,8 @@ pub struct VPeer {
     pub signatures: bool = false
     /// A user in my contacts.
     pub contact: bool = false
+    /// A group or channel I created.
+    pub creator: bool = false
 }
 
 @derive(std.Json)
@@ -338,7 +340,7 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "c${x.id}", kind: "chat", id: "${x.id}", access_hash: "0", name: x.title.clone(), username: "",
                 is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: dc, thumb, status: "",
-                members: x.participants_count, phone: "", admin: x.creator || x.admin_rights.is_some(), banned: banned_of(x.default_banned_rights), noforwards: x.noforwards
+                members: x.participants_count, phone: "", admin: x.creator || x.admin_rights.is_some(), banned: banned_of(x.default_banned_rights), noforwards: x.noforwards, creator: x.creator
             })
         }
         .Channel(x) => {
@@ -346,7 +348,7 @@ priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
             .Some(VPeer {
                 key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name: x.title.clone(),
                 username: (x.username ?? "").clone(), is_self: false, bot: false, verified: x.verified, broadcast: x.broadcast,
-                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some(), forum: x.forum, left: x.left, banned: banned_of(x.default_banned_rights), noforwards: x.noforwards, signatures: x.signatures
+                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: "", admin: x.creator || x.admin_rights.is_some(), forum: x.forum, left: x.left, banned: banned_of(x.default_banned_rights), noforwards: x.noforwards, signatures: x.signatures, creator: x.creator
             })
         }
         .ChatForbidden(x) => .Some(VPeer {

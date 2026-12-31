@@ -2158,3 +2158,13 @@ pub fn req_update_chat_username(id: i64, access_hash: i64, name: str) -> Vec<u8>
     tgproto.tl.fns.ChannelsUpdateUsername { channel: input_channel(id, access_hash), username: name.clone() }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- deleting a group or channel I own ----------
+
+/// Deletes a channel or supergroup (kind 3) or a basic group (kind 2) for everyone.
+pub fn req_delete_chat(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if kind == 3 { tgproto.tl.fns.ChannelsDeleteChannel { channel: input_channel(id, access_hash) }.write(mut b) }
+    else { tgproto.tl.fns.MessagesDeleteChat { chat_id: id }.write(mut b) }
+    vec_of(move b)
+}

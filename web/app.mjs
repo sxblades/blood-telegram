@@ -1303,6 +1303,27 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+// ---------- deleting a group or channel I own ----------
+function deleteForAllSheet(k) {
+  const p = peer(k), what = p.broadcast ? 'deleteChannel' : 'deleteGroup';
+  const sheet = modal(`<h3>${t(what)}: ${esc(p.name)}</h3><p>${t(p.broadcast ? 'deleteChannelNote' : 'deleteGroupNote')}</p>
+    <label class="item"><input type="checkbox" id="del-sure"> <span class="k">${t('deleteSure')}</span></label>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger" disabled>${t(what)}</button></div>`);
+  const ok = sheet.querySelector('[data-x="ok"]');
+  sheet.querySelector('#del-sure').onchange = (e) => { ok.disabled = !e.target.checked; };
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  ok.onclick = async () => {
+    if (!sheet.querySelector('#del-sure').checked) return;
+    $('modal').hidden = true;
+    try {
+      await tg.deleteForAll(core, s, p);
+      st.dialogs.delete(k); st.msgs.delete(k); $('info').hidden = true;
+      if (st.open === k) { st.open = null; $('chat-head').hidden = true; $('msgs-wrap').hidden = true; $('composer').hidden = true; $('readonly').hidden = true; $('pinned').hidden = true; $('empty').hidden = false; }
+      renderChats(); toast(t(what) + ' ✓');
+    } catch (err) { toast(err.message); }
+  };
+}
+
 // ---------- a channel's discussion group ----------
 async function discussionSheet(k, f) {
   const sheet = modal(`<h3>${t('discussion')}</h3><p>${t('discussionNote')}</p><div id="disc-body">${t('loading')}</div>
@@ -1582,6 +1603,7 @@ async function showInfo() {
         adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
           <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
           <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
+          ${me.creator ? `<button class="item danger" id="adm-delete"><span>🗑</span><span class="k">${t(me.broadcast ? 'deleteChannel' : 'deleteGroup')}</span></button>` : ''}
           ${me.broadcast ? `<button class="item" id="adm-disc"><span>💬</span><span class="k">${t('discussion')}<small>${f.linked ? esc(nameOf(f.linked)) : t('none')}</small></span></button>` : ''}
           <button class="item" id="adm-react"><span>❤</span><span class="k">${t('reactionsTitle')}<small>${esc(reactSummary(f))}</small></span></button>
           ${k[0] === 'h' ? `<button class="item" id="adm-log"><span>📜</span><span class="k">${t('recentActions')}</span></button>` : ''}
@@ -1597,6 +1619,7 @@ async function showInfo() {
         const lb = adm.querySelector('#adm-log'); if (lb) lb.onclick = () => adminLogSheet(k);
         adm.querySelector('#adm-react').onclick = () => reactionsSheet(k, f);
         const db = adm.querySelector('#adm-disc'); if (db) db.onclick = () => discussionSheet(k, f);
+        const xb = adm.querySelector('#adm-delete'); if (xb) xb.onclick = () => deleteForAllSheet(k);
         const rb = adm.querySelector('#adm-reqs');
         if (rb) { rb.onclick = () => joinRequestsSheet(k); tg.joinRequests(core, s, me, 1).then((r) => { const n = adm.querySelector('#adm-reqs-n'); if (n) n.textContent = r.count ? String(r.count) : t('none'); }).catch(() => {}); }
         adm.querySelector('#adm-link').onclick = async () => {

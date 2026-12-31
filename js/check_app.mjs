@@ -1384,5 +1384,16 @@ await until('private again', () => !world.channels.get(400n).username && !T.app.
 check('make it private again', !T.app.st.peers.get('h400').username);
 $('info').hidden = true;
 
+// the owner deletes a supergroup for everyone, after ticking that it can't be undone
+await T.app.openChat('h400', { topic: 1 }); T.app.showInfo();
+await until('delete group button', () => $('adm-delete'));
+click($('adm-delete'));
+await until('delete sheet', () => !$('modal').hidden && $('del-sure'));
+check('deleting needs a tick first', $('modal').querySelector('[data-x="ok"]').disabled);
+$('del-sure').checked = true; $('del-sure').dispatchEvent(new w.Event('change'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('group deleted', () => world.deletedChats === 1 && !row('Blood Dev') && !T.app.st.dialogs.has('h400'));
+check('delete a group I own for everyone', $('info').hidden && !$('empty').hidden);
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

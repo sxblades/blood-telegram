@@ -388,6 +388,10 @@ export async function clearHistory(core, s, peer, { revoke = false, maxId = 0 } 
     if (off <= 0) return;
   }
 }
+/// Deletes a group or channel I created, for all its members.
+export async function deleteForAll(core, s, peer) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_delete_chat(...peerArgs(peer), a, b)));
+}
 /// Private chats: clears the history (for both sides when revoke). Groups and channels: leaves them.
 export async function deleteChat(core, s, peer, revoke = false) {
   if (peer.kind === 'user') await s.invoke(build(core, (a, b) => core.e.tg_req_delete_history(...peerArgs(peer), revoke ? 1 : 0, a, b)));

@@ -481,6 +481,8 @@ export class FakeWorld {
         const users = [...new Set(list.flatMap((e) => [e.user_id, e.action.new_participant?.user_id].filter(Boolean)))];
         return { _: 'channels.adminLogResults', events: list.map((e) => ({ _: 'channelAdminLogEvent', ...e })), chats: [this.chatTL(key)], users: users.map((u) => this.userTL(u)) };
       }
+      case 'channels.deleteChannel': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); if (!c.creator) return { error: [403, 'CHAT_ADMIN_REQUIRED'] }; this.dialogs.delete(key); this.channels.delete(BigInt(key.slice(1))); this.deletedChats = (this.deletedChats || 0) + 1; return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 }; }
+      case 'messages.deleteChat': { this.dialogs.delete('c' + q.chat_id); this.chats.delete(q.chat_id); this.deletedChats = (this.deletedChats || 0) + 1; return { _: 'boolTrue' }; }
       case 'channels.getGroupsForDiscussion': return { _: 'messages.chats', chats: [...this.channels].filter(([, c]) => c.megagroup && !c.left).map(([id]) => this.chatTL('h' + id)) };
       case 'channels.setDiscussionGroup': {
         const key = this.keyOf(q.broadcast), c = this.channels.get(BigInt(key.slice(1)));
