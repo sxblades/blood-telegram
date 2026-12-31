@@ -19,7 +19,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
   - `tl/runtime.blood` — TL reader/writer; `tl/gen_*.blood` — generated from `schema/` by `tlgen` (1868 constructors, 736 types, 936 functions)
 - `tlgen/` — TL schema parser + Blood code generator, written in Blood (checks every id against CRC32)
 - `schema/` — api.tl (layer 239) and mtproto.tl from tdesktop, see PROVENANCE.md
-- `tgproto.wasm` — `blood build --target wasm32-unknown-unknown --emit cdylib` output (~555 KB, zero imports; includes the full messages.Dialogs decoder)
+- `tgproto.wasm` — the core, built with `--release --opt z` (1.04 MB, 339 KB gzip, zero imports); the default optimization is 1.55 MB / 457 KB gzip with AES-IGE about 1.8x faster (17.6 vs 31.9 ms per MB) and the same handshake and JSON speed
 - `js/check_crypto.mjs` — cross-check of the WASM core against Node's OpenSSL
 - `js/tgclient.mjs` — the thin host: WebSocket, randomness, clock; everything else calls into the WASM
 - `js/fake_dc.mjs` + `js/check_client.mjs` — offline end-to-end test of tgclient.mjs against a fake DC
@@ -38,7 +38,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 ## Build and check
 ```sh
 cd tgproto && blood test
-blood build --target wasm32-unknown-unknown --emit cdylib -o "$PWD/../tgproto.wasm"   # -o must be absolute
+blood build --target wasm32-unknown-unknown --emit cdylib --release --opt z -o "$PWD/../tgproto.wasm"   # -o must be absolute
 cd .. && node js/check_crypto.mjs tgproto.wasm && node js/mock_dc.mjs tgproto.wasm && node js/check_client.mjs tgproto.wasm \
   && node js/check_srp.mjs tgproto.wasm && node js/check_login.mjs tgproto.wasm
 node js/check_features.mjs tgproto.wasm && node js/check_ui.mjs
@@ -57,7 +57,7 @@ The page asks for your own api_id and api_hash (my.telegram.org → API developm
 Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/session.json` under "Import session.json" on the sign-in screen: no code needed. The browser then uses the same auth key as the CLI. "log out" on the page only forgets it in that browser; the session stays active on Telegram's side.
 
 ## Next
-1. Bring the core size back down (now 1.55 MB, 456 KB gzip)
+1. Bring the core size down further: most of it is TL read/write code reachable from messages.Messages
 2. Stickers and GIFs inline, voice playback, albums, pinned messages, drafts, chat creation
 3. Reconnect after network loss and catch up with updates.getDifference
 
