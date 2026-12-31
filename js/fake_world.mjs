@@ -483,6 +483,8 @@ export class FakeWorld {
       case 'messages.addChatUser': { const c = this.chats.get(q.chat_id); (c.users ||= [SELF, 42n, 43n]).push(q.user_id.user_id); return { _: 'messages.invitedUsers', updates: this.chatUpdates('c' + q.chat_id), missing_invitees: [] }; }
       case 'channels.inviteToChannel': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.users ||= [43n, SELF]; for (const u of q.users) if (!c.users.includes(u.user_id)) c.users.push(u.user_id); return { _: 'messages.invitedUsers', updates: this.chatUpdates(key), missing_invitees: [] }; }
       case 'channels.editBanned': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.users = (c.users || [43n, SELF]).filter((u) => u !== q.participant.user_id); return this.chatUpdates(key); }
+      case 'account.getGlobalPrivacySettings': return { _: 'globalPrivacySettings', ...(this.globalPrivacy ||= { noncontact_peers_paid_stars: 0n, display_gifts_button: true }) };
+      case 'account.setGlobalPrivacySettings': { const { _, ...rest } = q.settings; this.globalPrivacy = rest; return { _: 'globalPrivacySettings', ...rest }; }
       case 'account.getPrivacy': case 'account.setPrivacy': {
         const key = q.key._;
         if (q._ === 'account.setPrivacy') this.privacy.set(key, q.rules.map((r) => r._ === 'inputPrivacyValueAllowUsers' ? { _: 'privacyValueAllowUsers', users: r.users.map((u) => u.user_id) }

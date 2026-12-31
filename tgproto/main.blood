@@ -841,6 +841,21 @@ pub fn tg_req_delete_topic(id: i64, access_hash: i64, topic_id: i32, mut out: [u
 @export("tg_affected_offset")
 pub fn tg_affected_offset(data: [u8]) -> i32 { affected_offset(data) }
 
+@export("tg_req_get_global_privacy")
+pub fn tg_req_get_global_privacy(mut out: [u8]) -> i32 { put_out(req_get_global_privacy(), mut out) }
+
+@export("tg_global_privacy_json")
+pub fn tg_global_privacy_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let j = global_privacy_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(j), mut out)
+}
+
+@export("tg_req_set_global_privacy")
+pub fn tg_req_set_global_privacy(current: [u8], mask: u32, values: u32, mut out: [u8], mut err: [u8]) -> i32 {
+    let q = req_set_global_privacy(current, mask, values) catch { e => return put_api_err(e, mut err) }
+    put_out(q, mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

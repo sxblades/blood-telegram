@@ -1461,11 +1461,11 @@ pub fn tgproto.tl.fns.AccountGetGlobalPrivacySettings.write(x: tgproto.tl.fns.Ac
 
 /// `account.setGlobalPrivacySettings` -> GlobalPrivacySettings
 pub struct tgproto.tl.fns.AccountSetGlobalPrivacySettings {
-    pub settings: tgproto.tl.Raw
+    pub settings: tgproto.tl.enums.GlobalPrivacySettings
 }
 pub fn tgproto.tl.fns.AccountSetGlobalPrivacySettings.write(x: tgproto.tl.fns.AccountSetGlobalPrivacySettings, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x1EDAAAC2)
-    tgproto.tl.put_raw(mut out, x.settings)
+    x.settings.write(mut out)
 }
 
 /// `account.reportProfilePhoto` -> Bool

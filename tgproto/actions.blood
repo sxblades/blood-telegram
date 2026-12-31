@@ -1609,3 +1609,45 @@ pub fn affected_offset(data: [u8]) -> i32 {
     let .MessagesAffectedHistory(x) = v
     x.offset
 }
+
+// ---------- archive and read-time settings (account.globalPrivacySettings) ----------
+
+pub fn req_get_global_privacy() -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountGetGlobalPrivacySettings {}.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VGlobalPrivacy {
+    pub archive_mute: bool
+    pub keep_unmuted: bool
+    pub keep_folders: bool
+    pub hide_read_marks: bool
+}
+
+priv fn read_global_privacy(data: [u8]) -> tgproto.tl.types.GlobalPrivacySettings fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.GlobalPrivacySettings.read(mut r) catch { e => fail api("GlobalPrivacySettings decode at ${e.at}, id ${e.id}") }
+    let .GlobalPrivacySettings(x) = v
+    x
+}
+
+pub fn global_privacy_json(data: [u8]) -> str fails { ApiError } {
+    let x = read_global_privacy(data)?
+    std.json.encode(VGlobalPrivacy { archive_mute: x.archive_and_mute_new_noncontact_peers, keep_unmuted: x.keep_archived_unmuted, keep_folders: x.keep_archived_folders, hide_read_marks: x.hide_read_marks })
+}
+
+/// setGlobalPrivacySettings from the settings as they are (`current`, the server's last answer), with the
+/// switches in `mask` (1 archive and mute, 2 keep unmuted archived, 4 keep folder chats archived,
+/// 8 hide read time) set to their bits in `values`. Everything else is sent back unchanged.
+pub fn req_set_global_privacy(current: [u8], mask: u32, values: u32) -> Vec<u8> fails { ApiError } {
+    let x = read_global_privacy(current)?
+    if mask & 1 != 0 { x.archive_and_mute_new_noncontact_peers = values & 1 != 0 }
+    if mask & 2 != 0 { x.keep_archived_unmuted = values & 2 != 0 }
+    if mask & 4 != 0 { x.keep_archived_folders = values & 4 != 0 }
+    if mask & 8 != 0 { x.hide_read_marks = values & 8 != 0 }
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountSetGlobalPrivacySettings { settings: tgproto.tl.enums.GlobalPrivacySettings.GlobalPrivacySettings(move x) }.write(mut b)
+    vec_of(move b)
+}

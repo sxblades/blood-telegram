@@ -188,6 +188,32 @@ async function refreshMedia(md) {
   return null;
 }
 
+// ---------- archive and read-time settings ----------
+async function gp() { return st.gp ||= await tg.globalPrivacy(core, s); }
+/// Wires a checkbox to one of the global privacy settings, saved on change.
+async function gpSwitch(box, key) {
+  if (!box) return;
+  try { box.checked = !!(await gp())[key]; box.disabled = false; } catch (err) { toast(err.message); return; }
+  box.onchange = async () => {
+    box.disabled = true;
+    try { st.gp = await tg.setGlobalPrivacy(core, s, await gp(), { [key]: box.checked }); box.checked = !!st.gp[key]; }
+    catch (err) { box.checked = !box.checked; toast(err.message); }
+    box.disabled = false;
+  };
+}
+/// The archive's settings: what happens to archived chats that get new messages.
+function archiveSettings() {
+  const sheet = modal(`<h3>${t('archiveSettings')}</h3>
+    <div class="sect"><h4>${t('unmutedChats')}</h4><label class="item"><span class="k">${t('keepUnmuted')}<small>${t('keepUnmutedNote')}</small></span><input type="checkbox" class="switch" id="gp-unmuted" disabled></label></div>
+    <div class="sect"><h4>${t('folderChats')}</h4><label class="item"><span class="k">${t('keepFolders')}<small>${t('keepFoldersNote')}</small></span><input type="checkbox" class="switch" id="gp-folders" disabled></label></div>
+    <div class="sect"><h4>${t('newChatsUnknown')}</h4><label class="item"><span class="k">${t('archiveMuteNew')}</span><input type="checkbox" class="switch" id="gp-archive2" disabled></label></div>
+    <div class="actions"><button data-x="ok">${t('done')}</button></div>`);
+  gpSwitch(sheet.querySelector('#gp-unmuted'), 'keep_unmuted');
+  gpSwitch(sheet.querySelector('#gp-folders'), 'keep_folders');
+  gpSwitch(sheet.querySelector('#gp-archive2'), 'archive_mute');
+  sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; };
+}
+
 // ---------- notification defaults ----------
 /// 0 private chats, 1 groups, 2 channels: a chat without its own setting follows its kind's default.
 const scopeOf = (k) => k[0] === 'u' ? 0 : peer(k)?.broadcast ? 2 : 1;
@@ -1966,8 +1992,10 @@ async function showSettings(page = 'main') {
       <div class="sect"><button class="item" data-go="blocked"><span>⛔</span><span class="k">${t('blockedUsers')}<small id="bl-n">…</small></span></button>
       <div class="item"><span>🔑</span><span class="k">${t('twoStep')}<small id="pw-s">…</small></span></div>
       <button class="item" data-go="username"><span>@</span><span class="k">${t('username')}<small>${me.username ? '@' + esc(me.username) : t('none')}</small></span></button></div>
+      <div class="sect"><h4>${t('newChatsUnknown')}</h4><label class="item"><span class="k">${t('archiveMuteNew')}<small>${t('archiveMuteNewNote')}</small></span><input type="checkbox" class="switch" id="gp-archive" disabled></label></div>
       <div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
     const alive = () => !!el.querySelector('#sess');
+    gpSwitch(el.querySelector('#gp-archive'), 'archive_mute');
     for (const k of [0, 1, 2, 3, 4, 5]) tg.privacy(core, s, k).then((pv) => { st.privacy[k] = pv; addPeers(pv.peers); const sm = el.querySelector(`[data-pv="${k}"]`); if (sm) sm.textContent = pvSummary(pv); }).catch(() => {});
     tg.blocked(core, s).then((b) => { addPeers(b.peers); const n = el.querySelector('#bl-n'); if (n) n.textContent = b.count ? String(b.count) : t('none'); }).catch(() => {});
     tg.passwordInfo(core, s).then((p) => { const n = el.querySelector('#pw-s'); if (n) n.textContent = p.has_password ? t('on') : t('off'); }).catch(() => {});
@@ -1980,7 +2008,9 @@ async function showSettings(page = 'main') {
     el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('pvKey' + key)}</b></header>
       <div class="sect"><h4>${t('whoCan')}</h4>${[0, 1, 2].map((v) => `<label class="item"><input type="radio" name="pv" value="${v}" ${pv.value === v ? 'checked' : ''}> <span class="k">${t(['everybody', 'myContacts', 'nobody'][v])}</span></label>`).join('')}</div>
       ${pv.value !== 0 ? `<div class="sect"><h4>${t('alwaysShare')}</h4>${excRows(pv.allow, 'allow')}<button class="item" data-add="allow"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}
-      ${pv.value !== 2 ? `<div class="sect"><h4>${t('neverShare')}</h4>${excRows(pv.deny, 'deny')}<button class="item" data-add="deny"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}`;
+      ${pv.value !== 2 ? `<div class="sect"><h4>${t('neverShare')}</h4>${excRows(pv.deny, 'deny')}<button class="item" data-add="deny"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}
+      ${key === 1 ? `<div class="sect"><label class="item"><span class="k">${t('hideReadTime')}<small>${t('hideReadTimeNote')}</small></span><input type="checkbox" class="switch" id="gp-read" disabled></label></div>` : ''}`;
+    gpSwitch(el.querySelector('#gp-read'), 'hide_read_marks');
     const save = async (value, allow, deny) => {
       try { const res = await tg.setPrivacy(core, s, key, value, { allow: allow.map(peer).filter(Boolean), deny: deny.map(peer).filter(Boolean) }); addPeers(res.peers); st.privacy[key] = res; showSettings(page); }
       catch (err) { toast(err.message); }
@@ -2138,6 +2168,7 @@ function wire() {
       night: () => { prefs.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; savePrefs(); } })[b.dataset.act]();
   };
   $('archive-bar').querySelector('.back').onclick = () => showArchive(false);
+  $('archive-gear').onclick = () => archiveSettings();
   let deb; $('search').oninput = (e) => { clearTimeout(deb); deb = setTimeout(() => runSearch(e.target.value.trim()), 250); };
   $('search-back').onclick = () => { $('search').value = ''; runSearch('', { close: true }); };
   $('topic-back').onclick = () => { if (st.open) showTopics(st.open); };
@@ -2211,5 +2242,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, archiveSettings, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

@@ -501,6 +501,24 @@ export const topicHistory = (core, s, peer, topicId, opts) => comments(core, s, 
 export async function createTopic(core, s, peer, title) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_create_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, title), randomId(), a, b))));
 }
+/// Archive and read-time settings: { archive_mute, keep_unmuted, keep_folders, hide_read_marks, raw }.
+/// raw is the server's answer, kept so a change sends every other setting back as it was.
+export async function globalPrivacy(core, s) {
+  const raw = await s.invoke(build(core, (a, b) => core.e.tg_req_get_global_privacy(a, b)));
+  return { ...json(core, core.e.tg_global_privacy_json, raw), raw };
+}
+const GP_BITS = { archive_mute: 1, keep_unmuted: 2, keep_folders: 4, hide_read_marks: 8 };
+/// Changes some of them, e.g. setGlobalPrivacy(core, s, cur, { keep_unmuted: true }); returns the new settings.
+export async function setGlobalPrivacy(core, s, cur, change) {
+  let mask = 0, values = 0;
+  for (const [k, v] of Object.entries(change)) { mask |= GP_BITS[k]; if (v) values |= GP_BITS[k]; }
+  const o = core.out(cur.raw.length + 256);
+  const n = core.e.tg_req_set_global_privacy(...core.put(cur.raw), mask, values, ...o, ...core.errBuf);
+  if (n < 0) { core.release(); throw new Error(core.errText()); }
+  const q = core.get(o, n); core.release();
+  const raw = await s.invoke(q);
+  return { ...json(core, core.e.tg_global_privacy_json, raw), raw };
+}
 /// Renames a topic (title) and/or closes or reopens it (closed: true / false).
 export async function editTopic(core, s, peer, topicId, { title = '', closed = null } = {}) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_edit_topic(BigInt(peer.id), BigInt(peer.access_hash || 0), topicId, ...putStr(core, title), closed === null ? -1 : closed ? 1 : 0, a, b))));
