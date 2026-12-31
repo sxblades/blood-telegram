@@ -715,6 +715,14 @@ async function attach(files) {
 
 // ---------- live updates ----------
 function onUpdate(data) { applyEvents(tg.events(core, data), true); }
+/// After a long break the server only says that a channel moved on: fetch its newest messages.
+async function reloadChannel(k) {
+  try {
+    const h = await tg.history(core, s, peer(k), { limit: 30 }); addPeers(h.peers);
+    for (const m of h.messages) addMessage(m);
+    renderChats(); if (st.open === k) renderMessages(true);
+  } catch (err) { console.warn('channel reload', err.message); }
+}
 function applyEvents(ev, pushed = false) {
   addPeers(ev.peers);
   let redraw = false, list = false;
@@ -725,6 +733,8 @@ function applyEvents(ev, pushed = false) {
       if (m.peer === st.open) { redraw = true; if (!m.out) markRead(); }
       if (pushed && fresh && !m.out) notify(m);
       if (st.typing.has(m.peer)) { st.typing.delete(m.peer); if (m.peer === st.open) renderHead(); }
+    } else if (e.kind === 'channel_too_long' && st.dialogs.has(e.peer)) {
+      reloadChannel(e.peer);
     } else if (e.kind === 'edit' && e.msg) {
       const c = cache(e.msg.peer); const old = c.byId.get(e.msg.id); if (old?.media?._url && e.msg.media) e.msg.media._url = old.media._url;
       c.byId.set(e.msg.id, e.msg);

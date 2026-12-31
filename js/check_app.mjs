@@ -502,12 +502,15 @@ dc.dropAll();
 await until('banner', () => !$('conn').hidden);
 check('a dropped connection shows the connecting banner', true);
 world.incoming('u42', { id: 950, from: 'u42', text: 'пока ты был офлайн', date: 1767500000 });
+world.channelGap('h100', { id: world.newId('h100'), text: 'новость, пока ты был офлайн', date: 1767500001, views: 1 });
 await until('reconnected', () => $('conn').hidden && row('Grace').querySelector('.sub').textContent.includes('пока ты был офлайн'), 30000);
 check('after reconnecting the missed message shows', dc.log.includes('getDifference'));
+await until('channel reloaded', () => row('News').querySelector('.sub').textContent.includes('новость, пока ты был офлайн'));
+check('a channel that fell behind is reloaded after reconnecting', true);
 
 // channel: read only, views, mute
 click(row('News'));
-await until('channel', () => bubbles().length === 2);
+await until('channel', () => bubbles().length === 3);
 check('channel is read only with views', $('composer').hidden && !$('readonly').hidden && bubbles()[0].querySelector('.views')?.textContent.includes('120') && $('mute-btn').textContent === 'Включить уведомления');
 await until('preview picture', () => bubbles()[1].querySelector('.wp.large .photo img'));
 check('link preview under the post, with its picture', bubbles()[1].querySelector('.wp .site').textContent === 'Blood Blog' && bubbles()[1].querySelector('.wp').getAttribute('href') === 'https://blood.example/post' && bubbles()[1].querySelector('.wp').getAttribute('rel').includes('noopener'));

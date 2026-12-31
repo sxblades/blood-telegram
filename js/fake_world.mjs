@@ -167,6 +167,8 @@ export class FakeWorld {
   }
   /// A message that arrives from someone else (tests use this; it is also what getDifference replays).
   incoming(peer, m) { this.ensureDialog(peer).msgs.push(m); this.ensureDialog(peer).unread++; this.logPts(peer, m); return m; }
+  /// A channel post the server reports only as "channel too long" in getDifference.
+  channelGap(peer, m) { this.ensureDialog(peer).msgs.push(m); this.ensureDialog(peer).unread++; (this.tooLong ||= new Set()).add(peer); this.pts++; return m; }
   logPts(peer, m) { this.pts++; this.ptsLog.push({ pts: this.pts, peer, m }); }
   findMsg(peer, id) { const d = this.dialogs.get(peer); return d && d.msgs.find((m) => m.id === id); }
   ensureDialog(peer) { if (!this.dialogs.has(peer)) this.dialogs.set(peer, { msgs: [], unread: 0 }); return this.dialogs.get(peer); }
@@ -396,11 +398,11 @@ export class FakeWorld {
       }
       case 'updates.getState': return { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 };
       case 'updates.getDifference': {
-        const missed = this.ptsLog.filter((x) => x.pts > q.pts);
-        if (!missed.length) return { _: 'updates.differenceEmpty', date: this.now(), seq: 0 };
+        const missed = this.ptsLog.filter((x) => x.pts > q.pts), gaps = [...(this.tooLong || [])]; this.tooLong = new Set();
+        if (!missed.length && !gaps.length) return { _: 'updates.differenceEmpty', date: this.now(), seq: 0 };
         const pairs = missed.map((x) => [x.peer, x.m]);
-        return { _: 'updates.difference', new_messages: pairs.map(([p, m]) => this.msgTL(p, m)), new_encrypted_messages: [], other_updates: [],
-          ...this.related(pairs.map(([p]) => p), pairs), state: { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 } };
+        return { _: 'updates.difference', new_messages: pairs.map(([p, m]) => this.msgTL(p, m)), new_encrypted_messages: [], other_updates: gaps.map((k) => ({ _: 'updateChannelTooLong', channel_id: BigInt(k.slice(1)) })),
+          ...this.related([...pairs.map(([p]) => p), ...gaps], pairs), state: { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 } };
       }
       case 'contacts.search': {
         const s = q.q.toLowerCase(), found = [];
