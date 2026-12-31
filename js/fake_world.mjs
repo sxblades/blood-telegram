@@ -406,6 +406,13 @@ export class FakeWorld {
         if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };
         if (!m.out && m.from !== 'u' + SELF) return { error: [403, 'MESSAGE_AUTHOR_REQUIRED'] };
         if (q.media?._ === 'inputMediaPoll') { if (!m.poll) return { error: [400, 'MEDIA_INVALID'] }; if (q.media.poll.closed) m.poll.closed = true; }
+        else if (q.media?._ === 'inputMediaUploadedPhoto' || q.media?._ === 'inputMediaUploadedDocument') {
+          if (!m.media || m.poll) return { error: [400, 'MEDIA_PREV_INVALID'] };
+          const up = this.uploads.get(String(q.media.file.id)); if (!up || up.parts.size !== q.media.file.parts) return { error: [400, 'FILE_PARTS_INVALID'] };
+          const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i))), f = this.addFile(bytes, this.homeDc);
+          m.media = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
+          m.text = q.message; this.lastUpload = bytes; this.mediaEdits = (this.mediaEdits || 0) + 1;
+        }
         else { m.text = q.message; m.entities = q.entities; }
         m.edit = this.now();
         return { _: 'updates', updates: [{ _: peer[0] === 'h' ? 'updateEditChannelMessage' : 'updateEditMessage', message: this.msgTL(peer, m), pts: 1, pts_count: 1 }], ...this.related([peer], [[peer, m]]), date: m.edit, seq: 0 };

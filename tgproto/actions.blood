@@ -407,6 +407,19 @@ pub fn req_send_uploaded(kind: u32, id: i64, access_hash: i64, file_id: i64, par
     vec_of(move b)
 }
 
+/// Replaces a message's photo or file with an uploaded one, keeping or changing the caption.
+pub fn req_edit_media(kind: u32, id: i64, access_hash: i64, msg_id: i32, file_id: i64, parts: i32, big: bool, name: str, mime: str, as_photo: bool, caption: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let file = input_file(file_id, parts, name, big)
+    let media = if as_photo { tgproto.tl.enums.InputMedia.InputMediaUploadedPhoto(tgproto.tl.types.InputMediaUploadedPhoto { file }) }
+        else {
+            let attrs: Vec<tgproto.tl.enums.DocumentAttribute> = [tgproto.tl.enums.DocumentAttribute.DocumentAttributeFilename(tgproto.tl.types.DocumentAttributeFilename { file_name: name.clone() })]
+            tgproto.tl.enums.InputMedia.InputMediaUploadedDocument(tgproto.tl.types.InputMediaUploadedDocument { file, mime_type: mime.clone(), attributes: attrs })
+        }
+    tgproto.tl.fns.MessagesEditMessage { peer: input_peer(kind, id, access_hash), id: msg_id, message: .Some(caption.clone()), media: .Some(media) }.write(mut b)
+    vec_of(move b)
+}
+
 // ---------- downloads ----------
 
 /// A chat's or user's profile picture (small).

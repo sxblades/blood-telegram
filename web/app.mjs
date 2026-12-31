@@ -1039,6 +1039,19 @@ async function replyPrivately(id) {
   st.edit = null; st.reply = id; st.replyPeer = g; st.quote = null; showBar(); $('text').focus();
 }
 function startReply(id) { st.replyPeer = null; st.edit = null; st.reply = id; st.quote = st.ctxQuote?.id === id ? st.ctxQuote : null; st.ctxQuote = null; showBar(); $('text').focus(); }
+async function replaceMedia(k, m, f) {
+  const img = /^image\/(jpeg|png|webp)$/.test(f.type);
+  const sheet = modal(`<h3>${t('replaceMedia')}: ${esc(f.name)}</h3><p class="muted">${ui.size(f.size)}</p><input id="cap" placeholder="${t('caption')}" value="${esc($('text').value)}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  const go = await new Promise((ok) => { sheet.querySelector('[data-x="cancel"]').onclick = () => ok(false); sheet.querySelector('[data-x="ok"]').onclick = () => ok(true); });
+  const caption = sheet.querySelector('#cap').value.trim(); $('modal').hidden = true;
+  if (!go) return;
+  const bytes = new Uint8Array(await (f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer()));
+  st.edit = null; showBar(); $('text').value = ''; grow(); updateSendButton();
+  try {
+    const ev = await tg.editMedia(core, s, peer(k) || { is_self: true }, m.id, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto: img, caption, onProgress: (n, total) => toast(`${t('uploading')} ${Math.round(100 * n / total)}%`) });
+    applyEvents(ev);
+  } catch (err) { toast(err.message); }
+}
 function startEdit(id) {
   const m = cache(st.open).byId.get(id); st.reply = null; st.edit = id; showBar();
   $('text').value = toMarkdown(m.text || '', m.entities || []); grow(); $('text').focus();
@@ -1147,6 +1160,9 @@ function addMessage(m) {
 
 async function attach(files) {
   const k = st.open; if (!k || !files.length) return;
+  // While editing a message with a photo or file, the picked file replaces it, as in Telegram.
+  const em = st.edit && cache(k).byId.get(st.edit);
+  if (em?.media && ['photo', 'doc'].includes(em.media.type)) return replaceMedia(k, em, files[0]);
   for (const f of files) {
     const img = /^image\/(jpeg|png|webp)$/.test(f.type);
     const sheet = modal(`<h3>${esc(f.name)}</h3><p class="muted">${ui.size(f.size)}</p>${img ? `<label class="item"><input type="checkbox" id="as-photo" class="switch" checked> ${t('sendPhoto')}</label>` : ''}${img ? `<label class="item"><input type="checkbox" id="as-spoiler" class="switch"> ${t('asSpoiler')}</label>` : ''}

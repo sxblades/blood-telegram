@@ -254,6 +254,17 @@ export async function sendFile(core, s, peer, bytes, { name = 'file', mime = 'ap
     ...putStr(core, name), ...putStr(core, mime), (asPhoto ? 1 : 0) | (spoiler ? 2 : 0), ...putStr(core, caption), rid, replyTo, a, b)))) };
 }
 
+/// Replaces the photo or file of my message msgId with new bytes (caption as given).
+export async function editMedia(core, s, peer, msgId, bytes, { name = 'file', mime = 'application/octet-stream', asPhoto = false, caption = '', onProgress = () => {} } = {}) {
+  const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART)), big = bytes.length > BIG;
+  for (let i = 0; i < parts; i++) {
+    const chunk = bytes.subarray(i * PART, (i + 1) * PART);
+    await s.invoke(build(core, (a, b) => core.e.tg_req_save_file_part(fileId, i, big ? parts : 0, ...core.put(chunk), a, b), chunk.length + 64));
+    onProgress(i + 1, parts);
+  }
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_edit_media(...peerArgs(peer), msgId, fileId, parts, big ? 1 : 0, ...putStr(core, name), ...putStr(core, mime), asPhoto ? 1 : 0, ...putStr(core, caption), a, b))));
+}
+
 /// Telegram's own service chat (777000), where login codes arrive. Incoming messages, newest first.
 export async function serviceMessages(core, s) {
   const d = await dialogs(core, s, { limit: 100 });

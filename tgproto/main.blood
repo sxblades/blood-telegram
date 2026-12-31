@@ -997,6 +997,9 @@ pub fn tg_inline_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_send_inline")
 pub fn tg_req_send_inline(kind: u32, id: i64, access_hash: i64, random_id: i64, query_id: i64, result_id: [u8], reply_to: i32, mut out: [u8]) -> i32 { put_out(req_send_inline(kind, id, access_hash, random_id, query_id, utf8(result_id), reply_to), mut out) }
 
+@export("tg_req_edit_media")
+pub fn tg_req_edit_media(kind: u32, id: i64, access_hash: i64, msg_id: i32, file_id: i64, parts: i32, big: u32, name: [u8], mime: [u8], as_photo: u32, caption: [u8], mut out: [u8]) -> i32 { put_out(req_edit_media(kind, id, access_hash, msg_id, file_id, parts, big != 0, utf8(name), utf8(mime), as_photo != 0, utf8(caption)), mut out) }
+
 pub fn main() -> u8 {
     0
 }

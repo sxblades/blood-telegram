@@ -1415,6 +1415,19 @@ await new Promise((ok) => setTimeout(ok, 500));
 check('a mention of a person is not an inline query', $('inline-pop').hidden && world.inlineAsks === asks);
 $('text').value = ''; $('text').dispatchEvent(new w.Event('input'));
 
+// editing a message with a photo: attaching a file replaces the photo
+await T.app.openChat('u1000');
+const photoMsg = [...T.app.st.msgs.get('u1000').byId.values()].filter((m) => m.out && m.media?.type === 'photo').at(-1);
+$('msgs').querySelector(`.msg[data-id="${photoMsg.id}"]`).dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
+click($('ctx').querySelector('[data-a="edit"]'));
+check('editing a photo message', T.app.st.edit === photoMsg.id);
+const oldMediaId = photoMsg.media.id;
+T.app.attach([new w.File([new Uint8Array([0xff, 0xd8, 5, 5, 5])], 'new.jpg', { type: 'image/jpeg' })]);
+await until('replace sheet', () => !$('modal').hidden && $('modal').textContent.includes('Replace') && $('cap'));
+$('cap').value = 'новое фото'; click($('modal').querySelector('[data-x="ok"]'));
+await until('media replaced', () => world.mediaEdits === 1 && T.app.st.msgs.get('u1000').byId.get(photoMsg.id).media.id !== oldMediaId);
+check('the photo is replaced and the caption changed', Buffer.from(world.lastUpload).equals(Buffer.from([0xff, 0xd8, 5, 5, 5])) && world.dialogs.get('u1000').msgs.find((m) => m.id === photoMsg.id).text === 'новое фото' && !T.app.st.edit);
+
 // topics in a basic group: it is upgraded to a supergroup first, then split into topics
 await T.app.openChat('c9'); T.app.showInfo();
 await until('topics switch', () => $('tg-forum') && !$('tg-forum').checked);
