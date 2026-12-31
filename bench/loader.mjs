@@ -14,6 +14,8 @@ export async function resolve(spec, ctx, next) {
     if (fs.existsSync(f)) return { url: pathToFileURL(f).href, shortCircuit: true, format: f.endsWith('.ts') ? 'module-typescript' : 'module' };
   }
   if (!spec.startsWith('.') && !spec.startsWith('/') && !spec.startsWith('node:') && !spec.startsWith('file:')) {
+    // Use the real package when telegram-tt's node_modules has it (after its npm install).
+    try { return await next(spec, ctx); } catch {}
     // Stubs: only names the loaded modules import; gzip goes to node:zlib (not on the measured paths).
     const src = "import zlib from 'node:zlib';export default {};export const IGE=class{};export const Mutex=class{};export const CTR=class{};export const gunzipSync=(b)=>new Uint8Array(zlib.gunzipSync(b));export const gzipSync=(b)=>new Uint8Array(zlib.gzipSync(b));";
     return { url: 'data:text/javascript,' + encodeURIComponent(src), shortCircuit: true };

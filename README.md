@@ -28,7 +28,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
-- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, DH about 1.2× slower, RSA 3.6× slower (see bench/README.md)
+- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
 ## Build and check
@@ -43,7 +43,6 @@ node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
 
 ## Next
 1. Web UI shell on top of tgflow.mjs (chat list, history, composer), updates handling
-2. AES-IGE and bundle-size comparison with Web A (needs telegram-tt's npm dependencies)
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 

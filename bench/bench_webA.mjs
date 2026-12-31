@@ -67,11 +67,37 @@ function bloodPow(base, exp, mod) { const o = blood.out(mod.length); blood.e.tg_
   row('DH g^b mod p (2048-bit exponent)', bench(() => modExp(3n, toBig(b), toBig(P)), 1500), bench(() => bloodPow(Buffer.from([3]), b, P), 1500), '(done twice per handshake)');
 }
 
-// ---------- 3. sizes ----------
+// ---------- 3. AES-256-IGE (Web A: @cryptography/aes, needs telegram-tt's node_modules) ----------
+let IGE = null;
+try { IGE = (await g('crypto/IGE.ts')).IGE; new IGE(new Uint8Array(32), new Uint8Array(32)).encryptIge(new Uint8Array(16)); } catch { IGE = null; }
+if (IGE) {
+  for (const size of [4096, 1 << 20]) {
+    const key = crypto.randomBytes(32), iv = crypto.randomBytes(32), data = crypto.randomBytes(size);
+    const ref = Buffer.from(new IGE(key, iv).encryptIge(data));
+    const o = blood.out(size); blood.e.tg_ige(0, ...blood.put(data), ...blood.put(key), ...blood.put(iv), ...o); const mine = Buffer.from(blood.get(o, size)); blood.release();
+    if (!ref.equals(mine)) throw new Error('IGE mismatch with Web A');
+    const label = size >= 1 << 20 ? '1 MiB' : `${size / 1024} KB`;
+    const ms = size >= 1 << 20 ? 1500 : 400;
+    const ige = (dec) => () => { const q = blood.out(size); blood.e.tg_ige(dec, ...blood.put(dec ? ref : data), ...blood.put(key), ...blood.put(iv), ...q); blood.release(); };
+    row(`AES-256-IGE encrypt, ${label}`, bench(() => new IGE(key, iv).encryptIge(data), ms), bench(ige(0), ms));
+    row(`AES-256-IGE decrypt, ${label}`, bench(() => new IGE(key, iv).decryptIge(ref), ms), bench(ige(1), ms));
+  }
+} else console.log('AES-IGE: skipped (run npm install in telegram-tt to load @cryptography/aes)');
+
+// ---------- 4. sizes ----------
 const gz = (f) => (fs.statSync(f).size / 1024).toFixed(0);
 const wasmPath = new URL('../tgproto.wasm', import.meta.url);
 const zlib = await import('node:zlib');
 const wasmGz = (zlib.gzipSync(fs.readFileSync(wasmPath), { level: 9 }).length / 1024).toFixed(0);
 const jsLen = ['tgclient.mjs', 'tgflow.mjs'].reduce((a, f) => a + fs.statSync(new URL('../js/' + f, import.meta.url)).size, 0);
 console.log(`\nBlood core: tgproto.wasm ${gz(wasmPath)} KB (${wasmGz} KB gzip) + host JS ${(jsLen / 1024).toFixed(0)} KB`);
+const dist = `${tt}/dist`;
+if (fs.existsSync(dist)) {
+  const files = fs.readdirSync(dist, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => `${dist}/${f}`);
+  const sz = (f) => [fs.statSync(f).size, zlib.gzipSync(fs.readFileSync(f), { level: 9 }).length];
+  const tot = files.map(sz).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+  const worker = files.filter((f) => /\/worker-[^/]*\.js$/.test(f) && fs.readFileSync(f, 'utf8').includes('invokeWithLayer'));
+  for (const w of worker) { const [s1, g1] = sz(w); console.log(`Web A MTProto worker (${w.split('/').pop()}): ${(s1 / 1024).toFixed(0)} KB (${(g1 / 1024).toFixed(0)} KB gzip)`); }
+  console.log(`Web A production build, all JS: ${(tot[0] / 1024).toFixed(0)} KB (${(tot[1] / 1024).toFixed(0)} KB gzip) in ${files.length} files`);
+}
 fs.writeFileSync(new URL('./results.json', import.meta.url), JSON.stringify({ when: new Date().toISOString(), node: process.version, rows }, null, 1));
