@@ -408,6 +408,17 @@ await until('added', () => world.chats.get(9n).users.includes(43n) && $('info').
 check('add a member', true);
 $('info').hidden = true;
 
+// make Grace an admin of Team, then take it back
+T.app.showInfo();
+await until('owner label', () => $('info').querySelector('[data-k="u1000"] .role')?.textContent.includes('владелец') && $('info').querySelector('[data-adm="u42"]'));
+click($('info').querySelector('[data-adm="u42"]'));
+await until('grace admin', () => world.chats.get(9n).admins?.has(42n) && $('info').querySelector('[data-k="u42"] .role')?.textContent.includes('админ'));
+check('make a member an admin', true);
+click($('info').querySelector('[data-adm="u42"]'));
+await until('grace not admin', () => !world.chats.get(9n).admins.has(42n) && !$('info').querySelector('[data-k="u42"] .role')?.textContent.includes('админ') && $('info').querySelector('[data-adm="u42"]'));
+check('dismiss an admin', true);
+$('info').hidden = true;
+
 // contacts page from the menu: add by phone, open, delete
 click($('menu').querySelector('[data-act="contacts"]'));
 await until('contacts page', () => $$('#ct-list .row').length === 2);

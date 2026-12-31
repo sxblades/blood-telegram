@@ -485,13 +485,15 @@ pub struct VPeers {
     /// Peer keys in the server's order (contacts, members, created chat).
     pub keys: Vec<str>
     pub peers: Vec<VPeer>
+    /// Per key in a member list: "creator", "admin" or "".
+    pub roles: Vec<str>
 }
 
 pub fn contacts_json(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.ContactsContacts.read(mut r) catch { e => fail api("contacts.Contacts decode at ${e.at}, id ${e.id}") }
     let me = ""
-    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [], roles: [] }
     if v is .ContactsContacts(x) {
         out.peers = peers_of(x.users, [], mut me)
         for c in x.contacts { let .Contact(cc) = c; out.keys.push("u${cc.user_id}") }
@@ -523,7 +525,7 @@ pub fn req_create_channel(title: str, about: str, broadcast: bool) -> Vec<u8> {
 pub fn created_json(data: [u8]) -> str {
     let r = tgproto.tl.Reader.new(data)
     let me = ""
-    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [], roles: [] }
     let ups = try tgproto.tl.enums.MessagesInvitedUsers.read(mut r)
     let updates: Option<tgproto.tl.enums.Updates> = if ups is .Ok(.MessagesInvitedUsers(x)) { .Some(x.updates.clone()) } else {
         let r2 = tgproto.tl.Reader.new(data)
@@ -554,16 +556,16 @@ pub fn full_chat_json(data: [u8]) -> str fails { ApiError } {
     let v = tgproto.tl.enums.MessagesChatFull.read(mut r) catch { e => fail api("messages.ChatFull decode at ${e.at}, id ${e.id}") }
     let .MessagesChatFull(x) = v
     let me = ""
-    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: peers_of(x.users, x.chats, mut me) }
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: peers_of(x.users, x.chats, mut me), roles: [] }
     match x.full_chat {
         .ChatFull(f) => {
             out.about = f.about.clone()
             if f.participants is .ChatParticipants(ps) {
                 for p in ps.participants {
                     match p {
-                        .ChatParticipant(y) => out.keys.push("u${y.user_id}")
-                        .ChatParticipantCreator(y) => out.keys.push("u${y.user_id}")
-                        .ChatParticipantAdmin(y) => out.keys.push("u${y.user_id}")
+                        .ChatParticipant(y) => { out.keys.push("u${y.user_id}"); out.roles.push("") }
+                        .ChatParticipantCreator(y) => { out.keys.push("u${y.user_id}"); out.roles.push("creator") }
+                        .ChatParticipantAdmin(y) => { out.keys.push("u${y.user_id}"); out.roles.push("admin") }
                     }
                 }
             }
@@ -587,16 +589,16 @@ pub fn participants_json(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.ChannelsChannelParticipants.read(mut r) catch { e => fail api("channels.ChannelParticipants decode at ${e.at}, id ${e.id}") }
     let me = ""
-    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [], roles: [] }
     if v is .ChannelsChannelParticipants(x) {
         out.peers = peers_of(x.users, x.chats, mut me)
         out.count = x.count
         for p in x.participants {
             match p {
-                .ChannelParticipant(y) => out.keys.push("u${y.user_id}")
-                .ChannelParticipantSelf(y) => out.keys.push("u${y.user_id}")
-                .ChannelParticipantCreator(y) => out.keys.push("u${y.user_id}")
-                .ChannelParticipantAdmin(y) => out.keys.push("u${y.user_id}")
+                .ChannelParticipant(y) => { out.keys.push("u${y.user_id}"); out.roles.push("") }
+                .ChannelParticipantSelf(y) => { out.keys.push("u${y.user_id}"); out.roles.push("") }
+                .ChannelParticipantCreator(y) => { out.keys.push("u${y.user_id}"); out.roles.push("creator") }
+                .ChannelParticipantAdmin(y) => { out.keys.push("u${y.user_id}"); out.roles.push("admin") }
                 _ => {}
             }
         }
@@ -831,7 +833,7 @@ pub fn blocked_json(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.ContactsBlocked.read(mut r) catch { e => fail api("contacts.Blocked decode at ${e.at}, id ${e.id}") }
     let me = ""
-    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [], roles: [] }
     match v {
         .ContactsBlocked(x) => {
             out.peers = peers_of(x.users, x.chats, mut me)
@@ -976,7 +978,7 @@ pub fn imported_json(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.ContactsImportedContacts.read(mut r) catch { e => fail api("contacts.ImportedContacts decode at ${e.at}, id ${e.id}") }
     let me = ""
-    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [], roles: [] }
     if v is .ContactsImportedContacts(x) {
         let none: Vec<tgproto.tl.enums.Chat> = []
         out.peers = peers_of(x.users, none, mut me)
@@ -1015,4 +1017,21 @@ pub fn link_json(data: [u8]) -> str fails { ApiError } {
     let out = VInvite { link: "", usage: 0 }
     if v is .ExportedMessageLink(x) { out.link = x.link.clone() }
     std.json.encode(out)
+}
+
+// ---------- admins ----------
+
+/// Makes a member an admin (all rights but adding admins) or takes the rights away.
+pub fn req_edit_admin(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, admin: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let user = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id, access_hash: user_hash })
+    if kind == 3 {
+        let rights = if admin {
+            tgproto.tl.types.ChatAdminRights { change_info: true, post_messages: true, edit_messages: true, delete_messages: true, ban_users: true, invite_users: true, pin_messages: true, manage_call: true, other: true }
+        } else { tgproto.tl.types.ChatAdminRights {} }
+        tgproto.tl.fns.ChannelsEditAdmin { channel: input_channel(id, access_hash), user_id: user, admin_rights: tgproto.tl.enums.ChatAdminRights.ChatAdminRights(rights) }.write(mut b)
+    } else {
+        tgproto.tl.fns.MessagesEditChatAdmin { chat_id: id, user_id: user, is_admin: admin }.write(mut b)
+    }
+    vec_of(move b)
 }

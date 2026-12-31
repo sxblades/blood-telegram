@@ -771,9 +771,14 @@ async function showInfo() {
       }
       if (f.keys.length) {
         const sect = document.createElement('div'); sect.className = 'sect';
-        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span></span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button>` : '<span></span>'}</div>`).join('');
+        const role = (m) => f.roles?.[f.keys.indexOf(m)] || '', iOwn = role(st.me) === 'creator';
+        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role">${role(m) ? t(role(m) === 'creator' ? 'owner' : 'adminRole') : ''}${iOwn && m !== st.me ? ` <button class="icon" data-adm="${esc(m)}" title="${t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin')}">${role(m) === 'admin' ? '☆' : '★'}</button>` : ''}</span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button>` : '<span></span>'}</div>`).join('');
         panel.querySelector('.panel').append(sect); fillAvatars(sect);
-        for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
+        for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick], [data-adm]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
+        for (const b of sect.querySelectorAll('[data-adm]')) b.onclick = async (e) => {
+          e.stopPropagation(); const m = b.dataset.adm;
+          try { await tg.setAdmin(core, s, me, peer(m), role(m) !== 'admin'); toast(t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin') + ' ✓'); showInfo(); } catch (err) { toast(err.message); }
+        };
         for (const b of sect.querySelectorAll('[data-kick]')) b.onclick = () => {
           const m = b.dataset.kick;
           const sheet = modal(`<h3>${t('removeMember')}: ${esc(nameOf(m))}</h3><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok" class="danger">${t('removeMember')}</button></div>`);

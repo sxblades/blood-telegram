@@ -265,6 +265,8 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.editChatAdmin': { const c = this.chats.get(q.chat_id); c.admins ||= new Set(); q.is_admin ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); return ok; }
+      case 'channels.editAdmin': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.admins ||= new Set(); const on = Object.entries(q.admin_rights).some(([k, v]) => k !== '_' && v === true); on ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); this.lastRights = q.admin_rights; return this.chatUpdates(key); }
       case 'channels.exportMessageLink': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); return { _: 'exportedMessageLink', link: c.username ? `https://t.me/${c.username}/${q.id}` : `https://t.me/c/${key.slice(1)}/${q.id}`, html: '' }; }
       case 'contacts.importContacts': {
         const imported = [], users = [];
@@ -350,7 +352,7 @@ export class FakeWorld {
       case 'messages.getFullChat': {
         const c = this.chats.get(q.chat_id), users = (c.users ||= [SELF, 42n, 43n]);
         return { _: 'messages.chatFull', full_chat: { _: 'chatFull', id: q.chat_id, about: c.about || 'Рабочий чат', notify_settings: { _: 'peerNotifySettings' },
-          participants: { _: 'chatParticipants', chat_id: q.chat_id, version: 1, participants: users.map((u, i) => i === 0 ? { _: 'chatParticipantCreator', user_id: u } : { _: 'chatParticipant', user_id: u, inviter_id: users[0], date: BASE }) } },
+          participants: { _: 'chatParticipants', chat_id: q.chat_id, version: 1, participants: users.map((u, i) => i === 0 ? { _: 'chatParticipantCreator', user_id: u } : c.admins?.has(u) ? { _: 'chatParticipantAdmin', user_id: u, inviter_id: users[0], date: BASE } : { _: 'chatParticipant', user_id: u, inviter_id: users[0], date: BASE }) } },
           chats: [this.chatTL('c' + q.chat_id)], users: users.map((u) => this.userTL(u)) };
       }
       case 'channels.getFullChannel': {
@@ -360,7 +362,7 @@ export class FakeWorld {
       }
       case 'channels.getParticipants': {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];
-        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ({ _: 'channelParticipant', user_id: u, date: BASE })), chats: [], users: ids.map((u) => this.userTL(u)) };
+        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: { _: 'chatAdminRights', delete_messages: true } } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
       }
       case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: [{ _: 'stickerSet', id: 9001n, access_hash: 9002n, title: 'Котики', short_name: 'cats', count: 2, hash: 0 }] };
       case 'messages.getStickerSet': return { _: 'messages.stickerSet', set: { _: 'stickerSet', id: 9001n, access_hash: 9002n, title: 'Котики', short_name: 'cats', count: 2, hash: 0 }, packs: [], keywords: [],

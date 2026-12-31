@@ -217,6 +217,22 @@ check('invite to my channel', (await tg.fullChat(core, s3, myCh)).keys.includes(
 await tg.removeMember(core, s3, myCh, lin2);
 check('remove from my channel', !(await tg.fullChat(core, s3, myCh)).keys.includes('u43'));
 
+// admins: promote and demote in a basic group and in my channel
+const aTeam = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'c9');
+const aGrace = (await tg.contacts(core, s3)).peers.find((p) => p.key === 'u42');
+let fc = await tg.fullChat(core, s3, aTeam);
+check('member roles: I created the group', fc.roles[fc.keys.indexOf('u1000')] === 'creator' && fc.roles[fc.keys.indexOf('u42')] === '');
+await tg.setAdmin(core, s3, aTeam, aGrace, true);
+fc = await tg.fullChat(core, s3, aTeam);
+check('make a group member an admin', fc.roles[fc.keys.indexOf('u42')] === 'admin');
+await tg.setAdmin(core, s3, aTeam, aGrace, false);
+fc = await tg.fullChat(core, s3, aTeam);
+check('take admin rights away', fc.roles[fc.keys.indexOf('u42')] === '');
+await tg.addMembers(core, s3, myCh, [aGrace]);
+await tg.setAdmin(core, s3, myCh, aGrace, true);
+fc = await tg.fullChat(core, s3, myCh);
+check('channel admin with rights but not adding admins', fc.roles[fc.keys.indexOf('u42')] === 'admin' && w.lastRights.delete_messages && !w.lastRights.add_admins && fc.roles[fc.keys.indexOf('u1000')] === 'creator');
+
 // scheduled messages
 const sGrace = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'u42');
 const when = Math.floor(Date.now() / 1000) + 3600;
