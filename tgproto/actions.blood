@@ -705,3 +705,147 @@ pub fn req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts:
     tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: "", random_id }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- privacy, blocked users, username, 2FA status ----------
+
+priv fn privacy_key(key: u32) -> tgproto.tl.enums.InputPrivacyKey {
+    if key == 0 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyPhoneNumber(tgproto.tl.types.InputPrivacyKeyPhoneNumber {}) }
+    else if key == 1 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyStatusTimestamp(tgproto.tl.types.InputPrivacyKeyStatusTimestamp {}) }
+    else if key == 2 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyProfilePhoto(tgproto.tl.types.InputPrivacyKeyProfilePhoto {}) }
+    else if key == 3 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyForwards(tgproto.tl.types.InputPrivacyKeyForwards {}) }
+    else if key == 4 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyPhoneCall(tgproto.tl.types.InputPrivacyKeyPhoneCall {}) }
+    else if key == 5 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyChatInvite(tgproto.tl.types.InputPrivacyKeyChatInvite {}) }
+    else if key == 6 { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyAbout(tgproto.tl.types.InputPrivacyKeyAbout {}) }
+    else { tgproto.tl.enums.InputPrivacyKey.InputPrivacyKeyVoiceMessages(tgproto.tl.types.InputPrivacyKeyVoiceMessages {}) }
+}
+
+/// Keys: 0 phone number, 1 last seen, 2 profile photo, 3 forwards, 4 calls, 5 group invites, 6 bio, 7 voice messages.
+pub fn req_get_privacy(key: u32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountGetPrivacy { key: privacy_key(key) }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VPrivacy {
+    pub me: str
+    /// 0 everybody, 1 my contacts, 2 nobody.
+    pub value: i32
+    /// Exceptions: peer keys always allowed / never allowed.
+    pub allow: Vec<str>
+    pub deny: Vec<str>
+    pub peers: Vec<VPeer>
+}
+
+/// account.PrivacyRules -> VPrivacy.
+pub fn privacy_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.AccountPrivacyRules.read(mut r) catch { e => fail api("account.PrivacyRules decode at ${e.at}, id ${e.id}") }
+    let me = ""
+    let out = VPrivacy { me: "", value: 2, allow: [], deny: [], peers: [] }
+    if v is .AccountPrivacyRules(x) {
+        out.peers = peers_of(x.users, x.chats, mut me)
+        for rule in x.rules {
+            match rule {
+                .PrivacyValueAllowAll(_) => out.value = 0
+                .PrivacyValueAllowContacts(_) => { if out.value == 2 { out.value = 1 } }
+                .PrivacyValueAllowUsers(y) => { for u in y.users { out.allow.push("u${u}") } }
+                .PrivacyValueDisallowUsers(y) => { for u in y.users { out.deny.push("u${u}") } }
+                .PrivacyValueAllowChatParticipants(y) => { for c in y.chats { out.allow.push("c${c}") } }
+                .PrivacyValueDisallowChatParticipants(y) => { for c in y.chats { out.deny.push("c${c}") } }
+                _ => {}
+            }
+        }
+    }
+    out.me = me
+    std.json.encode(out)
+}
+
+/// Users as little-endian (user_id, access_hash) pairs.
+priv fn input_users(pairs: [u8]) -> Vec<tgproto.tl.enums.InputUser> {
+    let r = tgproto.tl.Reader.new(pairs)
+    let out: Vec<tgproto.tl.enums.InputUser> = []
+    while r.remaining() >= 16 {
+        let id = r.i64() catch { _ => return out }
+        let h = r.i64() catch { _ => return out }
+        out.push(tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id: id, access_hash: h }))
+    }
+    out
+}
+
+/// Sets who can see it: value 0 everybody, 1 contacts, 2 nobody, plus user exceptions.
+pub fn req_set_privacy(key: u32, value: u32, allow: [u8], deny: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let rules: Vec<tgproto.tl.enums.InputPrivacyRule> = []
+    let au = input_users(allow)
+    let du = input_users(deny)
+    if value != 0 && au.len() > 0 { rules.push(tgproto.tl.enums.InputPrivacyRule.InputPrivacyValueAllowUsers(tgproto.tl.types.InputPrivacyValueAllowUsers { users: au })) }
+    if value != 2 && du.len() > 0 { rules.push(tgproto.tl.enums.InputPrivacyRule.InputPrivacyValueDisallowUsers(tgproto.tl.types.InputPrivacyValueDisallowUsers { users: du })) }
+    if value == 0 { rules.push(tgproto.tl.enums.InputPrivacyRule.InputPrivacyValueAllowAll(tgproto.tl.types.InputPrivacyValueAllowAll {})) }
+    else if value == 1 { rules.push(tgproto.tl.enums.InputPrivacyRule.InputPrivacyValueAllowContacts(tgproto.tl.types.InputPrivacyValueAllowContacts {})) }
+    else { rules.push(tgproto.tl.enums.InputPrivacyRule.InputPrivacyValueDisallowAll(tgproto.tl.types.InputPrivacyValueDisallowAll {})) }
+    tgproto.tl.fns.AccountSetPrivacy { key: privacy_key(key), rules }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_get_blocked(offset: i32, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ContactsGetBlocked { offset, limit }.write(mut b)
+    vec_of(move b)
+}
+
+/// contacts.Blocked -> VPeers (keys in order).
+pub fn blocked_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.ContactsBlocked.read(mut r) catch { e => fail api("contacts.Blocked decode at ${e.at}, id ${e.id}") }
+    let me = ""
+    let out = VPeers { me: "", about: "", count: 0, keys: [], peers: [] }
+    match v {
+        .ContactsBlocked(x) => {
+            out.peers = peers_of(x.users, x.chats, mut me)
+            for p in x.blocked { if p is .PeerBlocked(y) { out.keys.push(peer_key(y.peer_id)) } }
+            out.count = out.keys.len().to_i32()
+        }
+        .ContactsBlockedSlice(x) => {
+            out.peers = peers_of(x.users, x.chats, mut me)
+            for p in x.blocked { if p is .PeerBlocked(y) { out.keys.push(peer_key(y.peer_id)) } }
+            out.count = x.count
+        }
+    }
+    out.me = me
+    std.json.encode(out)
+}
+
+pub fn req_block(kind: u32, id: i64, access_hash: i64, blocked: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if blocked { tgproto.tl.fns.ContactsBlock { id: input_peer(kind, id, access_hash) }.write(mut b) }
+    else { tgproto.tl.fns.ContactsUnblock { id: input_peer(kind, id, access_hash) }.write(mut b) }
+    vec_of(move b)
+}
+
+pub fn req_check_username(name: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountCheckUsername { username: name.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_update_username(name: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.AccountUpdateUsername { username: name.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VPassword {
+    pub has_password: bool
+    pub hint: str
+    pub has_recovery: bool
+}
+
+pub fn password_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.AccountPassword.read(mut r) catch { e => fail api("account.Password decode at ${e.at}, id ${e.id}") }
+    let out = VPassword { has_password: false, hint: "", has_recovery: false }
+    if v is .AccountPassword(x) { out.has_password = x.has_password; out.hint = (x.hint ?? "").clone(); out.has_recovery = x.has_recovery }
+    std.json.encode(out)
+}

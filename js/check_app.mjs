@@ -280,6 +280,47 @@ await until('photo set', () => world.profileUpload && $('settings').querySelecto
 check('profile photo uploaded and shown in settings', Buffer.from(world.profileUpload).equals(Buffer.from([0xff, 0xd8, 1, 2, 3])));
 $('settings').hidden = true;
 
+// privacy settings: last seen for contacts only, never Grace; blocked users; username
+await T.app.showSettings('privacy');
+await until('privacy rows', () => $('settings').querySelector('[data-pv="1"]')?.textContent === 'Все' && $('bl-n').textContent === 'Нет' && $('pw-s').textContent === 'Вкл');
+check('privacy page shows each setting, blocked users and the cloud password', $('settings').querySelector('[data-pv="0"]').textContent === 'Мои контакты');
+click($('settings').querySelector('[data-go="pv1"]'));
+await until('last seen page', () => $('settings').querySelector('[name="pv"]'));
+const radio = $$('#settings [name="pv"]').find((r) => r.value === '1'); radio.checked = true; radio.dispatchEvent(new w.Event('change'));
+await until('exceptions', () => $('settings').querySelector('[data-add="allow"]') && $('settings').querySelector('[data-add="deny"]'));
+for (const r of $$('#modal .row')) r.remove();
+click($('settings').querySelector('[data-add="deny"]'));
+await until('contacts for exception', () => $$('#modal .row').length === 2);
+click($$('#modal .row').find((r) => r.textContent.includes('Grace')));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('exception saved', () => $('settings').querySelector('[data-rm="deny:u42"]'));
+check('last seen: my contacts, never Grace', world.privacy.get('inputPrivacyKeyStatusTimestamp').map((r) => r._).join() === 'privacyValueDisallowUsers,privacyValueAllowContacts');
+click($('settings').querySelector('[data-back="privacy"]'));
+await until('summary', () => $('settings').querySelector('[data-pv="1"]')?.textContent === 'Мои контакты (−1)');
+check('privacy summary shows the exception', true);
+click($('settings').querySelector('[data-go="blocked"]'));
+await until('blocked page', () => $('bl-add') && !$('bl-list').textContent.includes('Загрузка'));
+for (const r of $$('#modal .row')) r.remove();
+click($('bl-add'));
+await until('contacts to block', () => $$('#modal .row').length === 2);
+click($$('#modal .row').find((r) => r.textContent.includes('Linus')));
+await until('blocked list', () => $('settings').querySelector('[data-unblock="u43"]'));
+check('block a user from settings', world.blockedSet.has(43n));
+click($('settings').querySelector('[data-unblock="u43"]'));
+await until('unblocked', () => !world.blockedSet.has(43n) && !$('settings').querySelector('[data-unblock]') && $('bl-add'));
+check('unblock a user', true);
+T.usernameDelay = 0;
+await T.app.showSettings('username');
+$('un').value = 'grace_h'; $('un').dispatchEvent(new w.Event('input'));
+await until('taken', () => $('un-s').textContent === 'Это имя уже занято');
+$('un').value = 'ada_blood'; $('un').dispatchEvent(new w.Event('input'));
+await until('free', () => $('un-s').textContent === '@ada_blood свободно');
+check('username check while typing', true);
+click($('un-save'));
+await until('username saved', () => world.users.get(1000n).username === 'ada_blood' && $('settings').querySelector('[data-go="username"]')?.textContent.includes('@ada_blood'));
+check('username changed', true);
+$('settings').hidden = true;
+
 // network drop: banner, reconnect and the messages that came meanwhile
 dc.dropAll();
 await until('banner', () => !$('conn').hidden);

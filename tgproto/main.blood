@@ -303,9 +303,6 @@ pub fn tg_parse_authorization(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
-@export("tg_req_get_password")
-pub fn tg_req_get_password(mut out: [u8]) -> i32 { put_out(req_get_password(), mut out) }
-
 @export("tg_srp_check_password")
 pub fn tg_srp_check_password(account_password: [u8], password: [u8], a_random: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     let v = srp_check_password(account_password, utf8(password), a_random) catch { e => return put_api_err(e, mut err) }
@@ -570,6 +567,45 @@ pub fn tg_gifs_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_send_voice")
 pub fn tg_req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, mime: [u8], duration: i32, random_id: i64, reply_to: i32, mut out: [u8]) -> i32 {
     put_out(req_send_voice(kind, id, access_hash, file_id, parts, utf8(mime), duration, random_id, reply_to), mut out)
+}
+
+@export("tg_req_get_privacy")
+pub fn tg_req_get_privacy(key: u32, mut out: [u8]) -> i32 { put_out(req_get_privacy(key), mut out) }
+
+@export("tg_req_set_privacy")
+pub fn tg_req_set_privacy(key: u32, value: u32, allow: [u8], deny: [u8], mut out: [u8]) -> i32 { put_out(req_set_privacy(key, value, allow, deny), mut out) }
+
+@export("tg_req_get_blocked")
+pub fn tg_req_get_blocked(offset: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_get_blocked(offset, limit), mut out) }
+
+@export("tg_req_block")
+pub fn tg_req_block(kind: u32, id: i64, access_hash: i64, blocked: u32, mut out: [u8]) -> i32 { put_out(req_block(kind, id, access_hash, blocked != 0), mut out) }
+
+@export("tg_req_check_username")
+pub fn tg_req_check_username(name: [u8], mut out: [u8]) -> i32 { put_out(req_check_username(utf8(name)), mut out) }
+
+@export("tg_req_update_username")
+pub fn tg_req_update_username(name: [u8], mut out: [u8]) -> i32 { put_out(req_update_username(utf8(name)), mut out) }
+
+@export("tg_req_get_password")
+pub fn tg_req_get_password(mut out: [u8]) -> i32 { put_out(req_get_password(), mut out) }
+
+@export("tg_privacy_json")
+pub fn tg_privacy_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = privacy_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_blocked_json")
+pub fn tg_blocked_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = blocked_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_password_json")
+pub fn tg_password_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = password_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
 }
 
 pub fn main() -> u8 {

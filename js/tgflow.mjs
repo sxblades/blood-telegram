@@ -315,6 +315,45 @@ export async function sendVoice(core, s, peer, bytes, { mime = 'audio/ogg', dura
   return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_voice(...peerArgs(peer), fileId, parts, ...putStr(core, mime), Math.round(duration), rid, replyTo, a, b)))) };
 }
 
+
+// ---------- privacy, blocked users, username, 2FA ----------
+
+/// 0 phone number, 1 last seen, 2 profile photo, 3 forwards, 4 calls, 5 group invites, 6 bio, 7 voice messages.
+export const PRIVACY = ['phone', 'lastSeen', 'photo', 'forwards', 'calls', 'invites', 'bio', 'voice'];
+const userPairs = (peers) => {
+  const users = (peers || []).filter((p) => p.kind === 'user');
+  const b = new Uint8Array(users.length * 16), v = new DataView(b.buffer);
+  users.forEach((p, i) => { v.setBigInt64(i * 16, BigInt(p.id), true); v.setBigInt64(i * 16 + 8, BigInt(p.access_hash || 0), true); });
+  return b;
+};
+/// {value: 0 everybody | 1 contacts | 2 nobody, allow: [keys], deny: [keys], peers}
+export async function privacy(core, s, key) {
+  return json(core, core.e.tg_privacy_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_privacy(key, a, b))));
+}
+/// allow / deny: peers (only users are sent).
+export async function setPrivacy(core, s, key, value, { allow = [], deny = [] } = {}) {
+  const al = userPairs(allow), de = userPairs(deny);
+  return json(core, core.e.tg_privacy_json, await s.invoke(build(core, (a, b) => core.e.tg_req_set_privacy(key, value, ...core.put(al), ...core.put(de), a, b), al.length + de.length + 256)));
+}
+export async function blocked(core, s, { offset = 0, limit = 100 } = {}) {
+  return json(core, core.e.tg_blocked_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_blocked(offset, limit, a, b))));
+}
+export async function block(core, s, peer, on) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_block(...peerArgs(peer), on ? 1 : 0, a, b)));
+}
+/// true when the name is free (an invalid name throws USERNAME_INVALID).
+export async function checkUsername(core, s, name) {
+  const r = await s.invoke(build(core, (a, b) => core.e.tg_req_check_username(...putStr(core, name), a, b)));
+  return new DataView(r.buffer, r.byteOffset, 4).getUint32(0, true) === 0x997275b5;
+}
+export async function setUsername(core, s, name) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_update_username(...putStr(core, name), a, b)));
+}
+/// {has_password, hint, has_recovery}
+export async function passwordInfo(core, s) {
+  return json(core, core.e.tg_password_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_password(a, b))));
+}
+
 // ---------- files ----------
 
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));

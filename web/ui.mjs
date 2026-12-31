@@ -24,6 +24,10 @@ const STR = {
     newMessage: 'Новое сообщение', newGroup: 'Создать группу', newChannel: 'Создать канал', contacts: 'Контакты', groupName: 'Название группы', channelName: 'Название канала',
     description: 'Описание', create: 'Создать', next: 'Далее', vote: 'Голосовать', votes: 'голосов', poll: 'Опрос', quiz: 'Викторина', retract: 'Отменить голос',
     stickers: 'Стикеры', changePhoto: 'Изменить фото', membersList: 'Участники', online2: 'в сети',
+    pvKey0: 'Номер телефона', pvKey1: 'Время захода', pvKey2: 'Фотография профиля', pvKey3: 'Пересылка сообщений', pvKey4: 'Звонки', pvKey5: 'Приглашения в группы',
+    whoCan: 'Кто может видеть', everybody: 'Все', myContacts: 'Мои контакты', nobody: 'Никто', alwaysShare: 'Всегда показывать', neverShare: 'Никогда не показывать', addUsers: 'Добавить пользователей',
+    blockedUsers: 'Заблокированные', blockUser: 'Заблокировать пользователя', unblock: 'Разблокировать', twoStep: 'Облачный пароль', on: 'Вкл', off: 'Выкл', none: 'Нет',
+    username: 'Имя пользователя', usernameHint: 'От 5 символов: a–z, 0–9 и _', usernameFree: (v) => `@${v} свободно`, usernameTaken: 'Это имя уже занято', usernameBad: 'Недопустимое имя',
     pin: 'Закрепить', unpin: 'Открепить', markRead: 'Отметить прочитанным', markUnread: 'Отметить непрочитанным', toArchive: 'В архив', fromArchive: 'Вернуть из архива',
     deleteChat: 'Удалить чат', leave: 'Покинуть', alsoFor: 'Также удалить для', select: 'Выбрать', selected: 'выбрано', gifs: 'GIF', recording: 'Запись…', micDenied: 'Нет доступа к микрофону',
     connecting: 'Соединение…', draft: 'Черновик', pinnedMsg: 'Закреплённое сообщение', play: 'Воспроизвести',
@@ -48,6 +52,10 @@ const STR = {
     newMessage: 'New message', newGroup: 'New group', newChannel: 'New channel', contacts: 'Contacts', groupName: 'Group name', channelName: 'Channel name',
     description: 'Description', create: 'Create', next: 'Next', vote: 'Vote', votes: 'votes', poll: 'Poll', quiz: 'Quiz', retract: 'Retract vote',
     stickers: 'Stickers', changePhoto: 'Change photo', membersList: 'Members', online2: 'online',
+    pvKey0: 'Phone number', pvKey1: 'Last seen & online', pvKey2: 'Profile photo', pvKey3: 'Forwarded messages', pvKey4: 'Calls', pvKey5: 'Group invites',
+    whoCan: 'Who can see', everybody: 'Everybody', myContacts: 'My contacts', nobody: 'Nobody', alwaysShare: 'Always share with', neverShare: 'Never share with', addUsers: 'Add users',
+    blockedUsers: 'Blocked users', blockUser: 'Block a user', unblock: 'Unblock', twoStep: 'Two-step verification', on: 'On', off: 'Off', none: 'None',
+    username: 'Username', usernameHint: '5+ characters: a–z, 0–9 and _', usernameFree: (v) => `@${v} is available`, usernameTaken: 'This username is taken', usernameBad: 'Invalid username',
     pin: 'Pin', unpin: 'Unpin', markRead: 'Mark as read', markUnread: 'Mark as unread', toArchive: 'Archive', fromArchive: 'Unarchive',
     deleteChat: 'Delete chat', leave: 'Leave', alsoFor: 'Also delete for', select: 'Select', selected: 'selected', gifs: 'GIFs', recording: 'Recording…', micDenied: 'No access to the microphone',
     connecting: 'Connecting…', draft: 'Draft', pinnedMsg: 'Pinned message', play: 'Play',
@@ -57,7 +65,7 @@ const STR = {
 let lang = 'ru';
 export const setLang = (l) => { lang = STR[l] ? l : 'ru'; };
 export const getLang = () => lang;
-export const t = (k) => STR[lang][k] ?? STR.en[k] ?? k;
+export const t = (k, ...a) => { const v = STR[lang][k] ?? STR.en[k] ?? k; return typeof v === 'function' ? v(...a) : v; };
 
 // ---------- dates and sizes ----------
 const pad = (n) => String(n).padStart(2, '0');

@@ -19,7 +19,7 @@ const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 let core, s, media, session;
 const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
 const st = {
-  me: '', peers: new Map(), dialogs: new Map(), folderCount: { 1: 0 }, more: { 0: true, 1: true },
+  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, folderCount: { 1: 0 }, more: { 0: true, 1: true },
   folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
   typing: new Map(), avatars: new Map(), lastTyping: 0,
 };
@@ -846,10 +846,10 @@ async function toggleRecording() {
 }
 
 // ---------- new chats ----------
-async function pickContacts(multi) {
+async function pickContacts(multi, title) {
   const cs = await tg.contacts(core, s); addPeers(cs.peers);
   return new Promise((ok) => {
-    const sheet = modal(`<h3>${t(multi ? 'newGroup' : 'newMessage')}</h3><input id="pk-q" type="search" placeholder="${t('search')}"><ul class="pick-list">${cs.keys.map((k) =>
+    const sheet = modal(`<h3>${title || t(multi ? 'newGroup' : 'newMessage')}</h3><input id="pk-q" type="search" placeholder="${t('search')}"><ul class="pick-list">${cs.keys.map((k) =>
       `<li class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span>${multi ? `<input type="checkbox" class="switch" data-c="${esc(k)}">` : '<span></span>'}<span class="sub">${esc(ui.statusText(peer(k)))}</span></li>`).join('')}</ul>
       ${multi ? `<div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('next')}</button></div>` : ''}`);
     fillAvatars(sheet);
@@ -914,6 +914,7 @@ async function showStickers() {
 }
 
 // ---------- settings ----------
+const pvSummary = (pv) => t(['everybody', 'myContacts', 'nobody'][pv.value]) + (pv.deny.length ? ` (−${pv.deny.length})` : '') + (pv.allow.length ? ` (+${pv.allow.length})` : '');
 async function showSettings(page = 'main') {
   const el = $('settings'); el.hidden = false;
   const me = peer(st.me) || {};
@@ -952,12 +953,68 @@ async function showSettings(page = 'main') {
     el.querySelector('#p-prev').onchange = (e) => { prefs.previews = e.target.checked; savePrefs(); };
     el.querySelector('#p-sound').onchange = (e) => { prefs.sound = e.target.checked; savePrefs(); };
   } else if (page === 'privacy') {
-    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('privacy')}</h4>${[0, 1, 2, 3, 4, 5].map((k) => `<button class="item" data-go="pv${k}"><span class="k">${t('pvKey' + k)}<small data-pv="${k}">…</small></span></button>`).join('')}</div>
+      <div class="sect"><button class="item" data-go="blocked"><span>⛔</span><span class="k">${t('blockedUsers')}<small id="bl-n">…</small></span></button>
+      <div class="item"><span>🔑</span><span class="k">${t('twoStep')}<small id="pw-s">…</small></span></div>
+      <button class="item" data-go="username"><span>@</span><span class="k">${t('username')}<small>${me.username ? '@' + esc(me.username) : t('none')}</small></span></button></div>
+      <div class="sect"><h4>${t('sessions')}</h4><div id="sess">${t('loading')}</div></div>`;
+    const alive = () => !!el.querySelector('#sess');
+    for (const k of [0, 1, 2, 3, 4, 5]) tg.privacy(core, s, k).then((pv) => { st.privacy[k] = pv; addPeers(pv.peers); const sm = el.querySelector(`[data-pv="${k}"]`); if (sm) sm.textContent = pvSummary(pv); }).catch(() => {});
+    tg.blocked(core, s).then((b) => { addPeers(b.peers); const n = el.querySelector('#bl-n'); if (n) n.textContent = b.count ? String(b.count) : t('none'); }).catch(() => {});
+    tg.passwordInfo(core, s).then((p) => { const n = el.querySelector('#pw-s'); if (n) n.textContent = p.has_password ? t('on') : t('off'); }).catch(() => {});
     const list = await tg.sessions(core, s);
     const date = (u) => ui.listTime(u);
-    if (!el.querySelector('#sess')) return; // the page changed while loading
+    if (!alive()) return; // the page changed while loading
     el.querySelector('#sess').innerHTML = list.map((x) => `<div class="item"><span>${x.current ? '💻' : '📱'}</span><span class="k">${esc(x.app)}<small>${esc(x.device)}, ${esc(x.platform)} · ${esc(x.ip)} ${esc(x.country)}</small><small>${x.current ? t('thisDevice') : date(x.active)}</small></span>${x.current ? '' : `<button class="danger" data-h="${x.hash}">${t('terminate')}</button>`}</div>`).join('');
     for (const b of el.querySelectorAll('[data-h]')) b.onclick = async () => { try { await tg.endSession(core, s, b.dataset.h); showSettings('privacy'); } catch (err) { toast(err.message); } };
+  } else if (/^pv\d$/.test(page)) {
+    const key = Number(page[2]);
+    const pv = st.privacy[key] || await tg.privacy(core, s, key);
+    st.privacy[key] = pv; addPeers(pv.peers);
+    const excRows = (list, which) => list.map((k) => `<div class="item"><span class="avatar sm" data-av="${esc(k)}" style="background:${ui.avatarColor(peer(k)?.id || 0)}">${esc(ui.initials(nameOf(k)))}</span><span class="k">${esc(nameOf(k))}</span><button class="icon" data-rm="${which}:${esc(k)}">✕</button></div>`).join('');
+    el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('pvKey' + key)}</b></header>
+      <div class="sect"><h4>${t('whoCan')}</h4>${[0, 1, 2].map((v) => `<label class="item"><input type="radio" name="pv" value="${v}" ${pv.value === v ? 'checked' : ''}> <span class="k">${t(['everybody', 'myContacts', 'nobody'][v])}</span></label>`).join('')}</div>
+      ${pv.value !== 0 ? `<div class="sect"><h4>${t('alwaysShare')}</h4>${excRows(pv.allow, 'allow')}<button class="item" data-add="allow"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}
+      ${pv.value !== 2 ? `<div class="sect"><h4>${t('neverShare')}</h4>${excRows(pv.deny, 'deny')}<button class="item" data-add="deny"><span>＋</span><span class="k">${t('addUsers')}</span></button></div>` : ''}`;
+    const save = async (value, allow, deny) => {
+      try { const res = await tg.setPrivacy(core, s, key, value, { allow: allow.map(peer).filter(Boolean), deny: deny.map(peer).filter(Boolean) }); addPeers(res.peers); st.privacy[key] = res; showSettings(page); }
+      catch (err) { toast(err.message); }
+    };
+    for (const r of el.querySelectorAll('[name="pv"]')) r.onchange = () => save(Number(r.value), pv.allow, pv.deny);
+    for (const b of el.querySelectorAll('[data-rm]')) b.onclick = () => { const [which, k] = b.dataset.rm.split(':'); save(pv.value, which === 'allow' ? pv.allow.filter((x) => x !== k) : pv.allow, which === 'deny' ? pv.deny.filter((x) => x !== k) : pv.deny); };
+    for (const b of el.querySelectorAll('[data-add]')) b.onclick = async () => {
+      const ks = await pickContacts(true, t(b.dataset.add === 'allow' ? 'alwaysShare' : 'neverShare')); if (!ks.length) return;
+      const which = b.dataset.add, other = which === 'allow' ? 'deny' : 'allow';
+      const next = { allow: pv.allow, deny: pv.deny };
+      next[which] = [...new Set([...pv[which], ...ks])]; next[other] = pv[other].filter((x) => !ks.includes(x));
+      save(pv.value, next.allow, next.deny);
+    };
+  } else if (page === 'blocked') {
+    el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('blockedUsers')}</b></header><div class="sect" id="bl-list">${t('loading')}</div>
+      <div class="sect"><button class="item" id="bl-add"><span>＋</span><span class="k">${t('blockUser')}</span></button></div>`;
+    const b = await tg.blocked(core, s); addPeers(b.peers);
+    const box = el.querySelector('#bl-list'); if (!box) return;
+    box.innerHTML = b.keys.length ? b.keys.map((k) => `<div class="item"><span class="avatar sm" data-av="${esc(k)}" style="background:${ui.avatarColor(peer(k)?.id || 0)}">${esc(ui.initials(nameOf(k)))}</span><span class="k">${esc(nameOf(k))}</span><button data-unblock="${esc(k)}">${t('unblock')}</button></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`;
+    for (const u of el.querySelectorAll('[data-unblock]')) u.onclick = async () => { try { await tg.block(core, s, peer(u.dataset.unblock), false); showSettings('blocked'); } catch (err) { toast(err.message); } };
+    el.querySelector('#bl-add').onclick = async () => { const [k] = await pickContacts(false, t('blockUser')); if (!k) return; try { await tg.block(core, s, peer(k), true); showSettings('blocked'); } catch (err) { toast(err.message); } };
+  } else if (page === 'username') {
+    el.innerHTML = `<header><button class="icon" data-back="privacy">←</button><b>${t('username')}</b></header><div class="sect" style="padding:12px 16px;display:grid;gap:10px">
+      <label>${t('username')}<input id="un" value="${esc(me.username || '')}" autocomplete="off" spellcheck="false"></label><small id="un-s" class="muted">${t('usernameHint')}</small>
+      <button class="primary" id="un-save">${t('save')}</button></div>`;
+    const inp = el.querySelector('#un'), note = el.querySelector('#un-s');
+    let timer;
+    inp.oninput = () => {
+      clearTimeout(timer); const v = inp.value.trim().replace(/^@/, '');
+      if (!v || v === me.username) { note.textContent = t('usernameHint'); note.className = 'muted'; return; }
+      timer = setTimeout(async () => {
+        try { const free = await tg.checkUsername(core, s, v); if (inp.value.trim().replace(/^@/, '') !== v) return; note.textContent = free ? t('usernameFree', v) : t('usernameTaken'); note.className = free ? 'ok' : 'danger'; }
+        catch { note.textContent = t('usernameBad'); note.className = 'danger'; }
+      }, T.usernameDelay ?? 400);
+    };
+    el.querySelector('#un-save').onclick = async () => {
+      const v = inp.value.trim().replace(/^@/, '');
+      try { await tg.setUsername(core, s, v); if (peer(st.me)) peer(st.me).username = v; toast(t('save') + ' ✓'); showSettings('privacy'); } catch (err) { toast(err.message); }
+    };
   } else if (page === 'folders') {
     el.innerHTML = `${back('main')}<div class="sect">${st.filters.length ? st.filters.map((f) => `<div class="item"><span>🗂</span><span class="k">${esc(f.title)}<small>${[...f.include, ...f.pinned].length} + ${['groups', 'broadcasts', 'bots', 'contacts', 'non_contacts'].filter((x) => f[x]).join(', ')}</small></span></div>`).join('') : `<div class="item muted">${t('nothing')}</div>`}</div>`;
   } else if (page === 'data') {

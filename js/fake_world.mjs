@@ -18,7 +18,7 @@ export class FakeWorld {
     this.homeDc = homeDc;
     this.users = new Map([
       [SELF, { first: 'Ada', last: 'Lovelace', hash: 31337n, username: 'ada', phone: '15550100', self: true, about: 'Analytical engine' }],
-      [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers' }],
+      [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers', username: 'grace_h' }],
       [43n, { first: 'Linus', hash: 98n, status: 'offline' }],
       [777000n, { first: 'Telegram', hash: 5n, verified: true }],
     ]);
@@ -75,6 +75,7 @@ export class FakeWorld {
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
     ];
     this.contactIds = [42n, 43n];
+    this.privacy = new Map(); this.blockedSet = new Set();
     this.stickerDocs = [this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1500)]), homeDc, 5001n), this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1600)]), homeDc, 5002n)];
     this.uploads = new Map(); this.log = []; this.sent = []; this.pts = 1; this.ptsLog = [];
     this.dialogs.get('u42').msgs.find((m) => m.id === 7).pinned = true;
@@ -256,6 +257,25 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'account.getPrivacy': case 'account.setPrivacy': {
+        const key = q.key._;
+        if (q._ === 'account.setPrivacy') this.privacy.set(key, q.rules.map((r) => r._ === 'inputPrivacyValueAllowUsers' ? { _: 'privacyValueAllowUsers', users: r.users.map((u) => u.user_id) }
+          : r._ === 'inputPrivacyValueDisallowUsers' ? { _: 'privacyValueDisallowUsers', users: r.users.map((u) => u.user_id) } : { _: r._.replace('inputPrivacyValue', 'privacyValue') }));
+        const rules = this.privacy.get(key) || [{ _: key === 'inputPrivacyKeyPhoneNumber' ? 'privacyValueAllowContacts' : 'privacyValueAllowAll' }];
+        const ids = rules.flatMap((r) => r.users || []);
+        return { _: 'account.privacyRules', rules, chats: [], users: ids.map((id) => this.userTL(id)) };
+      }
+      case 'contacts.getBlocked': return { _: 'contacts.blocked', blocked: [...this.blockedSet].map((id) => ({ _: 'peerBlocked', peer_id: { _: 'peerUser', user_id: id }, date: this.now() })), chats: [], users: [...this.blockedSet].map((id) => this.userTL(id)) };
+      case 'contacts.block': this.blockedSet.add(q.id.user_id); return ok;
+      case 'contacts.unblock': this.blockedSet.delete(q.id.user_id); return ok;
+      case 'account.checkUsername': {
+        if (!/^[a-zA-Z][a-zA-Z0-9_]{4,31}$/.test(q.username)) throw { error: [400, 'USERNAME_INVALID'] };
+        return [...this.users.values()].some((u) => !u.self && u.username?.toLowerCase() === q.username.toLowerCase()) ? { _: 'boolFalse' } : ok;
+      }
+      case 'account.updateUsername': {
+        if ([...this.users.values()].some((u) => !u.self && u.username?.toLowerCase() === q.username.toLowerCase())) throw { error: [400, 'USERNAME_OCCUPIED'] };
+        this.users.get(SELF).username = q.username || undefined; return this.userTL(SELF);
+      }
       case 'messages.toggleDialogPin': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); d.pinned = !!q.pinned; return ok; }
       case 'folders.editPeerFolders': {
         for (const fp of q.folder_peers) { const d = this.dialogs.get(this.keyOf(fp.peer)); d.folder = fp.folder_id; }

@@ -171,6 +171,28 @@ await tg.deleteChat(core, s3, newG);
 check('leave a group', !(await tg.dialogs(core, s3)).dialogs.some((x) => x.peer === newG.key));
 await tg.deleteChat(core, s3, linus, true);
 check('delete a private chat for both sides', !(await tg.dialogs(core, s3)).dialogs.some((x) => x.peer === 'u43') && w.lastRevoke === true);
+
+// privacy, blocked users, username, 2FA status
+const pv0 = await tg.privacy(core, s3, 1);
+check('privacy: last seen defaults to everybody', pv0.value === 0);
+const gr = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'u42');
+const pv1 = await tg.setPrivacy(core, s3, 1, 1, { deny: [gr] });
+check('privacy: contacts only, never Grace', pv1.value === 1 && pv1.deny.join() === 'u42' && pv1.peers.some((p) => p.key === 'u42'));
+check('privacy: phone number defaults to contacts', (await tg.privacy(core, s3, 0)).value === 1);
+await tg.block(core, s3, gr, true);
+const bl = await tg.blocked(core, s3);
+check('block a user', bl.keys.join() === 'u42' && bl.peers[0].name === 'Grace');
+await tg.block(core, s3, gr, false);
+check('unblock a user', (await tg.blocked(core, s3)).keys.length === 0);
+check('username taken', (await tg.checkUsername(core, s3, 'grace_h')) === false);
+check('username free', (await tg.checkUsername(core, s3, 'ada_blood')) === true);
+let badName = '';
+try { await tg.checkUsername(core, s3, '1x'); } catch (e) { badName = e.message; }
+check('username invalid', badName.includes('USERNAME_INVALID'));
+await tg.setUsername(core, s3, 'ada_blood');
+check('username changed', w.users.get(1000n).username === 'ada_blood');
+const pw = await tg.passwordInfo(core, s3);
+check('2FA status', pw.has_password === true);
 s3.close();
 console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
 process.exit(fails.length ? 1 : 0);
