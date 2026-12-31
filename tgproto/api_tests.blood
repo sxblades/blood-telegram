@@ -1,0 +1,14 @@
+namespace tgproto
+
+test "api getDialogs and dialogs decode" {
+    let out = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetDialogs { exclude_pinned: false, folder_id: .None, offset_date: 0, offset_id: 0, offset_peer: tgproto.tl.enums.InputPeer.InputPeerEmpty(tgproto.tl.types.InputPeerEmpty {}), limit: 20, hash: 0 }.write(mut out)
+    assert out.len() == 4 + 4 + 4 + 4 + 4 + 4 + 8
+    let d = std.bytes.Bytes.new()
+    tgproto.tl.types.MessagesDialogs { topics: .None, dialogs: [], messages: [], chats: [], users: [] }.write(mut d)
+    let r = tgproto.tl.Reader.new(d.view_of())
+    let v = tgproto.tl.enums.MessagesDialogs.read(mut r)?
+    let .MessagesDialogs(x) = v else { assert false; return }
+    assert x.dialogs.len() == 0
+    assert r.remaining() == 0
+}

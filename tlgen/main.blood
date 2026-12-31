@@ -1,0 +1,51 @@
+namespace tlgen
+
+/// tlgen OUT_DIR PREFIX NAMESPACE SCHEMA.tl [SCHEMA.tl ...]
+/// Writes OUT_DIR/gen_types.blood, gen_enums.blood and gen_fns.blood.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { run()? } catch {
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("tlgen: cannot read or write $path")
+                return 1
+            }
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("tlgen: schema is not UTF-8")
+                return 1
+            }
+        }
+    }
+    0
+}
+
+priv fn run() needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    let a = std.os.args()
+    if a.len() < 4 {
+        std.sys.Stdio.eprintln("usage: tlgen OUT_DIR PREFIX NAMESPACE [bin:]SCHEMA.tl...")
+        return
+    }
+    // A schema path prefixed with `bin:` has binary `string` fields (mtproto.tl).
+    let s = Schema { ctors: [] }
+    for i in 3..a.len() {
+        let path = a[i].clone()
+        let bin = path.starts_with("bin:")
+        if bin { path = path[4..path.len()].clone() }
+        let part = parse(std.sys.Fs.read_text(path)?, bin)
+        for k in part.ctors { s.ctors.push(k.clone()) }
+    }
+    let bad: u64 = 0
+    for k in s.ctors {
+        if !k.crc_ok {
+            bad += 1
+            let n = k.name.clone()
+            std.sys.Stdio.eprintln("tlgen: id does not match CRC32 for $n")
+        }
+    }
+    let o = emit(s, a[1], a[2])
+    let dir = a[0].clone()
+    std.sys.write_text(std.path.join(dir, "gen_types.blood"), o.types)?
+    std.sys.write_text(std.path.join(dir, "gen_enums.blood"), o.enums)?
+    std.sys.write_text(std.path.join(dir, "gen_fns.blood"), o.fns)?
+    let n = s.ctors.len()
+    std.sys.Stdio.eprintln("tlgen: $n definitions, ${o.n_types} constructors, ${o.n_enums} types, ${o.n_fns} functions, $bad crc mismatches")
+}

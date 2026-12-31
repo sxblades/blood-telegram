@@ -1,0 +1,150 @@
+// TL schema parser: one constructor or function per line, as in tdesktop's api.tl/mtproto.tl.
+namespace tlgen
+
+pub struct Param {
+    pub name: str
+    /// Type without the flag prefix, e.g. `Vector<long>`, `!X`, `#`.
+    pub ty: str
+    /// Name of the flags field, or "" when the param is always present.
+    pub flag: str = ""
+    pub bit: u64 = 0
+}
+
+pub struct Ctor {
+    /// Full TL name, e.g. `messages.dialogsSlice`.
+    pub name: str
+    pub id: u32
+    pub params: Vec<Param>
+    /// Result type, e.g. `messages.Dialogs`, `Vector<long>`, `X`.
+    pub result: str
+    pub is_fn: bool
+    /// Names of `{X:Type}` generic parameters.
+    pub generics: Vec<str>
+    /// The id matches the CRC32 of the normalized line.
+    pub crc_ok: bool
+}
+
+pub struct Schema {
+    pub ctors: Vec<Ctor>
+    pub skipped: u64 = 0
+}
+
+priv fn hex_u32(s: str) -> u32 {
+    let v: u64 = 0
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let d: u64 = if c >= 48 && c <= 57 { (c - 48).to_u64() } else if c >= 97 && c <= 102 { (c - 87).to_u64() } else if c >= 65 && c <= 70 { (c - 55).to_u64() } else { 0 }
+        v = (v << 4) | d
+    }
+    (v & 0xffffffff).to_u32()
+}
+
+priv const CRC_TABLE: [u32; 256] = make_crc_table()
+
+priv fn make_crc_table() -> [u32; 256] {
+    let t: [u32; 256] = [0; 256]
+    for i in 0..256 {
+        let c = i.to_u32()
+        for _ in 0..8 {
+            c = if c & 1 == 1 { 0xedb88320 ^ (c >> 1) } else { c >> 1 }
+        }
+        t[i] = c
+    }
+    t
+}
+
+pub fn crc32(s: str) -> u32 {
+    let c: u32 = 0xffffffff
+    for i in 0..s.len() {
+        c = CRC_TABLE[((c ^ s.byte(i).to_u32()) & 255).to_u64()] ^ (c >> 8)
+    }
+    c ^ 0xffffffff
+}
+
+/// The string whose CRC32 is the constructor id (same rules as tl-parser / Telethon).
+priv fn normalized(name: str, tokens: Vec<str>, result: str) -> str {
+    let s = name.clone()
+    for i in 1..tokens.len() {
+        let t = tokens[i].clone()
+        if t.contains("?true") { continue }
+        s.push(" ")
+        s.push(t.replace(":bytes", ":string").replace("?bytes", "?string").replace("<", " ").replace(">", "").replace("{", "").replace("}", ""))
+    }
+    s.push(" = ")
+    s.push(result.replace("<", " ").replace(">", "").replace("{", "").replace("}", ""))
+    s
+}
+
+/// `bin_strings`: map `string` to `bytes` (mtproto.tl uses `string` for binary data).
+pub fn parse(text: str, bin_strings: bool) -> Schema {
+    let out: Vec<Ctor> = []
+    let skipped: u64 = 0
+    let is_fn = false
+    for raw in text.lines() {
+        let line = raw.trim().clone()
+        if line.is_empty() || line.starts_with("//") { continue }
+        if line == "---functions---" {
+            is_fn = true
+            continue
+        }
+        if line == "---types---" {
+            is_fn = false
+            continue
+        }
+        let cut = line.find("//") ?? line.len()
+        line = line[0..cut].trim().clone()
+        if !line.ends_with(";") || line.contains(" ? = ") || line.starts_with("vector ") || line.starts_with("vector#") || line.contains("*[") {
+            skipped += 1
+            continue
+        }
+        let eq = line.find(" = ") ?? 0
+        if eq == 0 {
+            skipped += 1
+            continue
+        }
+        let left = line[0..eq].clone()
+        let result = line[eq + 3..line.len() - 1].trim().clone()
+        let tokens: Vec<str> = []
+        for t in left.split(" ") {
+            if !t.is_empty() { tokens.push(t.clone()) }
+        }
+        let head = tokens[0].clone()
+        let hash = head.find("#") ?? head.len()
+        if hash == head.len() {
+            skipped += 1
+            continue
+        }
+        let name = head[0..hash].clone()
+        let id = hex_u32(head[hash + 1..head.len()])
+        let params: Vec<Param> = []
+        let generics: Vec<str> = []
+        for i in 1..tokens.len() {
+            let t = tokens[i].clone()
+            if t.starts_with("{") {
+                let colon = t.find(":") ?? 1
+                generics.push(t[1..colon].clone())
+                continue
+            }
+            let colon = t.find(":") ?? 0
+            let pname = t[0..colon].clone()
+            let pty = t[colon + 1..t.len()].clone()
+            let q = pty.find("?") ?? 0
+            if q > 0 {
+                let dot = pty.find(".") ?? 0
+                let flag = pty[0..dot].clone()
+                let bit = std.num.parse_u64(pty[dot + 1..q]) ?? 0
+                params.push(Param { name: pname, ty: pty[q + 1..pty.len()].clone(), flag, bit })
+            } else {
+                params.push(Param { name: pname, ty: pty })
+            }
+        }
+        let crc_ok = crc32(normalized(name, tokens, result)) == id
+        if bin_strings {
+            for prm in mut params {
+                prm.ty = prm.ty.replace("string", "bytes")
+            }
+        }
+        out.push(Ctor { name, id, params, result, is_fn, generics, crc_ok })
+    }
+    Schema { ctors: out, skipped }
+}

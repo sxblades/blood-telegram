@@ -1,0 +1,424 @@
+// Emits Blood code for a parsed TL schema: structs in `<p>.types`, enums in `<p>.enums`,
+// functions in `<p>.fns`. Fields that would close a cycle between types are kept as `<p>.Raw`.
+namespace tlgen
+
+priv const KEYWORDS: [str; 70] = ["_", "all", "as", "assert", "break", "buf", "bundle", "catch", "const", "continue", "copy", "default", "defer", "dyn", "else", "ensures", "enum", "errdefer", "extern", "fail", "fails", "false", "fn", "for", "fork", "from", "if", "impl", "in", "is", "layer", "let", "linear", "loop", "match", "move", "mut", "namespace", "needs", "priv", "prop", "provide", "pub", "quote", "race", "race_ok", "recur", "region", "requires", "return", "scope", "self", "service", "shareable", "simd", "struct", "test", "trait", "true", "try", "type", "view", "where", "while", "with_timeout", "u8", "str", "bool", "u32", "u64"]
+
+pub fn field_name(n: str) -> str {
+    for k in KEYWORDS {
+        if k == n { return "r#$n" }
+    }
+    n.clone()
+}
+
+priv fn is_lower(c: u8) -> bool { c >= 97 && c <= 122 }
+
+/// `messages.getDialogs` -> `MessagesGetDialogs`, `p_q_inner_data` -> `PQInnerData`.
+pub fn camel(name: str) -> str {
+    let b = std.bytes.Bytes.new()
+    let up = true
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c == 46 || c == 95 {
+            up = true
+            continue
+        }
+        if up && is_lower(c) { b.push_byte(c - 32) } else { b.push_byte(c) }
+        up = false
+    }
+    b.to_str() ?? "Bad"
+}
+
+/// What the emitter needs to know about the whole schema.
+pub struct Ctx {
+    pub prefix: str
+    /// Constructor name -> index (types only).
+    pub ctor_index: Map<str, u64>
+    /// Abstract type -> constructor indexes, in schema order.
+    pub types: std.OrderedMap<str, Vec<u64>>
+    /// Abstract type -> abstract types reachable through fields.
+    pub reach: Map<str, Set<str>>
+}
+
+priv fn strip_vec(ty: str) -> str {
+    if ty.starts_with("Vector<") || ty.starts_with("vector<") { return strip_vec(ty[7..ty.len() - 1].clone()) }
+    ty.clone()
+}
+
+priv fn skip_type(t: str) -> bool { t == "Bool" || t == "True" }
+
+pub fn Ctx.build(s: Schema, prefix: str) -> Ctx {
+    let ctor_index: Map<str, u64> = Map.new()
+    let types: std.OrderedMap<str, Vec<u64>> = std.OrderedMap.new()
+    for i in 0..s.ctors.len() {
+        let c = s.ctors[i].clone()
+        if c.is_fn || skip_type(c.result) { continue }
+        ctor_index.insert(c.name.clone(), i)
+        let list = types.get_cloned(c.result) ?? []
+        list.push(i)
+        types.insert(c.result.clone(), move list)
+    }
+    // Direct edges: abstract type -> abstract types its constructors' fields mention.
+    let edges: Map<str, Set<str>> = Map.new()
+    for i in 0..s.ctors.len() {
+        let c = s.ctors[i].clone()
+        if c.is_fn || skip_type(c.result) { continue }
+        let set = edges.lookup(c.result) ?? Set.new()
+        for p in c.params {
+            let base = strip_vec(p.ty)
+            if types.contains(base) { set.insert(base) }
+        }
+        edges.insert(c.result.clone(), move set)
+    }
+    // Reachability by DFS from each type.
+    let reach: Map<str, Set<str>> = Map.new()
+    for t in edges.keys_view() {
+        let seen: Set<str> = Set.new()
+        let stack: Vec<str> = [t.clone()]
+        loop {
+            if stack.is_empty() { break }
+            let cur = stack.pop() ?? ""
+            let nexts = edges.lookup(cur) ?? Set.new()
+            for n in nexts.items_view() {
+                if seen.insert(n.clone()) { stack.push(n.clone()) }
+            }
+        }
+        reach.insert(t.clone(), move seen)
+    }
+    Ctx { prefix: prefix.clone(), ctor_index, types, reach }
+}
+
+priv fn Ctx.is_cyclic(c: Ctx, field_ty: str, owner: str) -> bool {
+    let r = c.reach.lookup(field_ty) ?? Set.new()
+    r.contains(owner)
+}
+
+priv fn is_raw(c: Ctx, ty: str, owner: str, generics: Vec<str>) -> bool {
+    if ty.starts_with("!") || ty == "Object" || generics.contains(ty) { return true }
+    if ty.starts_with("%") { return true }
+    if ty.len() > 0 && is_lower(ty.byte(0)) { return !c.ctor_index.contains(ty) }
+    if !c.types.contains(ty) { return true }
+    c.is_cyclic(ty, owner)
+}
+
+pub fn blood_ty(c: Ctx, ty: str, owner: str, generics: Vec<str>) -> str {
+    let p = c.prefix.clone()
+    match ty {
+        "int" => "i32"
+        "long" => "i64"
+        "double" => "f64"
+        "string" => "str"
+        "bytes" => "Vec<u8>"
+        "int128" => "[u8; 16]"
+        "int256" => "[u8; 32]"
+        "Bool" | "true" => "bool"
+        _ => {
+            if ty.starts_with("Vector<") || ty.starts_with("vector<") {
+                let inner = blood_ty(c, ty[7..ty.len() - 1].clone(), owner, generics)
+                return "Vec<$inner>"
+            }
+            if is_raw(c, ty, owner, generics) { return "$p.Raw" }
+            if is_lower(ty.byte(0)) {
+                let n = camel(ty)
+                return "$p.types.$n"
+            }
+            let n = camel(ty)
+            "$p.enums.$n"
+        }
+    }
+}
+
+/// Appends statements that read a value of `ty` into a new local `var`.
+pub fn emit_read(c: Ctx, ty: str, var: str, depth: u64, owner: str, generics: Vec<str>, ind: str, mut out: str) {
+    let p = c.prefix.clone()
+    let prim = match ty {
+        "int" => "r.i32()?"
+        "long" => "r.i64()?"
+        "double" => "r.f64()?"
+        "string" => "r.string()?"
+        "bytes" => "r.bytes()?"
+        "int128" => "r.i128()?"
+        "int256" => "r.i256()?"
+        "Bool" => "r.bool()?"
+        _ => ""
+    }
+    if !prim.is_empty() {
+        out.push("${ind}let $var = $prim\n")
+        return
+    }
+    if ty.starts_with("Vector<") || ty.starts_with("vector<") {
+        let inner = ty[7..ty.len() - 1].clone()
+        let bty = blood_ty(c, inner, owner, generics)
+        let len_fn = if ty.starts_with("V") { "vector_len" } else { "bare_vector_len" }
+        out.push("${ind}let $var: Vec<$bty> = []\n")
+        out.push("${ind}let n_$depth = r.$len_fn()?\n")
+        out.push("${ind}for _ in 0..n_$depth {\n")
+        let ev = "e_$depth"
+        emit_read(c, inner, ev, depth + 1, owner, generics, "$ind    ", mut out)
+        out.push("$ind    $var.push(move $ev)\n")
+        out.push("$ind}\n")
+        return
+    }
+    if ty.starts_with("!") || ty == "Object" || generics.contains(ty) || ty.starts_with("%") {
+        out.push("${ind}let $var = r.rest()\n")
+        return
+    }
+    if is_lower(ty.byte(0)) {
+        if c.ctor_index.contains(ty) {
+            let n = camel(ty)
+            out.push("${ind}let $var = $p.types.$n.read(mut r)?\n")
+        } else {
+            out.push("${ind}let $var = r.rest()\n")
+        }
+        return
+    }
+    if !c.types.contains(ty) {
+        out.push("${ind}let $var = r.rest()\n")
+        return
+    }
+    let n = camel(ty)
+    if c.is_cyclic(ty, owner) {
+        out.push("${ind}let s_$depth = r.offset()\n")
+        out.push("${ind}$p.enums.$n.skip(mut r)?\n")
+        out.push("${ind}let $var = r.since(s_$depth)\n")
+        return
+    }
+    out.push("${ind}let $var = $p.enums.$n.read(mut r)?\n")
+}
+
+/// Appends statements that write `expr` (of `ty`) to `out_name`.
+pub fn emit_write(c: Ctx, ty: str, expr: str, depth: u64, owner: str, generics: Vec<str>, ind: str, mut out: str) {
+    let p = c.prefix.clone()
+    let line = match ty {
+        "int" => "$p.put_i32(mut out, $expr)"
+        "long" => "$p.put_i64(mut out, $expr)"
+        "double" => "$p.put_f64(mut out, $expr)"
+        "string" => "$p.put_string(mut out, $expr)"
+        "bytes" => "$p.put_bytes(mut out, $expr)"
+        "int128" | "int256" => "out.push_bytes($expr)"
+        "Bool" => "$p.put_bool(mut out, $expr)"
+        _ => ""
+    }
+    if !line.is_empty() {
+        out.push("$ind$line\n")
+        return
+    }
+    if ty.starts_with("Vector<") || ty.starts_with("vector<") {
+        let inner = ty[7..ty.len() - 1].clone()
+        if ty.starts_with("V") {
+            out.push("$ind$p.put_vector_len(mut out, $expr.len())\n")
+        } else {
+            out.push("${ind}out.push_u32_le($expr.len().to_u32())\n")
+        }
+        let ev = "e_$depth"
+        out.push("${ind}for $ev in $expr {\n")
+        emit_write(c, inner, ev, depth + 1, owner, generics, "$ind    ", mut out)
+        out.push("$ind}\n")
+        return
+    }
+    if is_raw(c, ty, owner, generics) {
+        out.push("$ind$p.put_raw(mut out, $expr)\n")
+        return
+    }
+    if is_lower(ty.byte(0)) {
+        out.push("${ind}$expr.write_bare(mut out)\n")
+        return
+    }
+    out.push("${ind}$expr.write(mut out)\n")
+}
+
+priv fn hex8(id: u32) -> str {
+    let s = "0x"
+    s.push(std.text.fmt_hex_u64_upper(id.to_u64(), 8))
+    s
+}
+
+/// Struct fields + field writers shared by constructors and functions.
+priv fn emit_fields(c: Ctx, k: Ctor, owner: str, mut out: str) {
+    for prm in k.params {
+        if prm.ty == "#" { continue }
+        let f = field_name(prm.name)
+        let t = blood_ty(c, prm.ty, owner, k.generics)
+        if prm.flag.is_empty() || prm.ty == "true" {
+            out.push("    pub $f: $t\n")
+        } else {
+            out.push("    pub $f: Option<$t>\n")
+        }
+    }
+}
+
+priv fn emit_write_body(c: Ctx, k: Ctor, owner: str, mut out: str) {
+    for prm in k.params {
+        if prm.ty == "#" {
+            let fl = prm.name.clone()
+            out.push("    let f_$fl: u32 = 0\n")
+            for q in k.params {
+                if q.flag != fl { continue }
+                let qf = field_name(q.name)
+                let mask = hex8((1u64 << q.bit).to_u32())
+                if q.ty == "true" {
+                    out.push("    if x.$qf { f_$fl |= $mask }\n")
+                } else {
+                    out.push("    if x.$qf.is_some() { f_$fl |= $mask }\n")
+                }
+            }
+            out.push("    out.push_u32_le(f_$fl)\n")
+            continue
+        }
+        let f = field_name(prm.name)
+        if prm.ty == "true" { continue }
+        if prm.flag.is_empty() {
+            emit_write(c, prm.ty, "x.$f", 0, owner, k.generics, "    ", mut out)
+        } else {
+            out.push("    if x.$f is .Some(v) {\n")
+            emit_write(c, prm.ty, "v", 0, owner, k.generics, "        ", mut out)
+            out.push("    }\n")
+        }
+    }
+}
+
+priv fn emit_type_ctor(c: Ctx, k: Ctor, mut out: str) {
+    let p = c.prefix.clone()
+    let n = camel(k.name)
+    let full = "$p.types.$n"
+    let owner = k.result.clone()
+    let id = hex8(k.id)
+    let tln = k.name.clone()
+    out.push("/// `$tln` = $owner\n")
+    out.push("pub struct $full {\n")
+    emit_fields(c, k, owner, mut out)
+    out.push("}\n")
+    out.push("pub fn $full.write(x: $full, mut out: std.bytes.Bytes) {\n")
+    out.push("    out.push_u32_le($id)\n")
+    out.push("    x.write_bare(mut out)\n")
+    out.push("}\n")
+    out.push("pub fn $full.write_bare(x: $full, mut out: std.bytes.Bytes) {\n")
+    emit_write_body(c, k, owner, mut out)
+    out.push("}\n")
+    out.push("pub fn $full.read(mut r: $p.Reader) -> $full fails { $p.Bad } {\n")
+    let inits = ""
+    for prm in k.params {
+        if prm.ty == "#" {
+            let fl = prm.name.clone()
+            out.push("    let f_$fl = r.u32()?\n")
+            continue
+        }
+        let f = field_name(prm.name)
+        let pn = prm.name.clone()
+        let v = "r_$pn"
+        if !prm.flag.is_empty() {
+            let mask = hex8((1u64 << prm.bit).to_u32())
+            let fl = prm.flag.clone()
+            if prm.ty == "true" {
+                out.push("    let $v = f_$fl & $mask != 0\n")
+            } else {
+                let t = blood_ty(c, prm.ty, owner, k.generics)
+                out.push("    let $v: Option<$t> = .None\n")
+                out.push("    if f_$fl & $mask != 0 {\n")
+                emit_read(c, prm.ty, "o_v", 0, owner, k.generics, "        ", mut out)
+                out.push("        $v = .Some(move o_v)\n")
+                out.push("    }\n")
+            }
+        } else {
+            emit_read(c, prm.ty, v, 0, owner, k.generics, "    ", mut out)
+        }
+        inits.push("$f: move $v, ")
+    }
+    out.push("    $full { $inits}\n")
+    out.push("}\n\n")
+}
+
+priv fn emit_enum(c: Ctx, s: Schema, t: str, idx: Vec<u64>, mut out: str) {
+    let p = c.prefix.clone()
+    let n = camel(t)
+    let full = "$p.enums.$n"
+    out.push("/// TL type `$t`\n")
+    out.push("pub enum $full {\n")
+    for i in idx {
+        let cn = camel(s.ctors[i].name)
+        out.push("    $cn($p.types.$cn),\n")
+    }
+    out.push("}\n")
+    out.push("pub fn $full.read(mut r: $p.Reader) -> $full fails { $p.Bad } {\n")
+    out.push("    let at = r.offset()\n")
+    out.push("    let id = r.u32()?\n")
+    out.push("    match id {\n")
+    for i in idx {
+        let cn = camel(s.ctors[i].name)
+        let id = hex8(s.ctors[i].id)
+        out.push("        $id => $full.$cn($p.types.$cn.read(mut r)?)\n")
+    }
+    out.push("        _ => fail $p.Bad { at, id }\n")
+    out.push("    }\n")
+    out.push("}\n")
+    out.push("pub fn $full.skip(mut r: $p.Reader) fails { $p.Bad } {\n")
+    out.push("    let _ = $full.read(mut r)?\n")
+    out.push("}\n")
+    out.push("pub fn $full.write(x: $full, mut out: std.bytes.Bytes) {\n")
+    out.push("    match x {\n")
+    for i in idx {
+        let cn = camel(s.ctors[i].name)
+        out.push("        .$cn(v) => v.write(mut out)\n")
+    }
+    out.push("    }\n")
+    out.push("}\n")
+    out.push("pub fn $full.from_raw(raw: $p.Raw) -> $full fails { $p.Bad } {\n")
+    out.push("    let r = $p.Reader.new(raw.data)\n")
+    out.push("    $full.read(mut r)?\n")
+    out.push("}\n\n")
+}
+
+priv fn emit_fn(c: Ctx, k: Ctor, mut out: str) {
+    let p = c.prefix.clone()
+    let n = camel(k.name)
+    let full = "$p.fns.$n"
+    let owner = "fn:"
+    owner.push(k.name)
+    let id = hex8(k.id)
+    let tln = k.name.clone()
+    let res = k.result.clone()
+    out.push("/// `$tln` -> $res\n")
+    out.push("pub struct $full {\n")
+    emit_fields(c, k, owner, mut out)
+    out.push("}\n")
+    out.push("pub fn $full.write(x: $full, mut out: std.bytes.Bytes) {\n")
+    out.push("    out.push_u32_le($id)\n")
+    emit_write_body(c, k, owner, mut out)
+    out.push("}\n\n")
+}
+
+pub struct Output {
+    pub types: str
+    pub enums: str
+    pub fns: str
+    pub n_types: u64 = 0
+    pub n_enums: u64 = 0
+    pub n_fns: u64 = 0
+    pub raw_fields: u64 = 0
+}
+
+pub fn emit(s: Schema, prefix: str, ns: str) -> Output {
+    let c = Ctx.build(s, prefix)
+    let head = "// Generated by tlgen from the TL schema. Do not edit.\nnamespace $ns\n\n"
+    let types = head.clone()
+    let enums = head.clone()
+    let fns = head.clone()
+    let o = Output { types: "", enums: "", fns: "" }
+    for k in s.ctors {
+        if k.is_fn {
+            emit_fn(c, k, mut fns)
+            o.n_fns += 1
+        } else if !skip_type(k.result) {
+            emit_type_ctor(c, k, mut types)
+            o.n_types += 1
+        }
+    }
+    c.types.for_each { t, idx =>
+        emit_enum(c, s, t, idx, mut enums)
+        o.n_enums += 1
+    }
+    o.types = move types
+    o.enums = move enums
+    o.fns = move fns
+    o
+}

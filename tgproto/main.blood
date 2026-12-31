@@ -48,3 +48,16 @@ pub fn tg_encrypt_message(auth_key: [u8], inner: [u8], pad_source: [u8], mut out
 pub fn main() -> u8 {
     0
 }
+
+/// Decodes a messages.Dialogs answer; returns how many dialogs it holds (< 0 on bad data).
+@export("tg_dialogs_count")
+pub fn tg_dialogs_count(data: [u8]) -> i32 {
+    let r = tgproto.tl.Reader.new(data)
+    let res = try tgproto.tl.enums.MessagesDialogs.read(mut r)
+    let .Ok(v) = res else { return -1 }
+    match v {
+        .MessagesDialogs(x) => x.dialogs.len().to_i64().to_i32()
+        .MessagesDialogsSlice(x) => x.dialogs.len().to_i64().to_i32()
+        .MessagesDialogsNotModified(_) => 0
+    }
+}

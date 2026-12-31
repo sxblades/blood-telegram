@@ -1,0 +1,24 @@
+namespace tlgen
+
+test "crc32 ieee" {
+    assert crc32("123456789") == 0xcbf43926
+}
+
+test "parses mtproto lines and checks ids" {
+    let s = parse("resPQ#05162463 nonce:int128 server_nonce:int128 pq:string server_public_key_fingerprints:Vector<long> = ResPQ;\n---functions---\nreq_pq_multi#be7e8ef1 nonce:int128 = ResPQ;\ninvokeWithLayer#da9b0d0d {X:Type} layer:int query:!X = X;\n", false)
+    assert s.ctors.len() == 3
+    assert s.ctors[0].crc_ok
+    assert s.ctors[1].is_fn
+    assert s.ctors[1].crc_ok
+    assert s.ctors[2].generics.len() == 1
+    assert s.ctors[2].crc_ok
+}
+
+test "flags params" {
+    let s = parse("messages.getDialogs#a0f4cb4f flags:# exclude_pinned:flags.0?true folder_id:flags.1?int offset_date:int offset_id:int offset_peer:InputPeer limit:int hash:long = messages.Dialogs;", false)
+    assert s.ctors.len() == 1
+    let c = s.ctors[0].clone()
+    assert c.params[1].flag == "flags"
+    assert c.params[2].bit == 1
+    assert c.params[2].ty == "int"
+}

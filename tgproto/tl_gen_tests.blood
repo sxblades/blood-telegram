@@ -1,0 +1,23 @@
+namespace tgproto
+
+test "generated req_pq_multi bytes" {
+    let out = std.bytes.Bytes.new()
+    let nonce: [u8; 16] = [0; 16]
+    for i in 0..16 { nonce[i] = i.to_u8() }
+    tgproto.tl.fns.ReqPqMulti { nonce }.write(mut out)
+    assert std.enc.hex_str(out.view_of()) == "f18e7ebe000102030405060708090a0b0c0d0e0f"
+}
+
+test "generated resPQ roundtrip through enum" {
+    let out = std.bytes.Bytes.new()
+    let n: [u8; 16] = [7; 16]
+    let sn: [u8; 16] = [9; 16]
+    tgproto.tl.types.ResPQ { nonce: n, server_nonce: sn, pq: [0x17, 0xed, 0x48, 0x94, 0x1a, 0x08, 0xf9, 0x81], server_public_key_fingerprints: [-3414540481677951611] }.write(mut out)
+    let r = tgproto.tl.Reader.new(out.view_of())
+    let v = tgproto.tl.enums.ResPQ.read(mut r)?
+    let .ResPQ(p) = v else { assert false; return }
+    assert p.pq.len() == 8
+    assert p.server_public_key_fingerprints[0] == -3414540481677951611
+    assert p.server_nonce[3] == 9
+    assert r.remaining() == 0
+}

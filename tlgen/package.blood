@@ -1,0 +1,5 @@
+Package {
+    name: "tlgen"
+    version: "0.1.0"
+    entry: "tlgen.main"
+}
