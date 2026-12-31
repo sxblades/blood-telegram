@@ -985,6 +985,18 @@ pub fn tg_req_toggle_forum(id: i64, access_hash: i64, on: u32, mut out: [u8]) ->
 @export("tg_req_migrate_chat")
 pub fn tg_req_migrate_chat(chat_id: i64, mut out: [u8]) -> i32 { put_out(req_migrate_chat(chat_id), mut out) }
 
+@export("tg_req_inline_results")
+pub fn tg_req_inline_results(bot_id: i64, bot_hash: i64, kind: u32, id: i64, access_hash: i64, query: [u8], offset: [u8], mut out: [u8]) -> i32 { put_out(req_inline_results(bot_id, bot_hash, kind, id, access_hash, utf8(query), utf8(offset)), mut out) }
+
+@export("tg_inline_json")
+pub fn tg_inline_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = inline_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_send_inline")
+pub fn tg_req_send_inline(kind: u32, id: i64, access_hash: i64, random_id: i64, query_id: i64, result_id: [u8], reply_to: i32, mut out: [u8]) -> i32 { put_out(req_send_inline(kind, id, access_hash, random_id, query_id, utf8(result_id), reply_to), mut out) }
+
 pub fn main() -> u8 {
     0
 }

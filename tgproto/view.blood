@@ -131,6 +131,8 @@ pub struct VMsg {
     /// The chat of the replied message when it's in another chat (a private reply to a group message).
     @std.Json(omit_empty)
     pub reply_peer: str = ""
+    /// Sent through an inline bot ("u<id>").
+    pub via: str = ""
     @std.Json(omit_empty)
     pub comments_in: str = ""
     @std.Json(omit_empty)
@@ -180,6 +182,9 @@ pub struct VPeer {
     pub contact: bool = false
     /// A group or channel I created.
     pub creator: bool = false
+    /// An inline bot's hint for the field ("Search GIFs…"); empty for other users.
+    @std.Json(omit_empty)
+    pub inline: str = ""
 }
 
 @derive(std.Json)
@@ -298,7 +303,7 @@ priv fn user_peer(u: tgproto.tl.enums.User) -> Option<VPeer> {
     .Some(VPeer {
         key: "u${x.id}", kind: "user", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name,
         username: (x.username ?? "").clone(), is_self: x.r#self, bot: x.bot, verified: x.verified, broadcast: false,
-        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone(), admin: false, contact: x.contact
+        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone(), admin: false, contact: x.contact, inline: (x.bot_inline_placeholder ?? "").clone()
     })
 }
 
@@ -706,7 +711,7 @@ priv fn msg_view(m: tgproto.tl.enums.Message, me: str) -> Option<VMsg> {
             let comments_in = ""
             if x.replies is .Some(rs) { let .MessageReplies(rp) = rs; replies = rp.replies; if rp.comments { if rp.channel_id is .Some(c) { comments_in = "h$c" } } }
             .Some(VMsg {
-                replies, comments_in, topic, reply_peer,
+                replies, comments_in, topic, reply_peer, via: if x.via_bot_id is .Some(vb) { "u$vb" } else { "" },
                 peer, id: x.id, out: mine, date: x.date, from, text: x.message.clone(), entities: ents,
                 media: media_view(x.media), reply_to: reply, quote, buttons: buttons_view(x.reply_markup), edit_date: x.edit_date ?? 0, fwd_from: fwd,
                 views: x.views ?? 0, grouped_id: if x.grouped_id is .Some(g) { "$g" } else { "" },

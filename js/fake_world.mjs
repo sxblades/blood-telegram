@@ -20,6 +20,7 @@ export class FakeWorld {
     this.users = new Map([
       [SELF, { first: 'Ada', last: 'Lovelace', hash: 31337n, username: 'ada', phone: '15550100', self: true, about: 'Analytical engine' }],
       [50n, { first: 'Blood Bot', hash: 5050n, username: 'blood_bot', bot: true, botAbout: 'Бот проекта Blood', commands: [['start', 'Начать'], ['help', 'Помощь'], ['ping', 'Проверить связь']] }],
+      [52n, { first: 'GIF', hash: 5252n, username: 'gif', bot: true, inline: 'Поиск GIF…' }],
       [51n, { first: 'Weather Bot', hash: 5151n, username: 'weather_bot', bot: true, botAbout: 'Погода в любом городе. Нажмите «Начать».', commands: [['start', 'Начать'], ['now', 'Погода сейчас']] }],
       [44n, { first: 'Alan', last: 'Turing', hash: 4444n, phone: '15550144', status: 'offline' }],
       [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers', username: 'grace_h' }],
@@ -140,7 +141,7 @@ export class FakeWorld {
   userTL(id) {
     const u = this.users.get(id);
     return { _: 'user', id, access_hash: u.hash, first_name: u.first, ...(u.last ? { last_name: u.last } : {}), ...(u.username ? { username: u.username } : {}),
-      ...(u.phone ? { phone: u.phone } : {}), ...(this.contactIds?.includes(id) ? { contact: true } : {}), self: !!u.self, verified: !!u.verified, ...(u.bot ? { bot: true, bot_info_version: 1 } : {}),
+      ...(u.phone ? { phone: u.phone } : {}), ...(this.contactIds?.includes(id) ? { contact: true } : {}), ...(u.inline ? { bot_inline_placeholder: u.inline } : {}), self: !!u.self, verified: !!u.verified, ...(u.bot ? { bot: true, bot_info_version: 1 } : {}),
       ...(u.photo ? { photo: { _: 'userProfilePhoto', photo_id: u.photo, dc_id: this.homeDc, stripped_thumb: Buffer.from([1, 8, 8]) } } : {}),
       ...(u.status === 'online' ? { status: { _: 'userStatusOnline', expires: BASE + 99999 } } : u.status === 'offline' ? { status: { _: 'userStatusOffline', was_online: BASE - 3600 } } : {}) };
   }
@@ -183,7 +184,7 @@ export class FakeWorld {
     const reactions = m.reactions && Object.keys(m.reactions).length ? { reactions: { _: 'messageReactions', results: Object.entries(m.reactions).map(([e, n]) =>
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
     const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
-    return { _: 'message', ...base, message: m.text || '', ...media, ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
+    return { _: 'message', ...base, message: m.text || '', ...media, ...(m.viaBot ? { via_bot_id: m.viaBot } : {}), ...(m.markup ? { reply_markup: m.markup } : {}), ...(m.entities ? { entities: m.entities } : {}),
       ...(m.topic ? { reply_to: { _: 'messageReplyHeader', forum_topic: true, reply_to_msg_id: m.reply || m.topic, ...(m.reply && m.reply !== m.topic ? { reply_to_top_id: m.topic } : {}) } } : m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply, ...(m.replyPeer ? { reply_to_peer_id: peerTL(m.replyPeer) } : {}), ...(m.quote ? { quote: true, quote_text: m.quote, quote_offset: m.quoteOffset || 0 } : {}) } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
       ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.comments !== undefined ? { replies: { _: 'messageReplies', comments: true, replies: m.comments, replies_pts: 1, channel_id: 300n } } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
@@ -707,6 +708,20 @@ export class FakeWorld {
         const pairs = missed.map((x) => [x.peer, x.m]);
         return { _: 'updates.difference', new_messages: pairs.map(([p, m]) => this.msgTL(p, m)), new_encrypted_messages: [], other_updates: gaps.map((k) => ({ _: 'updateChannelTooLong', channel_id: BigInt(k.slice(1)) })),
           ...this.related([...pairs.map(([p]) => p), ...gaps], pairs), state: { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 } };
+      }
+      case 'messages.getInlineBotResults': {
+        const bot = this.users.get(q.bot.user_id); if (!bot?.inline) return { error: [400, 'BOT_INLINE_DISABLED'] };
+        this.inlineAsks = (this.inlineAsks || 0) + 1;
+        const qq = q.query.trim(), text = (id, title) => ({ _: 'botInlineResult', id, type: 'article', title, description: `«${qq}»`, send_message: { _: 'botInlineMessageText', message: `${title}: ${qq}` } });
+        const results = qq ? [text('a1', 'Котик'), text('a2', 'Пёсик'), { _: 'botInlineMediaResult', id: 'p1', type: 'photo', photo: this.photoMedia(555n).photo, send_message: { _: 'botInlineMessageMediaAuto', message: qq } }] : [];
+        return { _: 'messages.botResults', query_id: 4242n, results, cache_time: 60, users: [] };
+      }
+      case 'messages.sendInlineBotResult': {
+        const peer = this.keyOf(q.peer), d = this.ensureDialog(peer), rid = q.id;
+        if (q.query_id !== 4242n) return { error: [400, 'QUERY_ID_INVALID'] };
+        const m = { id: this.newId(peer), out: true, from: 'u' + SELF, date: this.now(), text: rid === 'p1' ? '' : (rid === 'a1' ? 'Котик' : 'Пёсик') + ': inline', ...(rid === 'p1' ? { media: this.photoMedia(555n) } : {}), viaBot: 52n };
+        d.msgs.push(m); this.logPts(peer, m); this.lastInline = rid;
+        return this.newMessageUpdates(peer, m, q.random_id);
       }
       case 'contacts.resolveUsername': {
         const name = q.username.toLowerCase();

@@ -1400,6 +1400,21 @@ click($('mention-pop').querySelector('[data-cmd="now"]'));
 await until('command sent', () => world.dialogs.get('u51').msgs.at(-1).text === '/now' && $('mention-pop').hidden);
 check('picking a command sends it', $('text').value === '');
 
+// inline bots: "@gif котики" shows the bot's results above the field; a pick sends it via the bot
+await T.app.openChat('u42');
+$('text').value = '@gif котики'; $('text').dispatchEvent(new w.Event('input'));
+await until('inline results', () => !$('inline-pop').hidden && $$('#inline-pop [data-r]').length === 3);
+check('inline results: text ones with titles and a picture', $('inline-pop').textContent.includes('Котик') && $('inline-pop').querySelector('.inl.media'));
+await until('inline picture', () => $('inline-pop').querySelector('.inl.media img'));
+click($('inline-pop').querySelector('[data-r="a1"]'));
+await until('inline sent', () => world.lastInline === 'a1' && bubbles().some((b) => b.textContent.includes('via @gif')));
+check('a pick is sent through the bot and shows "via @gif"', $('text').value === '' && $('inline-pop').hidden);
+const asks = world.inlineAsks;
+$('text').value = '@grace_h привет'; $('text').dispatchEvent(new w.Event('input'));
+await new Promise((ok) => setTimeout(ok, 500));
+check('a mention of a person is not an inline query', $('inline-pop').hidden && world.inlineAsks === asks);
+$('text').value = ''; $('text').dispatchEvent(new w.Event('input'));
+
 // topics in a basic group: it is upgraded to a supergroup first, then split into topics
 await T.app.openChat('c9'); T.app.showInfo();
 await until('topics switch', () => $('tg-forum') && !$('tg-forum').checked);

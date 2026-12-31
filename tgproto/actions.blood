@@ -2202,3 +2202,68 @@ pub fn req_migrate_chat(chat_id: i64) -> Vec<u8> {
     tgproto.tl.fns.MessagesMigrateChat { chat_id }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- inline bots ----------
+
+pub fn req_inline_results(bot_id: i64, bot_hash: i64, kind: u32, id: i64, access_hash: i64, query: str, offset: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let bot = tgproto.tl.enums.InputUser.InputUser(tgproto.tl.types.InputUser { user_id: bot_id, access_hash: bot_hash })
+    tgproto.tl.fns.MessagesGetInlineBotResults { bot, peer: input_peer(kind, id, access_hash), query: query.clone(), offset: offset.clone() }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VInlineResult {
+    pub id: str
+    pub r#type: str
+    pub title: str
+    pub description: str
+    /// For text results: the message the bot would send.
+    pub text: str
+    /// For photo, GIF, sticker and file results.
+    pub media: Option<VMedia>
+}
+
+@derive(std.Json)
+pub struct VInline {
+    pub me: str
+    pub query_id: str
+    pub next_offset: str
+    pub gallery: bool
+    pub results: Vec<VInlineResult>
+    pub peers: Vec<VPeer>
+}
+
+priv fn inline_text(m: tgproto.tl.enums.BotInlineMessage) -> str {
+    match m {
+        .BotInlineMessageText(x) => x.message.clone(),
+        .BotInlineMessageMediaAuto(x) => x.message.clone(),
+        _ => "",
+    }
+}
+
+pub fn inline_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesBotResults.read(mut r) catch { e => fail api("messages.BotResults decode at ${e.at}, id ${e.id}") }
+    let .MessagesBotResults(x) = v
+    let me = ""
+    let none: Vec<tgproto.tl.enums.Chat> = []
+    let peers = peers_of(x.users, none, mut me)
+    let list: Vec<VInlineResult> = []
+    for res in x.results {
+        match res {
+            .BotInlineResult(y) => list.push(VInlineResult { id: y.id.clone(), r#type: y.r#type.clone(), title: (y.title ?? "").clone(), description: (y.description ?? "").clone(), text: inline_text(y.send_message), media: .None }),
+            .BotInlineMediaResult(y) => {
+                let md: Option<VMedia> = if y.photo is .Some(p) { .Some(photo_view(p)) } else if y.document is .Some(d) { .Some(doc_view(d, false, false)) } else { .None }
+                list.push(VInlineResult { id: y.id.clone(), r#type: y.r#type.clone(), title: (y.title ?? "").clone(), description: (y.description ?? "").clone(), text: inline_text(y.send_message), media: md })
+            }
+        }
+    }
+    std.json.encode(VInline { me, query_id: "${x.query_id}", next_offset: (x.next_offset ?? "").clone(), gallery: x.gallery, results: list, peers })
+}
+
+pub fn req_send_inline(kind: u32, id: i64, access_hash: i64, random_id: i64, query_id: i64, result_id: str, reply_to: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSendInlineBotResult { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), random_id, query_id, id: result_id.clone() }.write(mut b)
+    vec_of(move b)
+}

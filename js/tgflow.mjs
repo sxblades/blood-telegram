@@ -609,6 +609,14 @@ export async function readContents(core, s, peer, ids) {
 export async function resolveUsername(core, s, name) {
   return json(core, core.e.tg_resolved_json, await s.invoke(build(core, (a, b) => core.e.tg_req_resolve_username(...putStr(core, name), a, b))));
 }
+/// Results of an inline bot for a query typed as "@bot query": { query_id, next_offset, gallery, results: [{ id, type, title, description, text, media }] }.
+export async function inlineResults(core, s, bot, peer, query, offset = '') {
+  return json(core, core.e.tg_inline_json, await s.invoke(build(core, (a, b) => core.e.tg_req_inline_results(BigInt(bot.id), BigInt(bot.access_hash || 0), ...peerArgs(peer), ...putStr(core, query), ...putStr(core, offset), a, b))));
+}
+/// Sends the inline result the person picked.
+export async function sendInline(core, s, peer, queryId, resultId, { replyTo = 0 } = {}) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_inline(...peerArgs(peer), randomId(), BigInt(queryId), ...putStr(core, resultId), replyTo, a, b))));
+}
 /// Joins a public channel or supergroup.
 export async function join(core, s, peer) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_join(BigInt(peer.id), BigInt(peer.access_hash || 0), a, b))));

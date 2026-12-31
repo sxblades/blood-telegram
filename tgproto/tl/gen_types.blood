@@ -30294,7 +30294,7 @@ pub struct tgproto.tl.types.BotInlineResult {
     pub url: Option<str> = .None
     pub thumb: Option<tgproto.tl.Raw> = .None
     pub content: Option<tgproto.tl.Raw> = .None
-    pub send_message: tgproto.tl.Raw
+    pub send_message: tgproto.tl.enums.BotInlineMessage
 }
 pub fn tgproto.tl.types.BotInlineResult.write(x: tgproto.tl.types.BotInlineResult, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x11965F3A)
@@ -30325,7 +30325,7 @@ pub fn tgproto.tl.types.BotInlineResult.write_bare(x: tgproto.tl.types.BotInline
     if x.content is .Some(v) {
         tgproto.tl.put_raw(mut out, v)
     }
-    tgproto.tl.put_raw(mut out, x.send_message)
+    x.send_message.write(mut out)
 }
 pub fn tgproto.tl.types.BotInlineResult.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.BotInlineResult fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
@@ -30360,9 +30360,7 @@ pub fn tgproto.tl.types.BotInlineResult.read(mut r: tgproto.tl.Reader) -> tgprot
         let o_v = r.since(s_0)
         r_content = .Some(move o_v)
     }
-    let s_0 = r.offset()
-    tgproto.tl.enums.BotInlineMessage.skip(mut r)?
-    let r_send_message = r.since(s_0)
+    let r_send_message = tgproto.tl.enums.BotInlineMessage.read(mut r)?
     tgproto.tl.types.BotInlineResult { id: move r_id, r#type: move r_type, title: move r_title, description: move r_description, url: move r_url, thumb: move r_thumb, content: move r_content, send_message: move r_send_message, }
 }
 pub fn tgproto.tl.types.BotInlineResult.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -30397,7 +30395,7 @@ pub struct tgproto.tl.types.BotInlineMediaResult {
     pub title: Option<str> = .None
     pub description: Option<str> = .None
     pub transcription_timestamps: Option<Vec<tgproto.tl.Raw>> = .None
-    pub send_message: tgproto.tl.Raw
+    pub send_message: tgproto.tl.enums.BotInlineMessage
 }
 pub fn tgproto.tl.types.BotInlineMediaResult.write(x: tgproto.tl.types.BotInlineMediaResult, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x92C86CF3)
@@ -30432,7 +30430,7 @@ pub fn tgproto.tl.types.BotInlineMediaResult.write_bare(x: tgproto.tl.types.BotI
             tgproto.tl.put_raw(mut out, e_0)
         }
     }
-    tgproto.tl.put_raw(mut out, x.send_message)
+    x.send_message.write(mut out)
 }
 pub fn tgproto.tl.types.BotInlineMediaResult.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.BotInlineMediaResult fails { tgproto.tl.Bad } {
     let f_flags = r.u32()?
@@ -30471,9 +30469,7 @@ pub fn tgproto.tl.types.BotInlineMediaResult.read(mut r: tgproto.tl.Reader) -> t
         }
         r_transcription_timestamps = .Some(move o_v)
     }
-    let s_0 = r.offset()
-    tgproto.tl.enums.BotInlineMessage.skip(mut r)?
-    let r_send_message = r.since(s_0)
+    let r_send_message = tgproto.tl.enums.BotInlineMessage.read(mut r)?
     tgproto.tl.types.BotInlineMediaResult { transcribed: move r_transcribed, id: move r_id, r#type: move r_type, photo: move r_photo, document: move r_document, title: move r_title, description: move r_description, transcription_timestamps: move r_transcription_timestamps, send_message: move r_send_message, }
 }
 pub fn tgproto.tl.types.BotInlineMediaResult.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -30508,7 +30504,7 @@ pub struct tgproto.tl.types.MessagesBotResults {
     pub next_offset: Option<str> = .None
     pub switch_pm: Option<tgproto.tl.Raw> = .None
     pub switch_webview: Option<tgproto.tl.Raw> = .None
-    pub results: Vec<tgproto.tl.Raw>
+    pub results: Vec<tgproto.tl.enums.BotInlineResult>
     pub cache_time: i32
     pub users: Vec<tgproto.tl.enums.User>
 }
@@ -30535,7 +30531,7 @@ pub fn tgproto.tl.types.MessagesBotResults.write_bare(x: tgproto.tl.types.Messag
     }
     tgproto.tl.put_vector_len(mut out, x.results.len())
     for e_0 in x.results {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_i32(mut out, x.cache_time)
     tgproto.tl.put_vector_len(mut out, x.users.len())
@@ -30566,12 +30562,10 @@ pub fn tgproto.tl.types.MessagesBotResults.read(mut r: tgproto.tl.Reader) -> tgp
         let o_v = r.since(s_0)
         r_switch_webview = .Some(move o_v)
     }
-    let r_results: Vec<tgproto.tl.Raw> = []
+    let r_results: Vec<tgproto.tl.enums.BotInlineResult> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.BotInlineResult.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.BotInlineResult.read(mut r)?
         r_results.push(move e_0)
     }
     let r_cache_time = r.i32()?
@@ -61317,7 +61311,7 @@ pub fn tgproto.tl.types.MessagesBotPreparedInlineMessage.skip_bare(mut r: tgprot
 /// `messages.preparedInlineMessage` = messages.PreparedInlineMessage
 pub struct tgproto.tl.types.MessagesPreparedInlineMessage {
     pub query_id: i64
-    pub result: tgproto.tl.Raw
+    pub result: tgproto.tl.enums.BotInlineResult
     pub peer_types: Vec<tgproto.tl.Raw>
     pub cache_time: i32
     pub users: Vec<tgproto.tl.enums.User>
@@ -61328,7 +61322,7 @@ pub fn tgproto.tl.types.MessagesPreparedInlineMessage.write(x: tgproto.tl.types.
 }
 pub fn tgproto.tl.types.MessagesPreparedInlineMessage.write_bare(x: tgproto.tl.types.MessagesPreparedInlineMessage, mut out: std.bytes.Bytes) {
     tgproto.tl.put_i64(mut out, x.query_id)
-    tgproto.tl.put_raw(mut out, x.result)
+    x.result.write(mut out)
     tgproto.tl.put_vector_len(mut out, x.peer_types.len())
     for e_0 in x.peer_types {
         tgproto.tl.put_raw(mut out, e_0)
@@ -61341,9 +61335,7 @@ pub fn tgproto.tl.types.MessagesPreparedInlineMessage.write_bare(x: tgproto.tl.t
 }
 pub fn tgproto.tl.types.MessagesPreparedInlineMessage.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesPreparedInlineMessage fails { tgproto.tl.Bad } {
     let r_query_id = r.i64()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.BotInlineResult.skip(mut r)?
-    let r_result = r.since(s_0)
+    let r_result = tgproto.tl.enums.BotInlineResult.read(mut r)?
     let r_peer_types: Vec<tgproto.tl.Raw> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {

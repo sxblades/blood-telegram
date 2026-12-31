@@ -472,6 +472,7 @@ function msgHtml(m, first, last) {
   const k = m.peer, group = isGroup(k), d = st.dialogs.get(k);
   const author = group && !m.out && first ? `<span class="author" style="color:${ui.avatarColor(peer(m.from)?.id || 0)}">${esc(nameOf(m.from))}</span>` : '';
   const fwd = m.fwd_from ? `<span class="fwd">${t('forwarded')} ${esc(peer(m.fwd_from)?.name || m.fwd_from)}</span>` : '';
+  const via = m.via && peer(m.via)?.username ? `<span class="via">${t('via')} @${esc(peer(m.via).username)}</span>` : '';
   let quote = '';
   if (m.reply_to) { const r = cache(m.reply_peer || k).byId.get(m.reply_to); quote = `<span class="quote" data-to="${m.reply_to}" ${m.reply_peer ? `data-peer="${esc(m.reply_peer)}"` : ''}><b>${esc(r ? (r.out ? t('you') : nameOf(r.from)) : t('reply'))}${m.reply_peer ? ` · ${esc(nameOf(m.reply_peer))}` : ''}</b><span>${esc(m.quote ? `«${m.quote}»` : r ? ui.previewText(r) : '…')}</span></span>`; }
   let body = '';
@@ -519,7 +520,7 @@ function msgHtml(m, first, last) {
   const sticker = md?.type === 'doc' && md.kind === 'sticker' && !m.text ? 'sticker' : '';
   const inline = m.buttons?.length && m.buttons[0][0]?.kind !== 'reply' ? `<div class="kb">${m.buttons.map((row) => `<div class="kb-row">${row.map((b, j) => `<button data-kb="${esc(b.kind)}" data-kbu="${esc(b.url || '')}" data-kbd="${esc(b.data || '')}">${esc(b.text)}${b.kind === 'url' ? ' ↗' : b.kind === 'copy' ? ' ⧉' : ''}</button>`).join('')}</div>`).join('')}</div>` : '';
   const cm = m.comments_in ? `<button class="comments-btn" data-comments="${m.id}">💬 ${m.replies ? esc(t('commentsN', m.replies)) : t('leaveComment')}<span>›</span></button>` : '';
-  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${quote}${body}${text}${wp}${meta}${reacts}${cm}</div>${inline}</li>`;
+  return `<li class="msg ${m.out ? 'out' : ''} ${last ? 'last' : ''} ${sticker}" data-id="${m.id}">${av}<div class="bubble">${author}${fwd}${via}${quote}${body}${text}${wp}${meta}${reacts}${cm}</div>${inline}</li>`;
 }
 
 function albumHtml(group, first, last) {
@@ -2008,6 +2009,34 @@ async function mentionPicker() {
     const pos = at + ins.length; ta.setSelectionRange?.(pos, pos); pop.hidden = true; ta.focus(); grow();
   };
 }
+// ---------- inline bots: "@gif cats" ----------
+const INLINE_RE = /^@([a-zA-Z][\w]{2,31})\s([\s\S]*)$/;
+async function inlineBot(name) {
+  const c = (st.inlineBots ||= {}); if (name in c) return c[name];
+  try { const r = await tg.resolveUsername(core, s, name); addPeers(r.peers); const p = peer(r.results[0]); return (c[name] = p?.bot && p.inline ? p : null); } catch { return (c[name] = null); }
+}
+async function inlinePicker() {
+  const box = $('inline-pop'), v = $('text').value, m = INLINE_RE.exec(v), k = st.open;
+  if (!m || !k || !canWrite(k) || st.edit) { box.hidden = true; return; }
+  clearTimeout(st.inlineTimer);
+  st.inlineTimer = setTimeout(async () => {
+    const bot = await inlineBot(m[1]); if (!bot || $('text').value !== v) { if (!bot) box.hidden = true; return; }
+    let r; try { r = await tg.inlineResults(core, s, bot, peer(k) || { is_self: true }, m[2]); } catch (err) { box.hidden = true; return; }
+    if ($('text').value !== v || st.open !== k) return;
+    box.innerHTML = r.results.map((x) => x.media ? `<button class="inl media" data-r="${esc(x.id)}" title="${esc(x.title)}"></button>` : `<button class="inl" data-r="${esc(x.id)}"><b>${esc(x.title)}</b><small>${esc(x.description)}</small></button>`).join('');
+    box.hidden = !r.results.length;
+    for (const b of box.querySelectorAll('[data-r]')) {
+      const res = r.results.find((x) => x.id === b.dataset.r);
+      if (res.media?.type === 'photo') media.photo(res.media).then((bytes) => { b.innerHTML = `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }))}" alt="">`; }).catch(() => {});
+      b.onclick = async () => {
+        box.hidden = true; $('text').value = ''; grow(); updateSendButton();
+        const replyTo = replyTarget(); st.reply = null; showBar();
+        try { applyEvents(await tg.sendInline(core, s, peer(k) || { is_self: true }, r.query_id, res.id, { replyTo })); } catch (err) { toast(err.message); }
+      };
+    }
+  }, 300);
+}
+
 // ---------- bots: commands and the start card ----------
 /// A bot's description and commands, read once per bot.
 async function botInfo(k) {
@@ -2661,7 +2690,7 @@ function wire() {
     if (e.key === 'Escape') { st.reply = null; st.edit = null; showBar(); if (st.rec) { st.rec.recorder.stop(); st.rec = null; } }
     if (e.key === 'ArrowUp' && !$('text').value) { const mine = sorted(st.open).filter((m) => m.out && m.text).at(-1); if (mine) { e.preventDefault(); startEdit(mine.id); } }
   };
-  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); commandPicker(); suggestStickers(); linkBar(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
+  $('text').oninput = () => { grow(); updateSendButton(); mentionPicker(); commandPicker(); inlinePicker(); suggestStickers(); linkBar(); const now = Date.now(); if (st.open && now - st.lastTyping > 5000) { st.lastTyping = now; tg.typing(core, s, peer(st.open) || { is_self: true }).catch(() => {}); } };
   $('attach-btn').onclick = (e) => { e.stopPropagation(); const m = $('attach-menu'), open = m.hidden; closePopups(); m.hidden = !open; };
   for (const b of $('attach-menu').querySelectorAll('[data-att]')) b.onclick = (e) => {
     e.stopPropagation(); $('attach-menu').hidden = true;
