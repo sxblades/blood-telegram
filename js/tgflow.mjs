@@ -511,6 +511,13 @@ export async function resolveUsername(core, s, name) {
 export async function join(core, s, peer) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_join(BigInt(peer.id), BigInt(peer.access_hash || 0), a, b))));
 }
+/// My messages in a chat with reactions I haven't seen, oldest first.
+export async function unreadReactions(core, s, peer, limit = 20) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_unread_reactions(...peerArgs(peer), limit, a, b))));
+}
+export async function readReactions(core, s, peer) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_read_reactions(...peerArgs(peer), a, b)));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));

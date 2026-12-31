@@ -133,6 +133,12 @@ let noUser = ''; try { await tg.resolveUsername(core, s, 'nobody_here'); } catch
 check('an unknown username says so', noUser.includes('USERNAME_NOT_OCCUPIED'));
 const spEv = await tg.sendFile(core, s, self, Uint8Array.from([0xff, 0xd8, 1, 2, 3]), { name: 'secret.jpg', mime: 'image/jpeg', asPhoto: true, spoiler: true });
 check('send a photo as a spoiler', spEv.events.find((e) => e.msg)?.msg.media?.spoiler === true);
+const myMsg = w.dialogs.get('u42').msgs.find((m) => m.out); myMsg.reactions = { '❤': 1 }; myMsg.newReaction = true;
+check('a chat counts new reactions to my messages', (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42').reactions_unread === 1);
+const ur = await tg.unreadReactions(core, s, grace);
+check('list my messages with new reactions', ur.messages.length === 1 && ur.messages[0].id === myMsg.id && ur.messages[0].reactions[0]?.emoji === '❤');
+await tg.readReactions(core, s, grace);
+check('mark reactions seen', (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42').reactions_unread === 0);
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

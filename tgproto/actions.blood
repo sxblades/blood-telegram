@@ -1518,3 +1518,19 @@ pub fn req_join(id: i64, access_hash: i64) -> Vec<u8> {
     tgproto.tl.fns.ChannelsJoinChannel { channel: input_channel(id, access_hash) }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- unread reactions ----------
+
+/// My messages with reactions I haven't seen, oldest first (history_json reads them).
+pub fn req_unread_reactions(kind: u32, id: i64, access_hash: i64, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetUnreadReactions { peer: input_peer(kind, id, access_hash), offset_id: 0, add_offset: 0 - limit, limit, max_id: 0, min_id: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+/// Marks every reaction in the chat as seen.
+pub fn req_read_reactions(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesReadReactions { peer: input_peer(kind, id, access_hash) }.write(mut b)
+    vec_of(move b)
+}

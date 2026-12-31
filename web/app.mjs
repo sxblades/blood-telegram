@@ -275,7 +275,7 @@ function chatRow(d) {
   const draft = st.open !== k && drafts()[k];
   const sub = typing ? `<span class="mention">${actionText(st.typing.get(k))}</span>` : draft ? `<span class="draft">${t('draft')}: </span>${esc(draft.replace(/\s+/g, ' '))}` : (from ? `<span class="from">${esc(from)}: </span>` : '') + esc(ui.previewText(top).replace(/\s+/g, ' '));
   const checks = top?.out && k !== st.me ? (top.id <= d.read_outbox_max_id ? '✓✓ ' : '✓ ') : '';
-  const badge = d.unread || d.mentions ? `<span class="badges">${d.mentions ? '<span class="badge at">@</span>' : ''}${d.unread ? `<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span>` : ''}</span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
+  const badge = d.unread || d.mentions || d.reactions_unread ? `<span class="badges">${d.reactions_unread ? '<span class="badge react">❤</span>' : ''}${d.mentions ? '<span class="badge at">@</span>' : ''}${d.unread ? `<span class="badge ${d.muted ? 'muted' : ''}">${d.unread}</span>` : ''}</span>` : d.pinned ? '<span class="badge pin">📌</span>' : '<span></span>';
   return `<li class="row ${st.open === k ? 'on' : ''}" data-k="${esc(k)}">${avatar(k)}
     <span class="name">${esc(nameOf(k))}${p?.verified ? '<span class="verified">✔</span>' : ''}${d.muted ? '<span class="ico">🔇</span>' : ''}</span>
     <span class="time">${checks}${top ? ui.listTime(top.date) : ''}</span><span class="sub">${sub}</span>${badge}</li>`;
@@ -720,7 +720,22 @@ function updateJump() {
   $('jump').hidden = st.atBottom && !cache(st.open).detached;
   $('jump-n').textContent = d?.unread || '';
   $('jump-at').hidden = !d?.mentions;
+  $('jump-react').hidden = !d?.reactions_unread;
   $('jump-at-n').textContent = d?.mentions > 1 ? d.mentions : '';
+}
+/// The ❤ button: goes to my oldest message with a new reaction; once gone through, all are seen.
+async function nextReaction() {
+  const k = st.open, d = st.dialogs.get(k); if (!k || !d?.reactions_unread) return;
+  try {
+    const res = await tg.unreadReactions(core, s, peer(k) || { is_self: true }, 20);
+    addPeers(res.peers);
+    const seen = (st.reactSeen ||= {})[k] ||= new Set();
+    const m = res.messages.find((x) => !seen.has(x.id));
+    if (m) { seen.add(m.id); cache(k).byId.set(m.id, { ...(cache(k).byId.get(m.id) || {}), ...m }); jumpTo(m.id); }
+    d.reactions_unread = Math.max(0, res.messages.filter((x) => !seen.has(x.id)).length);
+    if (!d.reactions_unread) { await tg.readReactions(core, s, peer(k) || { is_self: true }); delete st.reactSeen[k]; }
+    updateJump(); renderChats();
+  } catch (err) { toast(err.message); }
 }
 /// The @ button: jumps to the oldest unread message that mentions me and marks it seen.
 async function nextMention() {
@@ -2034,6 +2049,7 @@ function wire() {
   let cdeb; $('chat-search-q').oninput = (e) => { clearTimeout(cdeb); cdeb = setTimeout(() => runChatSearch(e.target.value.trim()), 300); };
   $('chat-search-q').onkeydown = (e) => { if (e.key === 'Enter' && chatSearchHits.length) { chatSearchAt = (chatSearchAt + 1) % chatSearchHits.length; $('chat-search-n').textContent = `${chatSearchAt + 1} / ${chatSearchHits.length}`; jumpTo(chatSearchHits[chatSearchAt]); } };
   $('jump-at').onclick = nextMention;
+  $('jump-react').onclick = nextReaction;
   $('msgs-wrap').onscroll = () => { updateJump(); if ($('msgs-wrap').scrollTop < 200) loadOlder(); if (st.atBottom) markRead(); };
   $('jump').onclick = () => { if (cache(st.open).detached) { cache(st.open).byId.clear(); cache(st.open).loaded = false; openChat(st.open); } else { $('msgs-wrap').scrollTop = $('msgs-wrap').scrollHeight; } };
   $('bar').querySelector('.close').onclick = () => { if (st.edit) $('text').value = ''; st.reply = null; st.edit = null; showBar(); };

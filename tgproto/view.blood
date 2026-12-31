@@ -172,6 +172,8 @@ pub struct VDialog {
     pub top_message: i32
     pub unread: i32
     pub mentions: i32
+    /// New reactions to my messages that I haven't looked at.
+    pub reactions_unread: i32 = 0
     pub read_inbox_max_id: i32
     pub read_outbox_max_id: i32
     pub muted: bool
@@ -739,7 +741,7 @@ pub fn dialogs_json(data: [u8]) -> str fails { ApiError } {
         let draft = ""
         if x.draft is .Some(dm) { if dm is .DraftMessage(dd) { draft = dd.message.clone() } }
         dialogs.push(VDialog {
-            peer: peer_key(x.peer), top_message: x.top_message, unread: x.unread_count, mentions: x.unread_mentions_count,
+            peer: peer_key(x.peer), top_message: x.top_message, unread: x.unread_count, mentions: x.unread_mentions_count, reactions_unread: x.unread_reactions_count,
             read_inbox_max_id: x.read_inbox_max_id, read_outbox_max_id: x.read_outbox_max_id,
             muted: (ns.mute_until ?? 0) > now_muted_until, mute_set: ns.mute_until is .Some(_), mute_until: ns.mute_until ?? 0, pinned: x.pinned, folder_id: x.folder_id ?? 0, draft
         })

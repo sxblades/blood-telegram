@@ -591,6 +591,17 @@ await until('formatted sent', () => world.dialogs.get('u42').msgs.at(-1).text ==
 const fmtEnts = world.dialogs.get('u42').msgs.at(-1).entities || [];
 check('the message goes with bold and link entities', fmtEnts.some((e) => e._ === 'messageEntityBold' && e.offset === 7 && e.length === 5) && fmtEnts.some((e) => e._ === 'messageEntityTextUrl' && e.url === 'https://blood.example'));
 
+// the ❤ button: new reactions to my messages, as in Telegram
+const myOut = world.dialogs.get('u42').msgs.filter((m) => m.out && !m.service).at(-1);
+myOut.reactions = { '❤': 1 }; myOut.newReaction = true;
+T.app.st.dialogs.get('u42').reactions_unread = 1;
+await T.app.openChat('u42');
+await until('react button', () => !$('jump-react').hidden && row('Grace').querySelector('.badge.react'));
+check('a chat with new reactions shows a ❤ badge and button', true);
+click($('jump-react'));
+await until('reactions seen', () => !myOut.newReaction && $('jump-react').hidden && !row('Grace').querySelector('.badge.react'));
+check('the ❤ button goes to the message and marks reactions seen', $('msgs').querySelector(`[data-id="${myOut.id}"]`));
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;

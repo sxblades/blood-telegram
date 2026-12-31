@@ -215,7 +215,7 @@ export class FakeWorld {
           .sort((a, b) => (!!b[1].pinned - !!a[1].pinned) || b[1].msgs.at(-1).date - a[1].msgs.at(-1).date);
         const limited = list.slice(0, q.limit);
         const dialogs = limited.map(([k, d]) => ({ _: 'dialog', peer: peerTL(k), top_message: d.msgs.at(-1).id, read_inbox_max_id: d.msgs.at(-1).id - d.unread, read_outbox_max_id: d.readOut || 0,
-          ...(d.draft ? { draft: { _: 'draftMessage', message: d.draft, date: this.now() } } : {}), unread_count: d.unread, unread_mentions_count: d.mentions || 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
+          ...(d.draft ? { draft: { _: 'draftMessage', message: d.draft, date: this.now() } } : {}), unread_count: d.unread, unread_mentions_count: d.mentions || 0, unread_reactions_count: d.msgs.filter((m) => m.newReaction).length, unread_poll_votes_count: 0, pinned: !!d.pinned,
           notify_settings: { _: 'peerNotifySettings', ...(d.muted ? { mute_until: 2147483647 } : d.unmuted ? { mute_until: 0 } : {}) }, ...(folder ? { folder_id: folder } : {}) }));
         const tops = limited.map(([k, d]) => [k, d.msgs.at(-1)]);
         const rel = this.related(limited.map(([k]) => k), tops);
@@ -360,6 +360,11 @@ export class FakeWorld {
       }
       case 'channels.deleteMessages': { const d = this.dialogs.get(this.keyOf(q.channel)); d.msgs = d.msgs.filter((m) => !q.id.includes(m.id)); return affected; }
       case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) d.unread = 0; return affected; }
+      case 'messages.getUnreadReactions': {
+        const key = this.keyOf(q.peer), list = (this.dialogs.get(key)?.msgs || []).filter((m) => m.newReaction).sort((a, b) => a.id - b.id).slice(0, q.limit);
+        return this.messagesTL(list.map((m) => [key, m]));
+      }
+      case 'messages.readReactions': { const d = this.dialogs.get(this.keyOf(q.peer)); for (const m of d?.msgs || []) m.newReaction = false; return affected; }
       case 'messages.getUnreadMentions': {
         const key = this.keyOf(q.peer), list = (this.dialogs.get(key)?.msgs || []).filter((m) => m.mention).sort((a, b) => a.id - b.id).slice(0, q.limit);
         return this.messagesTL(list.map((m) => [key, m]));
