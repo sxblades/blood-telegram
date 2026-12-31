@@ -564,11 +564,20 @@ function showCtx(id, x, y) {
   const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
-  ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>` +
+  ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button class="more" data-more aria-label="${t('allReactions')}">⌄</button></div>` +
     items.map(([a, i]) => `<button data-a="${a}" class="${a === 'del' ? 'danger' : ''}">${i} ${t(a)}</button>`).join('');
   ctx.hidden = false;
   ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 320) + 'px';
   for (const b of ctx.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
+  ctx.querySelector('[data-more]').onclick = async (e) => {
+    e.stopPropagation();
+    try {
+      st.allReactions ||= (await tg.availableReactions(core, s)).filter((r) => !r.premium);
+      const row = ctx.querySelector('.react'); row.classList.add('all');
+      row.innerHTML = st.allReactions.map((r) => `<button data-e="${esc(r.emoji)}" title="${esc(r.title)}">${esc(r.emoji)}</button>`).join('');
+      for (const b of row.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
+    } catch (err) { toast(err.message); }
+  };
   if (own && (k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast)) && (peer(k)?.members || 0) <= 100) {
     tg.readBy(core, s, peer(k), id).then((list) => {
       if (ctx.hidden || st.open !== k || !list.length) return;

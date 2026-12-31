@@ -284,6 +284,11 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.getAvailableReactions': {
+        const de = (id) => ({ _: 'documentEmpty', id: BigInt(id) });
+        const list = [['👍', 'Thumbs Up'], ['❤', 'Red Heart'], ['🔥', 'Fire'], ['🥰', 'Smiling Face with Hearts'], ['👏', 'Clapping Hands'], ['😁', 'Beaming Face'], ['🤔', 'Thinking Face'], ['🤯', 'Exploding Head'], ['😱', 'Screaming Face'], ['🎉', 'Party Popper'], ['🤩', 'Star-Struck'], ['🙏', 'Folded Hands'], ['🐳', 'Spouting Whale', 'premium'], ['💩', 'Pile of Poo', 'inactive']];
+        return { _: 'messages.availableReactions', hash: 0, reactions: list.map(([r, title, flag], i) => ({ _: 'availableReaction', reaction: r, title, ...(flag ? { [flag]: true } : {}), static_icon: de(i), appear_animation: de(i), select_animation: de(i), activate_animation: de(i), effect_animation: de(i) })) };
+      }
       case 'messages.getMessageReadParticipants': {
         const k = this.keyOf(q.peer), m = this.findMsg(k, q.msg_id), readers = (m?.readBy || []);
         const head = Buffer.alloc(8); head.writeUInt32LE(0x1cb5c415, 0); head.writeUInt32LE(readers.length, 4);

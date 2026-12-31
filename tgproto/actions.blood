@@ -1129,3 +1129,29 @@ pub fn req_shared_media(kind: u32, id: i64, access_hash: i64, what: u32, offset_
     tgproto.tl.fns.MessagesSearch { peer: input_peer(kind, id, access_hash), q: "", filter, min_date: 0, max_date: 0, offset_id, add_offset: 0, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- all reactions ----------
+
+pub fn req_available_reactions() -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetAvailableReactions { hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VReactionKind {
+    pub emoji: str
+    pub title: str
+    pub premium: bool
+}
+
+/// messages.AvailableReactions -> [{emoji, title, premium}] (active ones only).
+pub fn reactions_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesAvailableReactions.read(mut r) catch { e => fail api("messages.AvailableReactions decode at ${e.at}, id ${e.id}") }
+    let out: Vec<VReactionKind> = []
+    if v is .MessagesAvailableReactions(x) {
+        for a in x.reactions { if a is .AvailableReaction(y) { if !y.inactive { out.push(VReactionKind { emoji: y.reaction.clone(), title: y.title.clone(), premium: y.premium }) } } }
+    }
+    std.json.encode(out)
+}

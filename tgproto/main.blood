@@ -684,6 +684,15 @@ pub fn tg_req_update_filter(id: i32, json: [u8], mut out: [u8]) -> i32 { put_out
 @export("tg_req_shared_media")
 pub fn tg_req_shared_media(kind: u32, id: i64, access_hash: i64, what: u32, offset_id: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_shared_media(kind, id, access_hash, what, offset_id, limit), mut out) }
 
+@export("tg_req_available_reactions")
+pub fn tg_req_available_reactions(mut out: [u8]) -> i32 { put_out(req_available_reactions(), mut out) }
+
+@export("tg_reactions_json")
+pub fn tg_reactions_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = reactions_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

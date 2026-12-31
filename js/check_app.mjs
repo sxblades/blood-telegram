@@ -80,7 +80,7 @@ check('pinned message bar', $('pinned').textContent.includes('Привет из 
 // reply with formatting via the context menu
 const graceMsg = bubbles().find((b) => b.textContent.includes('Привет из Blood'));
 graceMsg.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
-check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react button').length === 8 && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,select,del');
+check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react [data-e]').length === 8 && $('ctx').querySelector('[data-more]') && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,select,del');
 click($('ctx').querySelector('[data-a="reply"]'));
 check('reply bar names Grace', !$('bar').hidden && $('bar').textContent.includes('Grace'));
 await typeAndSend('**жирно** и [ссылка](https://example.org)');
@@ -100,6 +100,12 @@ check('edited message shows the mark', bubbles().at(-1).querySelector('.meta').t
 T.app.showCtx(7, 10, 10); click($('ctx').querySelector('[data-e="🔥"]'));
 await until('reaction', () => world.dialogs.get('u42').msgs.find((m) => m.id === 7).reactions?.['🔥'] === 1);
 check('reaction shown and sent', bubbles().find((b) => b.dataset.id === '7').querySelector('.reactions .mine')?.textContent.includes('🔥'));
+T.app.showCtx(8, 10, 10); click($('ctx').querySelector('[data-more]'));
+await until('all reactions', () => $$('#ctx .react.all [data-e]').length === 12);
+check('all reactions without premium ones', !$('ctx').querySelector('[data-e="🐳"]'));
+click($('ctx').querySelector('[data-e="🎉"]'));
+await until('party reaction', () => world.dialogs.get('u42').msgs.find((m) => m.id === 8).reactions?.['🎉'] === 1);
+check('a reaction from the full list is sent', true);
 const editedId = Number(bubbles().at(-1).dataset.id);
 T.app.showCtx(editedId, 10, 10); click($('ctx').querySelector('[data-a="del"]'));
 check('delete asks, offering delete for everyone', !$('modal').hidden && $('revoke')?.checked);

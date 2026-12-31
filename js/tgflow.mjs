@@ -124,6 +124,10 @@ export async function messageLink(core, s, peer, msgId) {
   return json(core, core.e.tg_link_json, await s.invoke(build(core, (a, b) => core.e.tg_req_message_link(BigInt(peer.id), BigInt(peer.access_hash), msgId, a, b))));
 }
 
+/// Reactions the server offers: [{emoji, title, premium}].
+export async function availableReactions(core, s) {
+  return json(core, core.e.tg_reactions_json, await s.invoke(build(core, (a, b) => core.e.tg_req_available_reactions(a, b))));
+}
 /// An empty emoji takes your reaction off.
 export async function react(core, s, peer, msgId, emoji) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_send_reaction(...peerArgs(peer), msgId, ...putStr(core, emoji), a, b)));

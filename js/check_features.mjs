@@ -49,6 +49,8 @@ check('reaction added and marked as mine', r2.some((x) => x.emoji === '❤' && x
 await tg.react(core, s, news, 2, '');
 nh = await tg.history(core, s, news);
 check('reaction taken back', !nh.messages.find((m) => m.id === 2).reactions.some((x) => x.emoji === '❤'));
+const allR = await tg.availableReactions(core, s);
+check('all available reactions, without retired ones', allR.length === 13 && allR.some((r) => r.emoji === '🐳' && r.premium) && !allR.some((r) => r.emoji === '💩'));
 check('channel posts carry views', nh.messages.find((m) => m.id === 1).views === 120);
 const wpm = nh.messages.find((m) => m.id === 2).media;
 check('link preview with site, title, description and picture', wpm?.type === 'webpage' && wpm.site === 'Blood Blog' && wpm.title === 'Telegram на Blood' && wpm.description.startsWith('Как') && wpm.kind === 'large' && wpm.id === '555' && wpm.url === 'https://blood.example/post');
