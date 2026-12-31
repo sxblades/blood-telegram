@@ -145,9 +145,12 @@ await until('video thumb', () => $$('#msgs .video img').length === 1);
 click($$('#msgs .video').find((v) => v.querySelector('img')));
 await until('video plays', () => $$('#msgs .video video').length === 2);
 check('video thumbnail, then the full video on click', $$('#msgs .video video').some((v) => v.controls));
-click($$('#msgs .doc .ic').find((b) => b.closest('.msg').textContent.includes('0:03')));
-await until('voice', () => $('msgs').querySelector('.doc audio'));
-check('voice message plays in place', $('msgs').querySelector('.doc audio').src.startsWith('blob:'));
+const vbox = $$('#msgs .voice').find((v) => v.textContent.includes('0:03'));
+check('voice message shows its waveform', vbox && vbox.querySelectorAll('.wave i').length === 40 && vbox.querySelector('.wave i').style.height === '2px' && [...vbox.querySelectorAll('.wave i')].some((i) => i.style.height === '26px'));
+click(vbox.querySelector('.vplay'));
+await until('voice', () => vbox._audio?.src.startsWith('blob:'));
+check('voice message plays in place with a pause button', vbox.querySelector('.vplay').textContent === '❚❚');
+click(vbox.querySelector('.vplay'));
 await until('album', () => $$('#msgs .album .photo img').length === 2);
 check('album shows as one bubble with two photos and the caption', $$('#msgs .album').length === 1 && $('msgs').querySelector('.album').closest('.msg').textContent.includes('альбом'));
 // media viewer: open the first album photo, go to the next, close with Esc

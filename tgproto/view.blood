@@ -60,6 +60,9 @@ pub struct VMedia {
     pub title: str
     @std.Json(omit_empty)
     pub description: str
+    /// Voice message waveform as Telegram packs it (5-bit samples), in hex.
+    @std.Json(omit_empty)
+    pub waveform: str
 }
 
 @derive(std.Json)
@@ -366,7 +369,7 @@ priv fn buttons_view(m: Option<tgproto.tl.enums.ReplyMarkup>) -> Vec<Vec<VButton
 }
 
 priv fn empty_media(t: str) -> VMedia {
-    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "", poll: .None, site: "", title: "", description: "" }
+    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "", poll: .None, site: "", title: "", description: "", waveform: "" }
 }
 
 /// A point on the map: `label` holds "lat,long"; `duration` is a live location's period in seconds.
@@ -429,6 +432,7 @@ priv fn doc_view(d: tgproto.tl.enums.Document, voice: bool, round: bool) -> VMed
                 m.kind = if voice || v.voice { "voice" } else { "audio" }
                 m.duration = v.duration.to_i64()
                 if v.title is .Some(t) { m.label = t.clone() }
+                if v.waveform is .Some(w) { m.waveform = std.enc.hex_str(w) }
             }
             .DocumentAttributeSticker(v) => { m.kind = "sticker"; m.emoji = v.alt.clone() }
             .DocumentAttributeAnimated(_) => m.kind = "gif"

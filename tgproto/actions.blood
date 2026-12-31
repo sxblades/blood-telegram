@@ -737,9 +737,10 @@ pub fn gifs_json(data: [u8]) -> str fails { ApiError } {
 }
 
 /// A voice message from an uploaded recording.
-pub fn req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, mime: str, duration: i32, random_id: i64, reply_to: i32) -> Vec<u8> {
+pub fn req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, mime: str, duration: i32, random_id: i64, reply_to: i32, wave: [u8]) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
-    let attrs: Vec<tgproto.tl.enums.DocumentAttribute> = [tgproto.tl.enums.DocumentAttribute.DocumentAttributeAudio(tgproto.tl.types.DocumentAttributeAudio { voice: true, duration })]
+    let waveform: Option<Vec<u8>> = if wave.len() == 0 { .None } else { .Some(wave.to_vec()) }
+    let attrs: Vec<tgproto.tl.enums.DocumentAttribute> = [tgproto.tl.enums.DocumentAttribute.DocumentAttributeAudio(tgproto.tl.types.DocumentAttributeAudio { voice: true, duration, waveform })]
     let media = tgproto.tl.enums.InputMedia.InputMediaUploadedDocument(tgproto.tl.types.InputMediaUploadedDocument { file: input_file(file_id, parts, "voice", false), mime_type: mime.clone(), attributes: attrs })
     tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: "", random_id }.write(mut b)
     vec_of(move b)

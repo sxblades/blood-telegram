@@ -383,6 +383,9 @@ function msgHtml(m, first, last) {
   } else if (md?.type === 'doc' && (md.kind === 'gif' || md.kind === 'video' || md.kind === 'round')) {
     const ratio = md.w && md.h && md.kind !== 'round' ? `aspect-ratio:${md.w}/${md.h};width:${Math.min(md.w, 420)}px;max-width:100%` : '';
     body += `<span class="video ${md.kind === 'round' ? 'round' : ''} ${m.text ? '' : 'solo'}" data-id="${m.id}" style="${ratio}">${md.kind === 'gif' ? 'GIF' : `<span class="play">▶</span><span class="dur">${ui.duration(md.duration)} · ${ui.size(md.bytes)}</span>`}</span>`;
+  } else if (md?.type === 'doc' && md.kind === 'voice') {
+    const bars = ui.waveBars(ui.unpackWave(md.waveform), 40);
+    body += `<span class="voice" data-id="${m.id}"><button class="vplay" aria-label="${t('play')}">▶</button><span class="wave">${bars.map((v) => `<i style="height:${Math.max(2, Math.round(v / 31 * 26))}px"></i>`).join('')}</span><small class="vdur">${ui.duration(md.duration)}</small></span>`;
   } else if (md?.type === 'doc') {
     const icon = { voice: '🎤', audio: '🎵', video: '🎬', round: '⏺', gif: 'GIF', sticker: md.emoji || '🙂', file: '📄' }[md.kind] || '📄';
     const label = md.kind === 'file' ? (md.name || t('file')) : ui.mediaLabel(md);
@@ -439,6 +442,7 @@ function wireMsg(li) {
   for (const mm of li.querySelectorAll('.mention[data-peer], .mention[data-user], .mention[data-tag]')) mm.onclick = (e) => { if (st.selected) return; e.stopPropagation(); onMentionClick(mm); };
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
+  const vb = li.querySelector('.voice'); if (vb) wireVoice(id, vb);
   for (const b of li.querySelectorAll('.contact-card [data-open]')) b.onclick = (e) => { e.stopPropagation(); const ck = b.dataset.open; if (!peer(ck)) { toast(t('nothing')); return; } openChat(ck); };
   for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
   const rt = li.querySelector('.poll .retract'); if (rt) rt.onclick = () => castVote(id, []);
@@ -501,6 +505,51 @@ async function playVideo(id, box) {
     try { const b = await media.document(md); md._url = URL.createObjectURL(new Blob([b], { type: md.mime || 'video/mp4' })); } catch (err) { toast(err.message); return; }
   }
   box.innerHTML = `<video src="${md._url}" controls autoplay playsinline></video>`; box.onclick = null;
+}
+// Voice messages: play/pause, the waveform fills as it plays, a click on it seeks.
+let playing = null;
+function wireVoice(id, box) {
+  const btn = box.querySelector('.vplay'), wave = box.querySelector('.wave'), bars = [...wave.children], dur = box.querySelector('.vdur');
+  const md = cache(st.open).byId.get(id)?.media; if (!md) return;
+  const paint = (a) => { const f = a.duration ? a.currentTime / a.duration : 0; bars.forEach((b, i) => b.classList.toggle('on', i < Math.round(f * bars.length))); dur.textContent = ui.duration(Math.max(0, Math.round((a.duration || md.duration) - a.currentTime))); };
+  const load = async () => {
+    if (box._audio) return box._audio;
+    btn.textContent = '…';
+    const b = await media.document(md);
+    md._url ||= URL.createObjectURL(new Blob([b], { type: md.mime || 'audio/ogg' }));
+    const a = document.createElement('audio'); a.src = md._url; box._audio = a;
+    a.ontimeupdate = () => paint(a);
+    a.onended = () => { btn.textContent = '▶'; a.currentTime = 0; paint(a); dur.textContent = ui.duration(md.duration); if (playing === a) playing = null; };
+    a.onpause = () => { btn.textContent = '▶'; };
+    a.onplay = () => { btn.textContent = '❚❚'; };
+    return a;
+  };
+  btn.onclick = async (e) => {
+    e.stopPropagation();
+    try {
+      const a = await load();
+      if (!a.paused) { a.pause(); return; }
+      if (playing && playing !== a) playing.pause();
+      playing = a; btn.textContent = '❚❚'; await a.play?.();
+    } catch (err) { btn.textContent = '▶'; toast(err.message); }
+  };
+  wave.onclick = async (e) => {
+    e.stopPropagation();
+    try {
+      const a = await load(), r = wave.getBoundingClientRect(), f = r.width ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0;
+      a.currentTime = f * (a.duration || md.duration || 0); paint(a);
+    } catch (err) { toast(err.message); }
+  };
+}
+/// The recorded voice note's loudness in 100 steps of 0..31, for the waveform the server keeps.
+async function recordWave(blob) {
+  try {
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return new Uint8Array(0);
+    const ctx = new AC(), buf = await ctx.decodeAudioData(await blob.arrayBuffer()), ch = buf.getChannelData(0), n = 100, step = Math.max(1, Math.floor(ch.length / n));
+    const peaks = Array.from({ length: n }, (_, i) => { let m = 0; for (let j = i * step; j < Math.min(ch.length, (i + 1) * step); j++) m = Math.max(m, Math.abs(ch[j])); return m; });
+    const top = Math.max(...peaks) || 1; ctx.close?.();
+    return ui.packWave(peaks.map((p) => Math.round(p / top * 31)));
+  } catch { return new Uint8Array(0); }
 }
 // Voice and music play in place; other files are saved.
 async function openDoc(id, btn) {
@@ -1337,7 +1386,7 @@ async function toggleRecording() {
     const mime = (recorder.mimeType || type || 'audio/ogg').split(';')[0];
     const blob = new Blob(chunks, { type: mime });
     const bytes = new Uint8Array(await (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer()));
-    try { applyEvents(await tg.sendVoice(core, s, peer(k) || { is_self: true }, bytes, { mime, duration: (Date.now() - started) / 1000, replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
+    try { applyEvents(await tg.sendVoice(core, s, peer(k) || { is_self: true }, bytes, { mime, duration: (Date.now() - started) / 1000, replyTo: st.reply || 0, waveform: await recordWave(blob) })); st.reply = null; showBar(); } catch (err) { toast(err.message); }
   };
   recorder.start();
   $('mic').classList.add('rec'); $('text').placeholder = t('recording');

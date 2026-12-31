@@ -75,7 +75,7 @@ export class FakeWorld {
         { id: 20, from: 'u43', date: BASE + 20, media: this.docX(4001n, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😀', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) },
         { id: 21, from: 'u43', date: BASE + 21, media: this.docX(4002n, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]) },
         { id: 22, from: 'u43', date: BASE + 22, text: 'видео', media: this.docX(4003n, 'video/mp4', [{ _: 'documentAttributeVideo', duration: 12, w: 640, h: 360 }], [{ _: 'photoSize', type: 'm', w: 320, h: 180, size: 3002 }]) },
-        { id: 23, from: 'u43', date: BASE + 23, media: { ...this.docX(4004n, 'audio/ogg', [{ _: 'documentAttributeAudio', voice: true, duration: 3 }]), voice: true } },
+        { id: 23, from: 'u43', date: BASE + 23, media: { ...this.docX(4004n, 'audio/ogg', [{ _: 'documentAttributeAudio', voice: true, duration: 3, waveform: Buffer.from('a0fc28920f', 'hex') }]), voice: true } },
         { id: 24, from: 'u43', date: BASE + 24, grouped: 5555n, media: this.photoMedia(4005n) },
         { id: 25, from: 'u43', date: BASE + 24, grouped: 5555n, text: 'альбом', media: this.photoMedia(4006n) },
       ], unread: 0 }],

@@ -284,6 +284,23 @@ export function serviceText(text) {
   const ttl = /^set messages to auto-delete after (\d+)s$/.exec(text);
   return ttl ? `set messages to auto-delete after ${ttlLabel(Number(ttl[1]))}` : text;
 }
+/// Voice waveforms as Telegram packs them: 5-bit samples (0..31), little-endian bit order.
+export function unpackWave(hex) {
+  if (!hex) return [];
+  const b = new Uint8Array(hex.match(/../g).map((x) => parseInt(x, 16))), n = Math.floor(b.length * 8 / 5), out = [];
+  for (let i = 0; i < n; i++) { const bit = i * 5, j = bit >> 3, v = (b[j] | ((b[j + 1] || 0) << 8)) >> (bit & 7); out.push(v & 31); }
+  return out;
+}
+export function packWave(samples) {
+  const b = new Uint8Array(Math.ceil(samples.length * 5 / 8));
+  samples.forEach((v, i) => { const bit = i * 5, j = bit >> 3, x = (Math.max(0, Math.min(31, v | 0)) << (bit & 7)); b[j] |= x & 255; if (j + 1 < b.length) b[j + 1] |= x >> 8; });
+  return b;
+}
+/// Resamples a waveform to `n` bars (peaks), for drawing.
+export function waveBars(samples, n) {
+  if (!samples.length) return new Array(n).fill(2);
+  return Array.from({ length: n }, (_, i) => { const a = Math.floor(i * samples.length / n), z = Math.max(a + 1, Math.floor((i + 1) * samples.length / n)); return Math.max(...samples.slice(a, z)); });
+}
 export const previewText = (m) => m ? (m.service ? serviceText(m.service) : [mediaLabel(m.media), m.text].filter(Boolean).join(m.text && m.media ? ', ' : '')) : '';
 export const QUICK_REACTIONS = ['👍', '❤', '🔥', '😂', '😮', '😢', '🙏', '👎'];
 export const EMOJI = '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😮 😯 😲 😳 🥺 😢 😭 😤 😠 😡 🤯 😱 😨 😰 😥 😓 🤤 😴 🥱 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤠 🥳 😎 🤓 🧐 👍 👎 👌 ✌ 🤞 🤟 🤘 👋 👏 🙌 🙏 💪 ❤ 🧡 💛 💚 💙 💜 🖤 💔 💯 🔥 ⭐ ✨ 🎉 🎁 ✅ ❌ ⚡ 💡 📌 🚀'.split(' ');

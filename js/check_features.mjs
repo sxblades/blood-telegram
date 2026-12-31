@@ -234,9 +234,9 @@ check('mark as unread', (await tg.dialogs(core, s3)).dialogs.find((x) => x.peer 
 const gifs = await tg.savedGifs(core, s3);
 check('saved GIFs', gifs.length === 1 && gifs[0].kind === 'gif');
 const voiceBytes = new TextEncoder().encode('OggS-voice-bytes');
-const vo = await tg.sendVoice(core, s3, linus, voiceBytes, { mime: 'audio/ogg', duration: 4 });
+const vo = await tg.sendVoice(core, s3, linus, voiceBytes, { mime: 'audio/ogg', duration: 4, waveform: Uint8Array.from(Buffer.from('a0fc28920f', 'hex')) });
 const vm = vo.events.find((e) => e.kind === 'new')?.msg.media;
-check('voice message sent with its length', vm?.kind === 'voice' && vm.duration === 4 && Buffer.from(w.lastUpload).equals(Buffer.from(voiceBytes)));
+check('voice message sent with its length and waveform', vm?.kind === 'voice' && vm.waveform === 'a0fc28920f' && vm.duration === 4 && Buffer.from(w.lastUpload).equals(Buffer.from(voiceBytes)));
 const newG = (await tg.dialogs(core, s3)).peers.find((p) => p.name === 'Новая группа');
 await tg.deleteChat(core, s3, newG);
 check('leave a group', !(await tg.dialogs(core, s3)).dialogs.some((x) => x.peer === newG.key));

@@ -565,8 +565,8 @@ pub fn tg_gifs_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 }
 
 @export("tg_req_send_voice")
-pub fn tg_req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, mime: [u8], duration: i32, random_id: i64, reply_to: i32, mut out: [u8]) -> i32 {
-    put_out(req_send_voice(kind, id, access_hash, file_id, parts, utf8(mime), duration, random_id, reply_to), mut out)
+pub fn tg_req_send_voice(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, mime: [u8], duration: i32, random_id: i64, reply_to: i32, wave: [u8], mut out: [u8]) -> i32 {
+    put_out(req_send_voice(kind, id, access_hash, file_id, parts, utf8(mime), duration, random_id, reply_to, wave), mut out)
 }
 
 @export("tg_req_get_privacy")

@@ -379,14 +379,15 @@ export async function sendContact(core, s, peer, { phone, first, last = '' }, { 
   const rid = randomId();
   return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_contact(...peerArgs(peer), ...putStr(core, phone), ...putStr(core, first), ...putStr(core, last), rid, replyTo, a, b), 1024))) };
 }
-export async function sendVoice(core, s, peer, bytes, { mime = 'audio/ogg', duration = 0, replyTo = 0 } = {}) {
+/// waveform: 5-bit packed samples (ui.packWave), or empty.
+export async function sendVoice(core, s, peer, bytes, { mime = 'audio/ogg', duration = 0, replyTo = 0, waveform = new Uint8Array(0) } = {}) {
   const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART));
   for (let i = 0; i < parts; i++) {
     const chunk = bytes.subarray(i * PART, (i + 1) * PART);
     await s.invoke(build(core, (a, b) => core.e.tg_req_save_file_part(fileId, i, 0, ...core.put(chunk), a, b), chunk.length + 64));
   }
   const rid = randomId();
-  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_voice(...peerArgs(peer), fileId, parts, ...putStr(core, mime), Math.round(duration), rid, replyTo, a, b)))) };
+  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_voice(...peerArgs(peer), fileId, parts, ...putStr(core, mime), Math.round(duration), rid, replyTo, ...core.put(waveform), a, b)))) };
 }
 
 
