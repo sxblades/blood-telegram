@@ -4,7 +4,7 @@
 // Usage: node check_login.mjs tgproto.wasm
 import fs from 'node:fs';
 import { loadCore } from './tgclient.mjs';
-import { login, openDc, dialogs, sendText } from './tgflow.mjs';
+import { login, openDc, dialogs, sendText, history, newMessages, peerKey } from './tgflow.mjs';
 import { FakeDC } from './fake_dc.mjs';
 
 const dc = new FakeDC();
@@ -24,11 +24,18 @@ core = await fake();
 const { s } = await openDc({ core, ...opts, dc: r.dc, apiId: 12345, authKey: savedKey });
 const list = await dialogs(core, s);
 console.log('dialogs:', list.map((d) => `${d.title}: ${d.last} (${d.unread} unread)`).join('; '));
+const hist = await history(core, s, list[0]);
+console.log('history:', hist.map((m) => `${m.out ? 'me' : m.fromName || m.from}: ${m.text}`).join(' | '));
 await sendText(core, s, { kind: 'self' }, 'Привет из Blood');
+// An updateShortMessage as the server would push it.
+const upd = Buffer.concat([Buffer.from([0xf8, 0xc7, 0x3b, 0x31]), Buffer.alloc(4), Buffer.from([9, 0, 0, 0]), Buffer.from([42, 0, 0, 0, 0, 0, 0, 0]), Buffer.from([3, 0x68, 0x65, 0x79]), Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 0x50, 0x5a, 0x55, 0x69])]);
+const live = newMessages(core, upd);
+console.log('pushed update:', JSON.stringify(live));
 s.close();
 
 console.log('server saw:', dc.log.join(' -> '));
-const ok = r.dc === 4 && r.user.startsWith('user\t777000\tAda') && list.length === 1 && list[0].title === 'Grace' && list[0].last === 'Привет из Blood'
+const ok = hist.length === 2 && hist[0].out && hist[1].fromName === 'Grace' && hist[1].text === 'Привет из Blood' && peerKey(list[0]) === 'u42'
+  && live.length === 1 && live[0].peer === 'u42' && live[0].text === 'hey' && r.dc === 4 && r.user.startsWith('user\t777000\tAda') && list.length === 1 && list[0].title === 'Grace' && list[0].last === 'Привет из Blood'
   && dc.sent.length === 1 && dc.sent[0][1] === 'Привет из Blood' && dc.log.includes('PHONE_MIGRATE') && dc.log.includes('checkPassword') && dc.apiId === 12345;
 console.log(ok ? 'LOGIN FLOW OK' : 'LOGIN FLOW FAIL');
 process.exit(ok ? 0 : 1);

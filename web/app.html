@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blood-telegram</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="scan"></div>
+
+<section id="login" class="screen" hidden>
+  <div class="card frame">
+    <h1>blood<span>/</span>telegram</h1>
+    <p class="muted">MTProto core in Blood, running as WebAssembly in this tab.</p>
+    <form id="f-api" class="step">
+      <label>api_id <input name="apiId" inputmode="numeric" autocomplete="off" required></label>
+      <label>api_hash <input name="apiHash" autocomplete="off" required></label>
+      <p class="hint">Your own, from my.telegram.org → API development tools. Kept in this browser only.</p>
+      <button>Continue</button>
+    </form>
+    <form id="f-ask" class="step" hidden>
+      <label id="ask-label"><span></span><input name="v" autocomplete="off" required></label>
+      <button>Next</button>
+    </form>
+    <pre id="login-log" class="log"></pre>
+  </div>
+</section>
+
+<section id="main" class="screen" hidden>
+  <aside id="side">
+    <header class="bar"><b>Chats</b><button id="logout" class="ghost" title="Forget the session in this browser">log out</button></header>
+    <ul id="chats"></ul>
+    <footer id="stat" class="muted"></footer>
+  </aside>
+  <main id="chat">
+    <header class="bar"><b id="title">Pick a chat</b><span id="sub" class="muted"></span></header>
+    <ol id="msgs"></ol>
+    <form id="composer" hidden>
+      <textarea id="text" rows="1" placeholder="Message"></textarea>
+      <button>Send</button>
+    </form>
+  </main>
+</section>
+
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

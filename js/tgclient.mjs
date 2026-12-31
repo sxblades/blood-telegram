@@ -18,7 +18,7 @@ export async function loadCore(wasmBytes) {
   return { e, mem, put, out, keep, get, release, errBuf, errText };
 }
 
-export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, log = () => {} }) {
+export async function connect({ core, WebSocket, url, dc, testDc = false, extraPrime = new Uint8Array(0), authKey: savedKey = null, onUpdate = null, log = () => {} }) {
   const { e, put, out, keep, get, release, errBuf, errText, mem } = core;
   const ws = new WebSocket(url, 'binary');
   ws.binaryType = 'arraybuffer';
@@ -107,7 +107,7 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
         const data = ev.slice(off + 21, off + 21 + len); off += 21 + len;
         if (kind === 1) { const w = waiting.get(a); waiting.delete(a); if (w) w.ok(data); }
         else if (kind === 2) { const w = waiting.get(a); waiting.delete(a); const err = new Error(new TextDecoder().decode(data)); err.code = Number(b); if (w) w.fail(err); }
-        else if (kind === 3) updates.push(data);
+        else if (kind === 3) { if (onUpdate) onUpdate(data); else updates.push(data); }
         else if (kind === 4) { const w = waiting.get(a); waiting.delete(a); if (w) w.ok(b); }
         else if (kind === 5) log('new_session_created');
         else if (kind === 6) sendPacket(data);

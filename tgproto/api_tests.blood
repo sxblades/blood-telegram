@@ -43,3 +43,33 @@ test "send message to saved messages" {
     let b = req_send_message(0, 0, 0, "test", 5)
     assert std.bytes.load_u32_le(b, 0) == 0xfe05dc9a || b.len() > 8
 }
+
+test "history text with sender names and media" {
+    let peer = tgproto.tl.enums.Peer.PeerChat(tgproto.tl.types.PeerChat { chat_id: 5 })
+    let m1 = tgproto.tl.enums.Message.Message(tgproto.tl.types.Message {
+        id: 11
+        peer_id: peer.clone()
+        from_id: .Some(tgproto.tl.enums.Peer.PeerUser(tgproto.tl.types.PeerUser { user_id: 42 }))
+        date: 100
+        message: "line\nbreak"
+    })
+    let m2 = tgproto.tl.enums.Message.Message(tgproto.tl.types.Message {
+        out: true
+        id: 10
+        peer_id: peer
+        date: 90
+        message: ""
+        media: .Some(tgproto.tl.enums.MessageMedia.MessageMediaUnsupported(tgproto.tl.types.MessageMediaUnsupported {}))
+    })
+    let user = tgproto.tl.enums.User.User(tgproto.tl.types.User { id: 42, first_name: .Some("Ada") })
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.types.MessagesMessages { messages: [m1, m2], topics: [], chats: [], users: [user] }.write(mut b)
+    let t = history_text(b.view_of())?
+    assert t == "msg\tc5\t11\t0\t100\tu42\tAda\tline break\nmsg\tc5\t10\t1\t90\tc5\t\t[media]\n"
+}
+
+test "updateShortMessage becomes a message line" {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.types.UpdateShortMessage { id: 3, user_id: 42, message: "hey", pts: 1, pts_count: 1, date: 77 }.write(mut b)
+    assert updates_text(b.view_of()) == "msg\tu42\t3\t0\t77\tu42\t\they\n"
+}

@@ -1,0 +1,122 @@
+// Browser UI for blood-telegram. Every MTProto step runs in tgproto.wasm (Blood);
+// this file only draws, keeps the session in localStorage and owns the WebSocket.
+import { loadCore } from '../js/tgclient.mjs';
+import { login, openDc, dialogs, history, sendText, newMessages, peerKey } from '../js/tgflow.mjs';
+
+const KEY = 'blood-telegram:session', API = 'blood-telegram:api';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const time = (d) => new Date(d * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+
+// Test seam: js/check_app.mjs sets this to run the page against FakeDC. Unset in a real browser.
+const T = globalThis.__bloodTest || {};
+const WS = T.WebSocket || globalThis.WebSocket;
+const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
+
+let core, s, chats = [], open = null;
+
+async function boot() {
+  core = T.core ? await T.core() : await loadCore(await (await fetch('../tgproto.wasm')).arrayBuffer());
+  const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if (saved) return start(saved).catch((err) => { console.error(err); showLogin('Saved session failed: ' + err.message); });
+  showLogin();
+}
+
+// ---------- sign-in ----------
+function showLogin(msg = '') {
+  $('main').hidden = true; $('login').hidden = false;
+  const log = (m) => { $('login-log').textContent += m + '\n'; };
+  if (msg) log(msg);
+  const api = JSON.parse(localStorage.getItem(API) || 'null');
+  const fApi = $('f-api'), fAsk = $('f-ask');
+  if (api) { fApi.elements.apiId.value = api.apiId; fApi.elements.apiHash.value = api.apiHash; }
+  fApi.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const apiId = Number(fApi.elements.apiId.value.trim()), apiHash = fApi.elements.apiHash.value.trim();
+    localStorage.setItem(API, JSON.stringify({ apiId, apiHash }));
+    fApi.hidden = true;
+    const labels = { phone: 'Phone number (international format)', code: 'Code from Telegram', password: '2FA password' };
+    const ask = (kind, how) => new Promise((ok) => {
+      fAsk.hidden = false; $('ask-label').firstElementChild.textContent = labels[kind] + (how ? ` (sent via ${how})` : '');
+      fAsk.elements.v.type = kind === 'password' ? 'password' : 'text'; fAsk.elements.v.value = ''; fAsk.elements.v.focus();
+      fAsk.onsubmit = (e2) => { e2.preventDefault(); fAsk.hidden = true; ok(fAsk.elements.v.value); };
+    });
+    try {
+      const r = await login({ core, WebSocket: WS, ...net, apiId, apiHash, ask, log });
+      const st = { dc: r.dc, apiId, authKey: hex(r.s.authKey) };
+      localStorage.setItem(KEY, JSON.stringify(st));
+      const [, , first, last] = r.user.split('\t');
+      log(`signed in as ${first} ${last}`);
+      r.s.close();
+      await start(st);
+    } catch (err) { log('error: ' + err.message); fApi.hidden = false; }
+  };
+}
+
+// ---------- main view ----------
+async function start(st) {
+  const { s: sess } = await openDc({ core, WebSocket: WS, ...net, dc: st.dc, apiId: st.apiId, authKey: unhex(st.authKey), onUpdate, log: (m) => console.log(m) });
+  s = sess;
+  $('login').hidden = true; $('main').hidden = false;
+  $('logout').onclick = () => { localStorage.removeItem(KEY); s.close(); location.reload(); };
+  await loadChats();
+}
+
+async function loadChats() {
+  const t = performance.now();
+  chats = await dialogs(core, s, 50);
+  $('stat').textContent = `${chats.length} chats · request + Blood decode ${(performance.now() - t).toFixed(0)} ms`;
+  drawChats();
+}
+
+function drawChats() {
+  $('chats').innerHTML = chats.map((d, i) => `<li data-i="${i}" class="${open && peerKey(open) === peerKey(d) ? 'on' : ''}">
+    <span class="t">${esc(d.title || '[' + d.kind + ' ' + d.id + ']')}</span>${d.unread ? `<span class="u">${d.unread}</span>` : '<span></span>'}
+    <span class="l">${esc(d.last || '')}</span></li>`).join('');
+  for (const li of $('chats').children) li.onclick = () => openChat(chats[Number(li.dataset.i)]);
+}
+
+async function openChat(d) {
+  open = d; d.unread = 0; drawChats();
+  $('main').classList.add('open');
+  $('title').textContent = d.title || d.kind; $('sub').textContent = d.kind;
+  $('msgs').innerHTML = '<li class="muted">loading…</li>';
+  $('composer').hidden = false; $('text').focus();
+  const t = performance.now();
+  const list = await history(core, s, d, 50);
+  $('sub').textContent = `${d.kind} · ${list.length} messages in ${(performance.now() - t).toFixed(0)} ms`;
+  $('msgs').innerHTML = '';
+  for (const m of list.reverse()) drawMsg(m);
+}
+
+function drawMsg(m) {
+  const li = document.createElement('li');
+  if (m.out) li.className = 'out';
+  const who = !m.out && open && open.kind !== 'user' && m.fromName ? `<span class="who">${esc(m.fromName)}</span>` : '';
+  li.innerHTML = `${who}${esc(m.text)}<span class="time">${time(m.date)}</span>`;
+  $('msgs').appendChild(li);
+  li.scrollIntoView?.({ block: 'end' });
+}
+
+function onUpdate(data) {
+  for (const m of newMessages(core, data)) {
+    const d = chats.find((c) => peerKey(c) === m.peer);
+    if (d) { d.last = m.text; if (!(open && peerKey(open) === m.peer) && !m.out) d.unread++; chats = [d, ...chats.filter((c) => c !== d)]; }
+    if (open && peerKey(open) === m.peer) drawMsg(m);
+  }
+  drawChats();
+}
+
+$('composer').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const text = $('text').value.trim(); if (!text || !open) return;
+  $('text').value = '';
+  drawMsg({ out: true, text, date: Date.now() / 1000 });
+  try { await sendText(core, s, open, text); open.last = text; drawChats(); }
+  catch (err) { drawMsg({ out: false, text: 'not sent: ' + err.message, date: Date.now() / 1000 }); }
+};
+$('text').onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); $('composer').requestSubmit(); } };
+
+T.done = boot();

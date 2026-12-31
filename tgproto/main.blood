@@ -305,6 +305,20 @@ pub fn tg_dialogs_text(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     put_out(std.bytes.of_str(t), mut out)
 }
 
+@export("tg_req_get_history")
+pub fn tg_req_get_history(kind: u32, id: i64, access_hash: i64, limit: i32, offset_id: i32, mut out: [u8]) -> i32 {
+    put_out(req_get_history(kind, id, access_hash, limit, offset_id), mut out)
+}
+
+@export("tg_history_text")
+pub fn tg_history_text(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = history_text(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_updates_text")
+pub fn tg_updates_text(data: [u8], mut out: [u8]) -> i32 { put_out(std.bytes.of_str(updates_text(data)), mut out) }
+
 @export("tg_req_send_message")
 pub fn tg_req_send_message(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, mut out: [u8]) -> i32 {
     put_out(req_send_message(kind, id, access_hash, utf8(text), random_id), mut out)

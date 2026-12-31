@@ -28,6 +28,8 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `js/check_login.mjs` — offline test of the whole sign-in flow against the fake DC; `js/check_srp.mjs` — 2FA proof vs an independent implementation
 - `js/live_ping.mjs` — live run against Telegram (no account): `node js/live_ping.mjs 2`
 - `web/index.html` — the same in a browser (serve the repo root, open /web/)
+- `web/app.html` + `app.mjs` + `app.css` — the web client: sign-in (your own api_id/api_hash, phone, code, 2FA), chat list, history, sending, incoming messages live; the session stays in this browser's localStorage
+- `js/check_app.mjs` — offline test of the web client in jsdom against the fake DC (sign-in, chats, history, send, pushed message, reload, log out)
 - `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
@@ -37,12 +39,21 @@ cd tgproto && blood test
 blood build --target wasm32-unknown-unknown --emit cdylib -o "$PWD/../tgproto.wasm"   # -o must be absolute
 cd .. && node js/check_crypto.mjs tgproto.wasm && node js/mock_dc.mjs tgproto.wasm && node js/check_client.mjs tgproto.wasm \
   && node js/check_srp.mjs tgproto.wasm && node js/check_login.mjs tgproto.wasm
+node js/check_app.mjs tgproto.wasm /path/to/node_modules   # any node_modules with jsdom
 node js/live_ping.mjs 2        # needs network access to *.web.telegram.org
 # behind an HTTPS proxy (HTTPS_PROXY set): NODE_USE_ENV_PROXY=1 node js/live_ping.mjs 2
 ```
 
+## Run the web client
+```sh
+python3 -m http.server 8080      # in the repo root
+# open http://localhost:8080/web/app.html
+```
+The page asks for your own api_id and api_hash (my.telegram.org → API development tools), then phone, code and 2FA password. All of it stays in the browser.
+
 ## Next
-1. Web UI shell on top of tgflow.mjs (chat list, history, composer), updates handling
+1. Older history on scroll, media placeholders → thumbnails, read marks, reconnect after network loss
+2. Move the remaining JS glue (session loop, tgflow) into Blood where it pays off
 
 The session file gives full access to the account, and none of this crypto has been audited: use a test account first.
 

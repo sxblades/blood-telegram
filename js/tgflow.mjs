@@ -26,8 +26,8 @@ export function initWrap(core, apiId, query) {
 }
 
 /// Opens a session on `dc` (reusing a saved auth key when given) and sends the first request through initConnection.
-export async function openDc({ core, WebSocket, dc, apiId, authKey = null, urlFor = dcUrl, extraPrime, log }) {
-  const s = await connect({ core, WebSocket, url: urlFor(dc), dc, authKey, extraPrime, log });
+export async function openDc({ core, WebSocket, dc, apiId, authKey = null, urlFor = dcUrl, extraPrime, onUpdate, log }) {
+  const s = await connect({ core, WebSocket, url: urlFor(dc), dc, authKey, extraPrime, onUpdate, log });
   const cfg = await s.invoke(initWrap(core, apiId, build(core, (a, b) => core.e.tg_req_get_config(a, b))));
   log?.(`initConnection ok on DC${dc} (config ${cfg.length} bytes)`);
   return { s, dc };
@@ -80,4 +80,30 @@ export async function sendText(core, s, { kind = 'self', id = 0n, accessHash = 0
   const rid = new DataView(rnd(8).buffer).getBigInt64(0, true);
   const { e, put } = core;
   return s.invoke(build(core, (a, b) => e.tg_req_send_message(k, BigInt(id), BigInt(accessHash), ...put(enc.encode(message)), rid, a, b)));
+}
+
+const KIND = { self: 0, user: 1, chat: 2, channel: 3 };
+const PREFIX = { user: 'u', chat: 'c', channel: 'h' };
+export const peerKey = (d) => PREFIX[d.kind] + d.id;
+
+function parseMessages(t) {
+  return t.split('\n').filter(Boolean).map((l) => {
+    const [, peer, id, out, date, from, fromName, ...rest] = l.split('\t');
+    return { peer, id: Number(id), out: out === '1', date: Number(date), from, fromName, text: rest.join('\t') };
+  });
+}
+
+/// Newest messages first.
+export async function history(core, s, d, limit = 50, offsetId = 0) {
+  const { e } = core;
+  const res = await s.invoke(build(core, (a, b) => e.tg_req_get_history(KIND[d.kind], BigInt(d.id), BigInt(d.accessHash), limit, offsetId, a, b)));
+  return parseMessages(text(core, e.tg_history_text, res));
+}
+
+/// New messages inside an update pushed by the server (same shape as history()).
+export function newMessages(core, data) {
+  const o = core.out(Math.max(4096, data.length * 2));
+  const n = core.e.tg_updates_text(...core.put(data), ...o);
+  const t = n > 0 ? dec.decode(core.get(o, n)) : ''; core.release();
+  return parseMessages(t);
 }

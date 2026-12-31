@@ -68,8 +68,16 @@ export class FakeDC {
         const dialog = Buffer.concat([u32(0xfc89f7f3), u32(0), u32(0x59511722), i64(42n), u32(7), u32(0), u32(0), u32(2), u32(0), u32(0), u32(0), u32(0x99622c0c), u32(0)]);
         const message = Buffer.concat([u32(0xf901a47e), u32(0), u32(0), u32(7), u32(0x59511722), i64(42n), u32(1767150000), tlBytes(Buffer.from('Привет из Blood'))]);
         return { result: Buffer.concat([u32(0x2dfdd993), u32(0), u32(0x1cb5c415), u32(1), dialog, u32(0x1cb5c415), u32(1), message, u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }
+      case 0x4423e6c5: { // messages.getHistory -> two messages from Grace
+        this.log.push('getHistory');
+        const user = Buffer.concat([u32(0xb1b8cc83), u32(1 | 2), u32(0), i64(42n), i64(99n), tlBytes(Buffer.from('Grace'))]);
+        const msg = (id, out, t) => Buffer.concat([u32(0xf901a47e), u32((out ? 2 : 0) | (out ? 0 : 1 << 8)), u32(0), u32(id), ...(out ? [] : [u32(0x59511722), i64(42n)]), u32(0x59511722), i64(42n), u32(1767150000 + id), tlBytes(Buffer.from(t))]);
+        return { result: Buffer.concat([u32(0x1d73e7ea), u32(0x1cb5c415), u32(2), msg(8, true, 'и тебе привет'), msg(7, false, 'Привет из Blood'), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(0), u32(0x1cb5c415), u32(1), user]) }; }
       case 0xfef48f62: { // messages.sendMessage
-        r.u32(); const peer = r.u32(); const text = r.bytes().toString(); this.sent.push([peer, text]); this.log.push('sendMessage');
+        r.u32(); const peer = r.u32(); const extra = { 0x7da07ec9: 0, 0xdde8a54c: 16, 0x35a95cb9: 8, 0x27bcbbfc: 16 }[peer];
+        if (extra === undefined) throw new Error('fake DC: unknown InputPeer ' + peer.toString(16));
+        const peerId = extra ? r.i64() : 0n; if (extra === 16) r.i64();
+        const text = r.bytes().toString(); this.sent.push([peer, text, peerId]); this.log.push('sendMessage');
         return { result: Buffer.concat([u32(0x9015e101), u32(2), u32(8), u32(1), u32(1), u32(1767150001)]) }; }
     }
     throw new Error('fake DC: unexpected request 0x' + id.toString(16));
@@ -111,7 +119,7 @@ export class FakeDC {
         this.buf = Buffer.concat([this.buf, this.c2s.update(data)]);
         while (this.buf.length >= 4) { const n = this.buf.readUInt32LE(0); if (this.buf.length < 4 + n) break;
           const pkt = this.buf.subarray(4, 4 + n); this.buf = this.buf.subarray(4 + n);
-          const reply = dc.handle(pkt); if (reply) this.reply(reply); }
+          dc.lastSocket = this; const reply = dc.handle(pkt); if (reply) this.reply(reply); }
       }
       reply(payload) { const framed = this.s2c.update(Buffer.concat([u32(payload.length), payload]));
         // Split the reply across two WebSocket messages to exercise reassembly.
@@ -177,7 +185,16 @@ export class FakeDC {
         : Buffer.concat([u32(0x3072cfa1), tlBytes(zlib.gzipSync(ans.result))]);
       container = Buffer.concat([u32(0x73f1f8dc), u32(1), item(Buffer.concat([u32(0xf35c6d01), i64(reqMsgId), payload]), 3)]);
     }
-    let plainText = Buffer.concat([salt, sessionId, i64(((BigInt(Date.now()) << 32n) / 1000n) | 1n), u32(3), u32(container.length), container]);
+    this.last = { ak, salt, sessionId: Buffer.from(sessionId) };
+    return this.seal(ak, salt, sessionId, container, ((BigInt(Date.now()) << 32n) / 1000n) | 1n, 3);
+  }
+  // Server-initiated message (an update) to the session that spoke last, as Telegram pushes them.
+  push(body) {
+    const { ak, salt, sessionId } = this.last;
+    this.lastSocket.reply(this.seal(ak, salt, sessionId, body, ((BigInt(Date.now()) << 32n) / 1000n) | (serverMsgId++ << 2n) | 1n, 4));
+  }
+  seal(ak, salt, sessionId, container, msgId, seq) {
+    let plainText = Buffer.concat([salt, sessionId, i64(msgId), u32(seq), u32(container.length), container]);
     plainText = Buffer.concat([plainText, rnd(12 + (16 - (plainText.length + 12) % 16) % 16)]);
     const smk = sha256(ak.subarray(96, 128), plainText).subarray(8, 24);
     const SA = sha256(smk, ak.subarray(8, 44)), SB = sha256(ak.subarray(48, 84), smk);
