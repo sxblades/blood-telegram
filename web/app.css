@@ -142,8 +142,14 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
 .ctx { position: fixed; }
 .ctx .react { display: flex; gap: 2px; padding: 2px 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .ctx .react button { padding: 4px; font-size: 22px; border-radius: 50%; }
-.emoji { bottom: 70px; left: max(12px, calc(50% - 380px)); grid-template-columns: repeat(10, 34px); max-height: 260px; overflow-y: auto; }
-.emoji button { padding: 4px; font-size: 22px; justify-content: center; }
+.emoji { bottom: 70px; left: max(12px, calc(50% - 380px)); width: 380px; max-width: calc(100% - 24px); }
+.emoji .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.emoji .tabs button { flex: 1; justify-content: center; padding: 6px; } .emoji .tabs button.on { color: var(--accent); }
+.emoji .grid { display: grid; grid-template-columns: repeat(auto-fill, 34px); max-height: 260px; overflow-y: auto; }
+.emoji .grid button { padding: 4px; font-size: 22px; justify-content: center; }
+.emoji .stickers { grid-template-columns: repeat(auto-fill, 72px); } .emoji .stickers button { width: 72px; height: 72px; padding: 2px; font-size: 32px; }
+.emoji .stickers img { width: 100%; height: 100%; object-fit: contain; }
+.emoji .set-title { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 4px; }
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 30; display: grid; place-items: center; padding: 16px; }
 .sheet { background: var(--side); border-radius: 14px; width: min(420px, 100%); max-height: 80vh; overflow: auto; padding: 16px; display: grid; gap: 10px; }
 .sheet h3 { margin: 0; } .sheet .actions { display: flex; justify-content: flex-end; gap: 8px; }
@@ -202,3 +208,16 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .album.solo { margin-bottom: -6px; border-radius: 15px; }
 .album .photo { margin: 0; border-radius: 0; min-width: 0; aspect-ratio: 1 / 1 !important; width: auto !important; }
 .album .photo:first-child:nth-last-child(odd) { grid-column: span 2; aspect-ratio: 2 / 1 !important; }
+
+/* new chat button, polls, member lists */
+.fab.new { right: 16px; bottom: 44px; left: auto; background: var(--accent); color: #fff; font-size: 20px; z-index: 5; position: absolute; }
+#new-menu { bottom: 96px; right: 16px; }
+.poll { display: grid; gap: 6px; min-width: 240px; margin: 2px 0 6px; }
+.poll .q { font-weight: 600; } .poll .kind { color: var(--muted); font-size: 13px; }
+.poll button.opt { text-align: left; border: 1px solid var(--accent); color: var(--accent); border-radius: 8px; padding: 6px 10px; }
+.poll .res { display: grid; grid-template-columns: 42px 1fr; gap: 2px 8px; align-items: center; font-size: 14px; }
+.poll .res .pc { font-weight: 600; text-align: right; } .poll .res .bar { grid-column: 2; height: 4px; border-radius: 2px; background: var(--accent); min-width: 4px; }
+.poll .res .mine::after { content: " ✓"; color: var(--accent); }
+.poll .total { color: var(--muted); font-size: 13px; } .poll .retract { color: var(--accent); font-size: 13px; justify-self: start; padding: 0; }
+.pick-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.pick-list .row { grid-template-columns: 54px 1fr auto; } .pick-list .row input { width: auto; }

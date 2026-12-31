@@ -219,6 +219,69 @@ export async function pinned(core, s, peer) {
   return r.messages[0] || null;
 }
 
+
+// ---------- polls, contacts, groups, members, stickers, profile photo ----------
+
+/// options: the chosen answers' option values (hex strings from the poll); none retracts the vote. Returns events.
+export async function vote(core, s, peer, msgId, options) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_vote(...peerArgs(peer), msgId, ...putStr(core, options.join(',')), a, b))));
+}
+
+/// { keys (contact peer keys), peers }.
+export async function contacts(core, s) {
+  return json(core, core.e.tg_contacts_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_contacts(a, b))));
+}
+
+/// A new basic group with these users, or a channel / supergroup: { keys: [new chat key], peers }.
+export async function createGroup(core, s, title, users) {
+  const ids = new Uint8Array(users.length * 16); const v = new DataView(ids.buffer);
+  users.forEach((u, i) => { v.setBigInt64(i * 16, BigInt(u.id), true); v.setBigInt64(i * 16 + 8, BigInt(u.access_hash || 0), true); });
+  const res = await s.invoke(build(core, (a, b) => core.e.tg_req_create_group(...putStr(core, title), ...core.put(ids), a, b)));
+  return createdOf(core, res);
+}
+export async function createChannel(core, s, title, about, broadcast) {
+  return createdOf(core, await s.invoke(build(core, (a, b) => core.e.tg_req_create_channel(...putStr(core, title), ...putStr(core, about), broadcast ? 1 : 0, a, b))));
+}
+function createdOf(core, data) {
+  const o = core.out(data.length * 6 + (1 << 16)); const n = core.e.tg_created_json(...core.put(data), ...o);
+  const t = dec.decode(core.get(o, n)); core.release(); return JSON.parse(t);
+}
+
+/// A group's or channel's description and members: { about, count, keys (member keys, up to 200), peers }.
+export async function fullChat(core, s, peer) {
+  const r = json(core, core.e.tg_full_chat_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_full_chat(...peerArgs(peer), a, b))));
+  if (peer.kind === 'channel' && !peer.broadcast) {
+    const m = json(core, core.e.tg_participants_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_participants(BigInt(peer.id), BigInt(peer.access_hash), 0, 200, a, b))));
+    r.keys = m.keys; r.peers.push(...m.peers); r.count = m.count || r.count;
+  }
+  return r;
+}
+
+/// Installed sticker sets: [{ id, access_hash, title, count }]; stickerSet() adds { stickers }.
+export async function stickerSets(core, s) {
+  return json(core, core.e.tg_sticker_sets_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_all_stickers(a, b))));
+}
+export async function stickerSet(core, s, set) {
+  return json(core, core.e.tg_sticker_set_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_sticker_set(BigInt(set.id), BigInt(set.access_hash), a, b))));
+}
+/// Sends a document the server already has, such as a sticker (doc: a media object from the views).
+export async function sendDocument(core, s, peer, doc, { replyTo = 0 } = {}) {
+  const rid = randomId();
+  const res = await s.invoke(build(core, (a, b) => core.e.tg_req_send_document(...peerArgs(peer), BigInt(doc.id), BigInt(doc.access_hash), ...core.put(hexBytes(doc.file_reference)), rid, replyTo, a, b)));
+  return { randomId: rid, ...events(core, res) };
+}
+
+/// Uploads a JPEG and makes it the profile picture.
+export async function setProfilePhoto(core, s, bytes, onProgress = () => {}) {
+  const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART));
+  for (let i = 0; i < parts; i++) {
+    const chunk = bytes.subarray(i * PART, (i + 1) * PART);
+    await s.invoke(build(core, (a, b) => core.e.tg_req_save_file_part(fileId, i, 0, ...core.put(chunk), a, b), chunk.length + 64));
+    onProgress(i + 1, parts);
+  }
+  await s.invoke(build(core, (a, b) => core.e.tg_req_upload_profile_photo(fileId, parts, ...putStr(core, 'avatar.jpg'), a, b)));
+}
+
 // ---------- files ----------
 
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));

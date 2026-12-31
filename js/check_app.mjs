@@ -52,7 +52,7 @@ check('main view replaces the sign-in screen', shown($('main')) && !shown($('log
 await until('archive row', () => row('Архив'));
 const names = $$('#chats .row .name').map((n) => n.textContent);
 check('chat list: archive row, then chats newest first', names[0].startsWith('Архив') && names[1].startsWith('Grace') && names.some((n) => n.startsWith('News')) && names.some((n) => n.startsWith('Избранное')));
-check('unread badges, muted badge grey, group preview with author', row('Grace').querySelector('.badge').textContent === '2' && row('News').querySelector('.badge.muted') && row('Team').querySelector('.sub').textContent.startsWith('Grace: Файл') === false && row('Team').querySelector('.sub').textContent.includes('report.pdf'));
+check('unread badges, muted badge grey, group preview with author', row('Grace').querySelector('.badge').textContent === '2' && row('News').querySelector('.badge.muted') && row('Team').querySelector('.sub').textContent.startsWith('Grace: Файл') === false && row('Team').querySelector('.sub').textContent.includes('Когда созвон'));
 await until('folders', () => $$('#folders button').length === 2);
 click($$('#folders button')[1]);
 check('folder "Work" shows only Team', $$('#chats .row').length === 1 && row('Team'));
@@ -114,7 +114,7 @@ await until('forwarded', () => world.dialogs.get('u1000').msgs.at(-1).fwd === 'u
 check('forward to Saved Messages', world.dialogs.get('u1000').msgs.at(-1).text === 'Привет из Blood');
 
 // a message pushed while another chat is open
-world.dialogs.get('c9').msgs.push({ id: 400, from: 'u43', text: 'новое в группе', date: 1767300000 });
+world.dialogs.get('c9').msgs.push({ id: world.newId('c9'), from: 'u43', text: 'новое в группе', date: 1767300000 });
 dc.push(encode({ _: 'updates', updates: [{ _: 'updateNewMessage', message: world.msgTL('c9', world.dialogs.get('c9').msgs.at(-1)), pts: 1, pts_count: 1 }], users: [world.userTL(43n)], chats: [world.chatTL('c9')], date: 1, seq: 0 }));
 await until('pushed', () => row('Team').querySelector('.sub').textContent.includes('новое в группе'));
 check('pushed message moves Team up with a badge', $$('#chats .row .name')[1].textContent.startsWith('Team') && row('Team').querySelector('.badge').textContent === '2');
@@ -165,6 +165,60 @@ await until('upload modal', () => !$('modal').hidden);
 click($('modal').querySelector('[data-x="ok"]'));
 await uploading; await until('uploaded', () => bubbles().some((b) => b.textContent.includes('data.bin')));
 check('file upload appears in the chat', Buffer.from(world.lastUpload).equals(Buffer.from([1, 2, 3, 4, 5])));
+
+// poll in Team: vote, then retract
+click(row('Team'));
+await until('team poll', () => $('msgs').querySelector('.poll'));
+click($$('#msgs .poll .opt').find((b) => b.textContent === 'Вечером'));
+await until('voted', () => $('msgs').querySelector('.poll .res'));
+check('vote shows results with my choice', $$('#msgs .poll .res').length === 2 && $('msgs').querySelector('.poll .mine').textContent === 'Вечером' && world.dialogs.get('c9').msgs.find((m) => m.id === 13).poll.chosen === 1);
+click($('msgs').querySelector('.poll .retract'));
+await until('retracted', () => $('msgs').querySelector('.poll .opt'));
+check('retract brings the answers back', world.dialogs.get('c9').msgs.find((m) => m.id === 13).poll.chosen === null);
+
+// group info with members
+await T.app.showInfo();
+await until('members', () => $$('#info .row').length === 3);
+check('group info lists about and members', $('info').textContent.includes('Рабочий чат') && $$('#info .row').some((r) => r.textContent.includes('Linus')));
+$('info').hidden = true;
+
+// sticker picker: send a sticker into Team
+click($('emoji-btn'));
+click($('emoji').querySelector('[data-tab="stickers"]'));
+await until('stickers', () => $$('#sticker-grid button img').length === 2);
+check('sticker picker shows the installed set', $('sticker-grid').textContent.includes('Котики'));
+click($$('#sticker-grid button')[0]);
+await until('sticker sent', () => bubbles().at(-1)?.classList.contains('sticker'));
+check('sticker sent from the picker', world.dialogs.get('c9').msgs.at(-1).media?.document?.id === 5001n);
+
+// new group with Grace
+const creating = T.app.newChat('group');
+await until('contacts', () => $$('#modal .row').length === 2);
+click($$('#modal .row').find((r) => r.textContent.includes('Grace')));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('title', () => $('nt-title'));
+$('nt-title').value = 'Проект Blood';
+click($('modal').querySelector('[data-x="ok"]'));
+await creating;
+await until('group opened', () => $('title').textContent === 'Проект Blood');
+check('new group created and opened', row('Проект Blood') && $$('#msgs .service').length === 1);
+
+// new message to a contact
+const msgTo = T.app.newChat('message');
+await until('contacts 2', () => $$('#modal .row').length === 2);
+click($$('#modal .row').find((r) => r.textContent.includes('Linus')));
+await msgTo;
+await until('linus opened', () => $('title').textContent === 'Linus');
+check('new message opens the chat with the contact', true);
+
+// profile photo
+await T.app.showSettings('main');
+const ph = $('ph-file');
+Object.defineProperty(ph, 'files', { configurable: true, value: [new w.File([new Uint8Array([0xff, 0xd8, 1, 2, 3])], 'me.jpg', { type: 'image/jpeg' })] });
+ph.dispatchEvent(new w.Event('change'));
+await until('photo set', () => world.profileUpload && $('settings').querySelector('.avatar.big img'));
+check('profile photo uploaded and shown in settings', Buffer.from(world.profileUpload).equals(Buffer.from([0xff, 0xd8, 1, 2, 3])));
+$('settings').hidden = true;
 
 // network drop: banner, reconnect and the messages that came meanwhile
 dc.dropAll();

@@ -51,6 +51,7 @@ export class FakeWorld {
         { id: 3, from: 'u43', service: { _: 'messageActionChatCreate', title: 'Team', users: [43n, 1000n] }, date: BASE + 3 },
         { id: 11, from: 'u43', text: 'привет команде', date: BASE + 11 * 60, entities: [bold(0, 6)] },
         { id: 12, from: 'u42', text: 'смотри файл', date: BASE + 12 * 60, media: this.docMedia(777n, 'report.pdf', 'application/pdf'), reply: 11 },
+        { id: 13, from: 'u43', date: BASE + 13 * 60, poll: { question: 'Когда созвон?', answers: ['Утром', 'Вечером'], votes: [1, 0], chosen: null } },
       ], unread: 1 }],
       ['h100', { msgs: [
         { id: 1, text: 'Новости дня', date: BASE + 100, views: 120 },
@@ -73,6 +74,8 @@ export class FakeWorld {
       { hash: 0n, current: true, device: 'Blood Web', platform: 'Web', system: 'Browser', app: 'blood-telegram 0.1', ip: '10.0.0.1', country: 'Ukraine' },
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
     ];
+    this.contactIds = [42n, 43n];
+    this.stickerDocs = [this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1500)]), homeDc, 5001n), this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1600)]), homeDc, 5002n)];
     this.uploads = new Map(); this.log = []; this.sent = []; this.pts = 1; this.ptsLog = [];
     this.dialogs.get('u42').msgs.find((m) => m.id === 7).pinned = true;
   }
@@ -89,6 +92,12 @@ export class FakeWorld {
       attributes: [{ _: 'documentAttributeFilename', file_name: name }] } };
   }
 
+  pollTL(p) {
+    const opt = (i) => Buffer.from([48 + i]);
+    return { _: 'messageMediaPoll', poll: { _: 'poll', id: 77n, question: { _: 'textWithEntities', text: p.question, entities: [] },
+      answers: p.answers.map((a, i) => ({ _: 'pollAnswer', text: { _: 'textWithEntities', text: a, entities: [] }, option: opt(i) })), hash: 0n },
+      results: { _: 'pollResults', results: p.answers.map((a, i) => ({ _: 'pollAnswerVoters', chosen: p.chosen === i, option: opt(i), voters: p.votes[i], recent_voters: [] })), total_voters: p.votes.reduce((x, y) => x + y, 0) } };
+  }
   docX(id, mime, attributes, thumbs) {
     const f = this.files.get(String(id));
     return { _: 'messageMediaDocument', document: { _: 'document', id, access_hash: 888n, file_reference: f.ref, date: BASE, mime_type: mime, size: BigInt(f.bytes.length), dc_id: f.dc,
@@ -112,7 +121,8 @@ export class FakeWorld {
     if (m.service) return { _: 'messageService', ...base, action: m.service };
     const reactions = m.reactions && Object.keys(m.reactions).length ? { reactions: { _: 'messageReactions', results: Object.entries(m.reactions).map(([e, n]) =>
       ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
-    return { _: 'message', ...base, message: m.text || '', ...(m.media ? { media: m.media } : {}), ...(m.entities ? { entities: m.entities } : {}),
+    const media = m.poll ? { media: this.pollTL(m.poll) } : m.media ? { media: m.media } : {};
+    return { _: 'message', ...base, message: m.text || '', ...media, ...(m.entities ? { entities: m.entities } : {}),
       ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
       ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.grouped ? { grouped_id: m.grouped } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
   }
@@ -196,6 +206,13 @@ export class FakeWorld {
         return this.newMessageUpdates(peer, m, q.random_id);
       }
       case 'messages.sendMedia': {
+        if (q.media._ === 'inputMediaDocument') {
+          const peer = this.keyOf(q.peer), d = this.ensureDialog(peer), f = this.files.get(String(q.media.id.id));
+          if (!f || !Buffer.from(q.media.id.file_reference).equals(f.ref)) return { error: [400, 'FILE_REFERENCE_EXPIRED'] };
+          const m = { id: this.newId(peer), out: true, date: this.now(), media: this.docX(f.id, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😺', stickerset: { _: 'inputStickerSetEmpty' } }]) };
+          d.msgs.push(m); this.logPts(peer, m);
+          return this.newMessageUpdates(peer, m, q.random_id);
+        }
         const peer = this.keyOf(q.peer), d = this.ensureDialog(peer), up = this.uploads.get(String(q.media.file.id));
         if (!up || up.parts.size !== q.media.file.parts) return { error: [400, 'FILE_PARTS_INVALID'] };
         const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i)));
@@ -239,6 +256,49 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.sendVote': {
+        const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.msg_id); const p = m.poll;
+        if (p.chosen !== null) p.votes[p.chosen]--;
+        p.chosen = q.options.length ? q.options[0][0] - 48 : null; if (p.chosen !== null) p.votes[p.chosen]++;
+        return { _: 'updates', updates: [{ _: 'updateEditMessage', message: this.msgTL(peer, m), pts: 1, pts_count: 1 }], ...this.related([peer], [[peer, m]]), date: this.now(), seq: 0 };
+      }
+      case 'contacts.getContacts': return { _: 'contacts.contacts', contacts: this.contactIds.map((id) => ({ _: 'contact', user_id: id, mutual: true })), saved_count: 0, users: this.contactIds.map((id) => this.userTL(id)) };
+      case 'messages.createChat': {
+        const id = BigInt(10 + this.chats.size), users = q.users.map((u) => u.user_id);
+        this.chats.set(id, { title: q.title, members: users.length + 1, users: [SELF, ...users] });
+        const d = this.ensureDialog('c' + id); d.msgs.push({ id: this.newId('c' + id), from: 'u' + SELF, service: { _: 'messageActionChatCreate', title: q.title, users }, date: this.now() });
+        return { _: 'messages.invitedUsers', updates: { _: 'updates', updates: [], users: users.map((u) => this.userTL(u)), chats: [this.chatTL('c' + id)], date: this.now(), seq: 0 }, missing_invitees: [] };
+      }
+      case 'channels.createChannel': {
+        const id = BigInt(300 + this.channels.size);
+        this.channels.set(id, { title: q.title, hash: 5555n + id, broadcast: !!q.broadcast, megagroup: !!q.megagroup, members: 1, about: q.about });
+        this.channelNext.set('h' + id, 2); const d = this.ensureDialog('h' + id);
+        d.msgs.push({ id: 1, service: { _: 'messageActionChannelCreate', title: q.title }, date: this.now() });
+        return { _: 'updates', updates: [], users: [], chats: [this.chatTL('h' + id)], date: this.now(), seq: 0 };
+      }
+      case 'messages.getFullChat': {
+        const c = this.chats.get(q.chat_id), users = c.users || [SELF, 42n, 43n];
+        return { _: 'messages.chatFull', full_chat: { _: 'chatFull', id: q.chat_id, about: c.about || 'Рабочий чат', notify_settings: { _: 'peerNotifySettings' },
+          participants: { _: 'chatParticipants', chat_id: q.chat_id, version: 1, participants: users.map((u, i) => i === 0 ? { _: 'chatParticipantCreator', user_id: u } : { _: 'chatParticipant', user_id: u, inviter_id: users[0], date: BASE }) } },
+          chats: [this.chatTL('c' + q.chat_id)], users: users.map((u) => this.userTL(u)) };
+      }
+      case 'channels.getFullChannel': {
+        const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1)));
+        return { _: 'messages.chatFull', full_chat: { _: 'channelFull', id: BigInt(key.slice(1)), about: c.about || 'Канал новостей', read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0,
+          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members }, chats: [this.chatTL(key)], users: [] };
+      }
+      case 'channels.getParticipants': {
+        const ids = [43n, SELF];
+        return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ({ _: 'channelParticipant', user_id: u, date: BASE })), chats: [], users: ids.map((u) => this.userTL(u)) };
+      }
+      case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: [{ _: 'stickerSet', id: 9001n, access_hash: 9002n, title: 'Котики', short_name: 'cats', count: 2, hash: 0 }] };
+      case 'messages.getStickerSet': return { _: 'messages.stickerSet', set: { _: 'stickerSet', id: 9001n, access_hash: 9002n, title: 'Котики', short_name: 'cats', count: 2, hash: 0 }, packs: [], keywords: [],
+        documents: this.stickerDocs.map((f, i) => this.docX(f.id, 'image/webp', [{ _: 'documentAttributeSticker', alt: ['😺', '😸'][i], stickerset: { _: 'inputStickerSetID', id: 9001n, access_hash: 9002n } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]).document) };
+      case 'photos.uploadProfilePhoto': {
+        const up = this.uploads.get(String(q.file.id)); const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i)));
+        const f = this.addFile(bytes, this.homeDc); this.users.get(SELF).photo = f.id; this.profileUpload = bytes;
+        return { _: 'photos.photo', photo: { _: 'photoEmpty', id: f.id }, users: [this.userTL(SELF)] };
+      }
       case 'updates.getState': return { _: 'updates.state', pts: this.pts, qts: 0, date: this.now(), seq: 0, unread_count: 0 };
       case 'updates.getDifference': {
         const missed = this.ptsLog.filter((x) => x.pts > q.pts);

@@ -3,6 +3,25 @@
 namespace tgproto
 
 @derive(std.Json)
+pub struct VPollAnswer {
+    pub text: str
+    pub option: str
+    pub voters: i32
+    pub chosen: bool
+    pub correct: bool
+}
+
+@derive(std.Json)
+pub struct VPoll {
+    pub question: str
+    pub closed: bool
+    pub quiz: bool
+    pub multiple: bool
+    pub total: i32
+    pub answers: Vec<VPollAnswer>
+}
+
+@derive(std.Json)
 pub struct VMedia {
     pub r#type: str
     @std.Json(omit_empty)
@@ -32,6 +51,8 @@ pub struct VMedia {
     pub emoji: str
     @std.Json(omit_empty)
     pub url: str
+    @std.Json(omit_empty)
+    pub poll: Option<VPoll>
 }
 
 @derive(std.Json)
@@ -133,6 +154,8 @@ pub struct VDialogs {
 
 @derive(std.Json)
 pub struct VEvent {
+    @std.Json(omit_empty)
+    pub from: str
     pub kind: str
     @std.Json(omit_empty)
     pub msg: Option<VMsg>
@@ -275,7 +298,7 @@ priv fn entity_view(e: tgproto.tl.enums.MessageEntity) -> VEntity {
 }
 
 priv fn empty_media(t: str) -> VMedia {
-    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "" }
+    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "", poll: .None }
 }
 
 priv fn other_media(label: str) -> VMedia {
@@ -349,6 +372,39 @@ priv fn doc_view(d: tgproto.tl.enums.Document, voice: bool, round: bool) -> VMed
     m
 }
 
+/// Polls sit behind raw TL in the generated types (their answers can hold media); read them here.
+priv fn poll_view(poll: tgproto.tl.Raw, results: tgproto.tl.Raw) -> VMedia {
+    let m = empty_media("poll")
+    let r = tgproto.tl.Reader.new(poll.data.view_of())
+    let pv = try tgproto.tl.enums.Poll.read(mut r)
+    let .Ok(.Poll(p)) = pv else { return other_media("poll") }
+    let .TextWithEntities(q) = p.question
+    let v = VPoll { question: q.text.clone(), closed: p.closed, quiz: p.quiz, multiple: p.multiple_choice, total: 0, answers: [] }
+    for a in p.answers {
+        let ar = tgproto.tl.Reader.new(a.data.view_of())
+        if (try tgproto.tl.enums.PollAnswer.read(mut ar)) is .Ok(.PollAnswer(x)) {
+            let .TextWithEntities(at) = x.text
+            v.answers.push(VPollAnswer { text: at.text.clone(), option: std.enc.hex_str(x.option), voters: 0, chosen: false, correct: false })
+        }
+    }
+    let rr = tgproto.tl.Reader.new(results.data.view_of())
+    if (try tgproto.tl.enums.PollResults.read(mut rr)) is .Ok(.PollResults(res)) {
+        v.total = res.total_voters ?? 0
+        if res.results is .Some(list) {
+            for av in list {
+                let .PollAnswerVoters(x) = av
+                let opt = std.enc.hex_str(x.option)
+                for i in 0..v.answers.len() {
+                    if v.answers[i].option == opt { v.answers[i].voters = x.voters ?? 0; v.answers[i].chosen = x.chosen; v.answers[i].correct = x.correct }
+                }
+            }
+        }
+    }
+    m.label = v.question.clone()
+    m.poll = .Some(v)
+    m
+}
+
 priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
     let .Some(media) = m else { return .None }
     match media {
@@ -361,7 +417,7 @@ priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
         .MessageMediaGeoLive(_) => .Some(other_media("live location"))
         .MessageMediaVenue(x) => .Some(other_media("place: ${x.title}"))
         .MessageMediaContact(x) => .Some(other_media("contact: ${x.first_name} ${x.last_name}"))
-        .MessageMediaPoll(_) => .Some(other_media("poll"))
+        .MessageMediaPoll(x) => .Some(poll_view(x.poll, x.results))
         .MessageMediaDice(x) => .Some(other_media("${x.emoticon} ${x.value}"))
         .MessageMediaStory(_) => .Some(other_media("story"))
         .MessageMediaGame(_) => .Some(other_media("game"))
@@ -504,22 +560,24 @@ pub fn dialogs_json(data: [u8]) -> str fails { ApiError } {
 priv fn update_events(ups: [tgproto.tl.enums.Update], me: str, mut out: Vec<VEvent>) {
     for u in ups {
         match u {
-            .UpdateNewMessage(x) => out.push(VEvent { kind: "new", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
-            .UpdateNewChannelMessage(x) => out.push(VEvent { kind: "new", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
-            .UpdateEditMessage(x) => out.push(VEvent { kind: "edit", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
-            .UpdateEditChannelMessage(x) => out.push(VEvent { kind: "edit", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
-            .UpdateDeleteMessages(x) => out.push(VEvent { kind: "delete", msg: .None, peer: "", ids: x.messages.clone(), max_id: 0 })
-            .UpdateDeleteChannelMessages(x) => out.push(VEvent { kind: "delete", msg: .None, peer: "h${x.channel_id}", ids: x.messages.clone(), max_id: 0 })
-            .UpdateReadHistoryOutbox(x) => out.push(VEvent { kind: "read_out", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
-            .UpdateReadHistoryInbox(x) => out.push(VEvent { kind: "read_in", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
-            .UpdateReadChannelOutbox(x) => out.push(VEvent { kind: "read_out", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
-            .UpdateReadChannelInbox(x) => out.push(VEvent { kind: "read_in", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
-            .UpdateUserTyping(x) => out.push(VEvent { kind: "typing", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
+            .UpdateNewMessage(x) => out.push(VEvent { from: "", kind: "new", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateNewChannelMessage(x) => out.push(VEvent { from: "", kind: "new", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateEditMessage(x) => out.push(VEvent { from: "", kind: "edit", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateEditChannelMessage(x) => out.push(VEvent { from: "", kind: "edit", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateDeleteMessages(x) => out.push(VEvent { from: "", kind: "delete", msg: .None, peer: "", ids: x.messages.clone(), max_id: 0 })
+            .UpdateDeleteChannelMessages(x) => out.push(VEvent { from: "", kind: "delete", msg: .None, peer: "h${x.channel_id}", ids: x.messages.clone(), max_id: 0 })
+            .UpdateReadHistoryOutbox(x) => out.push(VEvent { from: "", kind: "read_out", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
+            .UpdateReadHistoryInbox(x) => out.push(VEvent { from: "", kind: "read_in", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
+            .UpdateReadChannelOutbox(x) => out.push(VEvent { from: "", kind: "read_out", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
+            .UpdateReadChannelInbox(x) => out.push(VEvent { from: "", kind: "read_in", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
+            .UpdateUserTyping(x) => out.push(VEvent { from: "u${x.user_id}", kind: "typing", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
+            .UpdateChatUserTyping(x) => out.push(VEvent { from: peer_key(x.from_id), kind: "typing", msg: .None, peer: "c${x.chat_id}", ids: [], max_id: 0 })
+            .UpdateChannelUserTyping(x) => out.push(VEvent { from: peer_key(x.from_id), kind: "typing", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: 0 })
             .UpdateUserStatus(x) => {
                 let st = status_text(.Some(x.status))
-                out.push(VEvent { kind: "status:$st", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
+                out.push(VEvent { from: "", kind: "status:$st", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
             }
-            .UpdateMessageID(x) => out.push(VEvent { kind: "msg_id", msg: .None, peer: "${x.random_id}", ids: [x.id], max_id: 0 })
+            .UpdateMessageID(x) => out.push(VEvent { from: "", kind: "msg_id", msg: .None, peer: "${x.random_id}", ids: [x.id], max_id: 0 })
             _ => {}
         }
     }
@@ -539,15 +597,15 @@ pub fn updates_json(data: [u8]) -> str {
             let m = VMsg { peer: "u${x.user_id}", id: x.id, out: x.out, date: x.date, from, text: x.message.clone(), entities: [], media: .None,
                 reply_to: 0, edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
             if x.entities is .Some(es) { for e in es { m.entities.push(entity_view(e)) } }
-            events.push(VEvent { kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
+            events.push(VEvent { from: "", kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
         }
         .UpdateShortChatMessage(x) => {
             let m = VMsg { peer: "c${x.chat_id}", id: x.id, out: x.out, date: x.date, from: "u${x.from_id}", text: x.message.clone(), entities: [], media: .None,
                 reply_to: 0, edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
             if x.entities is .Some(es) { for e in es { m.entities.push(entity_view(e)) } }
-            events.push(VEvent { kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
+            events.push(VEvent { from: "", kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
         }
-        .UpdateShortSentMessage(x) => events.push(VEvent { kind: "sent", msg: .None, peer: "", ids: [x.id], max_id: x.date })
+        .UpdateShortSentMessage(x) => events.push(VEvent { from: "", kind: "sent", msg: .None, peer: "", ids: [x.id], max_id: x.date })
         .UpdateShort(x) => update_events([x.update], me, mut events)
         .Updates(x) => { peers = peers_of(x.users, x.chats, mut me); update_events(x.updates, me, mut events) }
         .UpdatesCombined(x) => { peers = peers_of(x.users, x.chats, mut me); update_events(x.updates, me, mut events) }

@@ -478,6 +478,71 @@ pub fn tg_difference_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_get_pinned")
 pub fn tg_req_get_pinned(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_pinned(kind, id, access_hash), mut out) }
 
+@export("tg_req_send_vote")
+pub fn tg_req_send_vote(kind: u32, id: i64, access_hash: i64, msg_id: i32, options: [u8], mut out: [u8]) -> i32 { put_out(req_send_vote(kind, id, access_hash, msg_id, utf8(options)), mut out) }
+
+@export("tg_req_get_contacts")
+pub fn tg_req_get_contacts(mut out: [u8]) -> i32 { put_out(req_get_contacts(), mut out) }
+
+@export("tg_contacts_json")
+pub fn tg_contacts_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = contacts_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_create_group")
+pub fn tg_req_create_group(title: [u8], users: [u8], mut out: [u8]) -> i32 { put_out(req_create_group(utf8(title), users), mut out) }
+
+@export("tg_req_create_channel")
+pub fn tg_req_create_channel(title: [u8], about: [u8], broadcast: u32, mut out: [u8]) -> i32 { put_out(req_create_channel(utf8(title), utf8(about), broadcast != 0), mut out) }
+
+@export("tg_created_json")
+pub fn tg_created_json(data: [u8], mut out: [u8]) -> i32 { put_out(std.bytes.of_str(created_json(data)), mut out) }
+
+@export("tg_req_get_full_chat")
+pub fn tg_req_get_full_chat(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_full_chat(kind, id, access_hash), mut out) }
+
+@export("tg_full_chat_json")
+pub fn tg_full_chat_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = full_chat_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_get_participants")
+pub fn tg_req_get_participants(id: i64, access_hash: i64, offset: i32, limit: i32, mut out: [u8]) -> i32 { put_out(req_get_participants(id, access_hash, offset, limit), mut out) }
+
+@export("tg_participants_json")
+pub fn tg_participants_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = participants_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_get_all_stickers")
+pub fn tg_req_get_all_stickers(mut out: [u8]) -> i32 { put_out(req_get_all_stickers(), mut out) }
+
+@export("tg_sticker_sets_json")
+pub fn tg_sticker_sets_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = sticker_sets_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_get_sticker_set")
+pub fn tg_req_get_sticker_set(id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_sticker_set(id, access_hash), mut out) }
+
+@export("tg_sticker_set_json")
+pub fn tg_sticker_set_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = sticker_set_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_send_document")
+pub fn tg_req_send_document(kind: u32, id: i64, access_hash: i64, doc_id: i64, doc_hash: i64, file_reference: [u8], random_id: i64, reply_to: i32, mut out: [u8]) -> i32 {
+    put_out(req_send_document(kind, id, access_hash, doc_id, doc_hash, file_reference, random_id, reply_to), mut out)
+}
+
+@export("tg_req_upload_profile_photo")
+pub fn tg_req_upload_profile_photo(file_id: i64, parts: i32, name: [u8], mut out: [u8]) -> i32 { put_out(req_upload_profile_photo(file_id, parts, utf8(name)), mut out) }
+
 pub fn main() -> u8 {
     0
 }

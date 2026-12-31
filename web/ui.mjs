@@ -21,6 +21,9 @@ const STR = {
     attach: 'Прикрепить', sendPhoto: 'Отправить как фото', sendFile: 'Отправить файлом', caption: 'Подпись', uploading: 'Загрузка', loading: 'Загрузка…',
     pickChat: 'Выберите чат, чтобы начать переписку', readOnly: 'Только чтение', photo: 'Фото', video: 'Видео', voice: 'Голосовое сообщение',
     round: 'Видеосообщение', gif: 'GIF', sticker: 'Стикер', file: 'Файл', audio: 'Аудио', service: 'Сервисное сообщение', emoji: 'Эмодзи',
+    newMessage: 'Новое сообщение', newGroup: 'Создать группу', newChannel: 'Создать канал', contacts: 'Контакты', groupName: 'Название группы', channelName: 'Название канала',
+    description: 'Описание', create: 'Создать', next: 'Далее', vote: 'Голосовать', votes: 'голосов', poll: 'Опрос', quiz: 'Викторина', retract: 'Отменить голос',
+    stickers: 'Стикеры', changePhoto: 'Изменить фото', membersList: 'Участники', online2: 'в сети',
     connecting: 'Соединение…', draft: 'Черновик', pinnedMsg: 'Закреплённое сообщение', play: 'Воспроизвести',
     commonChats: 'общих чатов', back: 'Назад', close: 'Закрыть', jump: 'К последним', unread: 'Непрочитанные', spoiler: 'спойлер', pinned: 'Закреплён',
   },
@@ -40,6 +43,9 @@ const STR = {
     attach: 'Attach', sendPhoto: 'Send as photo', sendFile: 'Send as file', caption: 'Caption', uploading: 'Uploading', loading: 'Loading…',
     pickChat: 'Select a chat to start messaging', readOnly: 'Read only', photo: 'Photo', video: 'Video', voice: 'Voice message',
     round: 'Video message', gif: 'GIF', sticker: 'Sticker', file: 'File', audio: 'Audio', service: 'Service message', emoji: 'Emoji',
+    newMessage: 'New message', newGroup: 'New group', newChannel: 'New channel', contacts: 'Contacts', groupName: 'Group name', channelName: 'Channel name',
+    description: 'Description', create: 'Create', next: 'Next', vote: 'Vote', votes: 'votes', poll: 'Poll', quiz: 'Quiz', retract: 'Retract vote',
+    stickers: 'Stickers', changePhoto: 'Change photo', membersList: 'Members', online2: 'online',
     connecting: 'Connecting…', draft: 'Draft', pinnedMsg: 'Pinned message', play: 'Play',
     commonChats: 'chats in common', back: 'Back', close: 'Close', jump: 'Jump to latest', unread: 'Unread', spoiler: 'spoiler', pinned: 'Pinned',
   },
@@ -171,6 +177,7 @@ export function mediaLabel(m) {
   if (!m) return '';
   if (m.type === 'photo') return t('photo');
   if (m.type === 'other') return m.label;
+  if (m.type === 'poll') return `📊 ${m.label}`;
   if (m.type === 'doc') {
     if (m.kind === 'sticker') return `${m.emoji || ''} ${t('sticker')}`.trim();
     if (m.kind === 'file') return m.name || t('file');

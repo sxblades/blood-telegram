@@ -345,6 +345,12 @@ function msgHtml(m, first, last) {
     const icon = { voice: '🎤', audio: '🎵', video: '🎬', round: '⏺', gif: 'GIF', sticker: md.emoji || '🙂', file: '📄' }[md.kind] || '📄';
     const label = md.kind === 'file' ? (md.name || t('file')) : ui.mediaLabel(md);
     body += `<span class="doc" data-id="${m.id}"><button class="ic" title="${t('download')}">${esc(icon)}</button><span><span class="nm">${esc(label)}</span><span class="sz">${[md.duration ? ui.duration(md.duration) : '', ui.size(md.bytes)].filter(Boolean).join(' · ')}</span></span></span>`;
+  } else if (md?.type === 'poll' && md.poll) {
+    const p = md.poll, voted = p.answers.some((a) => a.chosen) || p.closed, total = Math.max(1, p.total);
+    body += `<span class="poll" data-id="${m.id}"><span class="q">${esc(p.question)}</span><span class="kind">${p.quiz ? t('quiz') : t('poll')}</span>` +
+      (voted ? p.answers.map((a) => { const pc = Math.round(100 * a.voters / total); return `<span class="res"><span class="pc">${pc}%</span><span class="${a.chosen ? 'mine' : ''}">${esc(a.text)}</span><span class="bar" style="width:${pc}%"></span></span>`; }).join('') +
+        `<span class="total">${p.total} ${t('votes')}</span>${!p.closed && !p.quiz ? `<button class="retract">${t('retract')}</button>` : ''}`
+      : p.answers.map((a) => `<button class="opt" data-o="${esc(a.option)}">${esc(a.text)}</button>`).join('')) + '</span>';
   } else if (md?.type === 'other') body += `<span class="doc"><span class="ic">ⓘ</span><span class="nm">${esc(md.label)}</span></span>`;
   const checks = m.out && k !== st.me ? `<span class="checks">${d && m.id <= d.read_outbox_max_id ? '✓✓' : '✓'}</span>` : '';
   const meta = `<span class="meta">${m.views ? `<span class="views">👁 ${m.views}</span>` : ''}${m.edit_date ? t('edited') + ' ' : ''}${ui.clock(m.date)}${checks}</span>`;
@@ -373,6 +379,8 @@ function wireMsg(li) {
   const q = li.querySelector('.quote'); if (q) q.onclick = () => jumpTo(Number(q.dataset.to));
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
+  for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
+  const rt = li.querySelector('.poll .retract'); if (rt) rt.onclick = () => castVote(id, []);
   const vid = li.querySelector('.video[data-id]'); if (vid && !vid.dataset.gif) vid.onclick = () => playVideo(Number(vid.dataset.id), vid);
 }
 
@@ -383,12 +391,20 @@ function loadPhoto(box) {
   media.photo(m.media).then((b) => { m.media._url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); if (box.isConnected) show(m.media._url); })
     .catch((err) => { box.textContent = t('photo') + ': ' + err.message; });
 }
+async function castVote(id, options) {
+  try { applyEvents(await tg.vote(core, s, peer(st.open) || { is_self: true }, id, options)); } catch (err) { toast(err.message); }
+}
+
 // Stickers and GIFs play inline; videos show their thumbnail until clicked.
 function loadInline(box) {
   const m = cache(st.open).byId.get(Number(box.dataset.id)); const md = m?.media; if (!md) return;
   const video = (url, controls = false) => `<video src="${url}" ${controls ? 'controls autoplay' : 'autoplay loop muted playsinline'}></video>`;
   if (md.kind === 'sticker') {
-    if (md.mime === 'application/x-tgsticker') return; // animated (Lottie) stickers show their emoji
+    if (md.mime === 'application/x-tgsticker') { // animated (Lottie) stickers show their still thumbnail
+      if (!md.size_type) return;
+      media.document(md, md.size_type).then((b) => { if (box.isConnected) box.innerHTML = `<img src="${URL.createObjectURL(new Blob([b], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
+      return;
+    }
     const show = (url) => { box.innerHTML = md.mime === 'video/webm' ? video(url) : `<img src="${url}" alt="${esc(md.emoji || '')}">`; };
     if (md._url) return show(md._url);
     media.document(md).then((b) => { md._url = URL.createObjectURL(new Blob([b], { type: md.mime })); if (box.isConnected) show(md._url); }).catch(() => {});
@@ -469,7 +485,7 @@ async function markRead() {
 }
 
 // ---------- context menu and actions ----------
-function closePopups() { for (const id of ['ctx', 'menu', 'emoji']) $(id).hidden = true; }
+function closePopups() { for (const id of ['ctx', 'menu', 'emoji', 'new-menu']) $(id).hidden = true; }
 function showCtx(id, x, y) {
   const k = st.open, m = cache(k).byId.get(id); if (!m) return;
   const own = m.out;
@@ -629,7 +645,7 @@ function applyEvents(ev, pushed = false) {
     else if (e.kind === 'read_in') { const d = st.dialogs.get(e.peer); if (d && e.max_id >= d.top_message) { d.unread = 0; list = true; } }
     else if (e.kind === 'typing') {
       clearTimeout(st.typing.get(e.peer)?.timer);
-      st.typing.set(e.peer, { from: e.peer, timer: setTimeout(() => { st.typing.delete(e.peer); renderChats(); if (st.open === e.peer) renderHead(); }, 6000) });
+      st.typing.set(e.peer, { from: e.from || e.peer, timer: setTimeout(() => { st.typing.delete(e.peer); renderChats(); if (st.open === e.peer) renderHead(); }, 6000) });
       list = true; if (e.peer === st.open) renderHead();
     } else if (e.kind.startsWith('status:')) { const p = peer(e.peer); if (p) { p.status = e.kind.slice(7); if (e.peer === st.open) renderHead(); } }
   }
@@ -701,6 +717,19 @@ async function showInfo() {
     const mu = $('info-mute'); if (mu) mu.onchange = () => setMuted(k, !mu.checked);
   };
   draw();
+  if (k[0] !== 'u') {
+    try {
+      const f = await tg.fullChat(core, s, p); addPeers(f.peers);
+      if (st.open !== k) return;
+      draw(f.about, 0);
+      if (f.keys.length) {
+        const sect = document.createElement('div'); sect.className = 'sect';
+        sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span></span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span><span></span></div>`).join('');
+        panel.querySelector('.panel').append(sect); fillAvatars(sect);
+        for (const r of sect.querySelectorAll('.row')) r.onclick = () => { if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };
+      }
+    } catch (err) { console.error(err); }
+  }
   if (k[0] === 'u') { try { const f = await tg.fullUser(core, s, k === st.me ? null : p); addPeers(f.peers); if (st.open === k) draw(f.about, f.common_chats); } catch {} }
 }
 async function setMuted(k, on) {
@@ -709,14 +738,84 @@ async function setMuted(k, on) {
 }
 function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
 
+// ---------- new chats ----------
+async function pickContacts(multi) {
+  const cs = await tg.contacts(core, s); addPeers(cs.peers);
+  return new Promise((ok) => {
+    const sheet = modal(`<h3>${t(multi ? 'newGroup' : 'newMessage')}</h3><input id="pk-q" type="search" placeholder="${t('search')}"><ul class="pick-list">${cs.keys.map((k) =>
+      `<li class="row" data-k="${esc(k)}">${avatar(k)}<span class="name">${esc(nameOf(k))}</span>${multi ? `<input type="checkbox" class="switch" data-c="${esc(k)}">` : '<span></span>'}<span class="sub">${esc(ui.statusText(peer(k)))}</span></li>`).join('')}</ul>
+      ${multi ? `<div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('next')}</button></div>` : ''}`);
+    fillAvatars(sheet);
+    sheet.querySelector('#pk-q').oninput = (e) => { const q = e.target.value.toLowerCase(); for (const li of sheet.querySelectorAll('.row')) li.hidden = !nameOf(li.dataset.k).toLowerCase().includes(q); };
+    if (!multi) for (const li of sheet.querySelectorAll('.row')) li.onclick = () => { $('modal').hidden = true; ok([li.dataset.k]); };
+    else {
+      for (const li of sheet.querySelectorAll('.row')) li.onclick = (e) => { if (e.target.tagName !== 'INPUT') { const c = li.querySelector('input'); c.checked = !c.checked; } };
+      sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; ok([]); };
+      sheet.querySelector('[data-x="ok"]').onclick = () => { $('modal').hidden = true; ok([...sheet.querySelectorAll('input[data-c]:checked')].map((c) => c.dataset.c)); };
+    }
+  });
+}
+function askTitle(kind) {
+  return new Promise((ok) => {
+    const sheet = modal(`<h3>${t(kind === 'group' ? 'newGroup' : 'newChannel')}</h3><input id="nt-title" placeholder="${t(kind === 'group' ? 'groupName' : 'channelName')}">
+      ${kind === 'channel' ? `<textarea id="nt-about" rows="2" placeholder="${t('description')}"></textarea>` : ''}<div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('create')}</button></div>`);
+    sheet.querySelector('#nt-title').focus();
+    sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; ok(null); };
+    sheet.querySelector('[data-x="ok"]').onclick = () => { const v = sheet.querySelector('#nt-title').value.trim(); if (!v) return; $('modal').hidden = true; ok({ title: v, about: sheet.querySelector('#nt-about')?.value.trim() || '' }); };
+  });
+}
+async function newChat(kind) {
+  closePopups();
+  try {
+    if (kind === 'message') { const [k] = await pickContacts(false); if (k) openChat(k); return; }
+    let res;
+    if (kind === 'group') {
+      const ks = await pickContacts(true); if (!ks.length) return;
+      const v = await askTitle('group'); if (!v) return;
+      res = await tg.createGroup(core, s, v.title, ks.map(peer));
+    } else {
+      const v = await askTitle('channel'); if (!v) return;
+      res = await tg.createChannel(core, s, v.title, v.about, true);
+    }
+    addPeers(res.peers);
+    await loadDialogs(0);
+    if (res.keys[0]) openChat(res.keys[0]);
+  } catch (err) { toast(err.message); }
+}
+
+// ---------- stickers ----------
+async function showStickers() {
+  const grid = $('sticker-grid');
+  if (grid.dataset.loaded) return;
+  grid.dataset.loaded = '1'; grid.textContent = t('loading');
+  try {
+    const sets = await tg.stickerSets(core, s);
+    grid.innerHTML = '';
+    for (const set0 of sets.slice(0, 10)) {
+      const set = await tg.stickerSet(core, s, set0);
+      grid.insertAdjacentHTML('beforeend', `<div class="set-title">${esc(set.title)}</div>`);
+      for (const st0 of set.stickers) {
+        const b = document.createElement('button'); b.textContent = st0.emoji || '🙂'; b.title = st0.emoji || '';
+        b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+        grid.append(b);
+        const thumb = st0.mime === 'application/x-tgsticker' ? st0.size_type : '';
+        if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
+      }
+    }
+    if (!sets.length) grid.textContent = t('nothing');
+  } catch (err) { grid.textContent = err.message; delete grid.dataset.loaded; }
+}
+
 // ---------- settings ----------
 async function showSettings(page = 'main') {
   const el = $('settings'); el.hidden = false;
   const me = peer(st.me) || {};
   const back = (to) => `<header><button class="icon" data-back="${to}">←</button><b>${t(page === 'main' ? 'settings' : page)}</b></header>`;
   if (page === 'main') {
-    el.innerHTML = `${back('')}<div class="center">${avatar(st.me.replace(/^/, ''), 'big').replace('saved', '').replace('🔖', esc(ui.initials(me.name)))}<h2>${esc(me.name || '')}</h2><div class="muted">${me.phone ? '+' + esc(me.phone) : ''}${me.username ? ' · @' + esc(me.username) : ''}</div></div>
-      <div class="sect"><button class="item" data-go="editProfile"><span>✎</span><span class="k">${t('editProfile')}</span></button>
+    const myAv = me.photo ? `<div class="avatar big" data-av="${esc(st.me)}" style="background:${ui.avatarColor(me.id)}">${esc(ui.initials(me.name))}</div>` : `<div class="avatar big" style="background:${ui.avatarColor(me.id || 0)}">${esc(ui.initials(me.name))}</div>`;
+    el.innerHTML = `${back('')}<div class="center">${myAv}<h2>${esc(me.name || '')}</h2><div class="muted">${me.phone ? '+' + esc(me.phone) : ''}${me.username ? ' · @' + esc(me.username) : ''}</div></div>
+      <div class="sect"><label class="item" style="cursor:pointer"><span>📷</span><span class="k">${t('changePhoto')}</span><input type="file" id="ph-file" accept="image/jpeg,image/png" hidden></label>
+      <button class="item" data-go="editProfile"><span>✎</span><span class="k">${t('editProfile')}</span></button>
       <button class="item" data-go="general"><span>⚙</span><span class="k">${t('general')}</span></button>
       <button class="item" data-go="notifications"><span>🔔</span><span class="k">${t('notifications')}</span></button>
       <button class="item" data-go="privacy"><span>🔒</span><span class="k">${t('privacy')}</span></button>
@@ -768,6 +867,14 @@ async function showSettings(page = 'main') {
       try { await tg.updateProfile(core, s, f, l, a); if (peer(st.me)) peer(st.me).name = [f, l].filter(Boolean).join(' '); toast(t('save') + ' ✓'); showSettings('main'); } catch (err) { toast(err.message); }
     };
   }
+  const phf = el.querySelector('#ph-file');
+  if (phf) phf.onchange = async () => {
+    const f = phf.files[0]; if (!f) return;
+    try {
+      await tg.setProfilePhoto(core, s, new Uint8Array(await (f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer())), (n, total) => toast(`${t('uploading')} ${Math.round(100 * n / total)}%`));
+      const full = await tg.fullUser(core, s); addPeers(full.peers); toast(t('changePhoto') + ' ✓'); showSettings('main');
+    } catch (err) { toast(err.message); }
+  };
   fillAvatars(el);
   for (const b of el.querySelectorAll('[data-go]')) b.onclick = () => showSettings(b.dataset.go);
   for (const b of el.querySelectorAll('[data-back]')) b.onclick = () => b.dataset.back ? showSettings(b.dataset.back) : (el.hidden = true);
@@ -809,8 +916,14 @@ function wire() {
   $('file').onchange = () => { const f = [...$('file').files]; $('file').value = ''; attach(f); };
   $('chat').ondragover = (e) => { e.preventDefault(); };
   $('chat').ondrop = (e) => { e.preventDefault(); attach([...(e.dataTransfer?.files || [])]); };
-  $('emoji').innerHTML = ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
-  for (const b of $('emoji').children) b.onclick = () => { const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); };
+  $('emoji-grid').innerHTML = ui.EMOJI.map((e) => `<button>${e}</button>`).join('');
+  for (const tab of $('emoji').querySelectorAll('[data-tab]')) tab.onclick = (e) => { e.stopPropagation();
+    for (const x of $('emoji').querySelectorAll('[data-tab]')) x.classList.toggle('on', x === tab);
+    $('emoji-grid').hidden = tab.dataset.tab !== 'emoji'; $('sticker-grid').hidden = tab.dataset.tab !== 'stickers';
+    if (tab.dataset.tab === 'stickers') showStickers(); };
+  $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };
+  for (const b of $('new-menu').querySelectorAll('[data-new]')) b.onclick = () => newChat(b.dataset.new);
+  for (const b of $('emoji-grid').children) b.onclick = () => { const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); };
   $('emoji-btn').onclick = (e) => { e.stopPropagation(); $('emoji').hidden = !$('emoji').hidden; };
   $('mute-btn').onclick = () => setMuted(st.open, !st.dialogs.get(st.open)?.muted);
   $('chats').onscroll = () => { const c = $('chats'); if (c.scrollTop + c.clientHeight > c.scrollHeight - 300 && st.more[st.folder] && !st.loadingMore) { st.loadingMore = true; loadDialogs(st.folder, true).finally(() => { st.loadingMore = false; }); } };
@@ -821,5 +934,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, openChat, showCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs };
+T.app = { st, openChat, showCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers };
 T.done = boot();

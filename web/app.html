@@ -54,6 +54,12 @@
     <ul id="chats"></ul>
     <div id="results" hidden></div>
     <section id="settings" class="panel" hidden></section>
+    <button id="new-btn" class="fab new" aria-label="New">✎</button>
+    <div id="new-menu" class="popup" hidden>
+      <button data-new="message">✉ <span data-t="newMessage"></span></button>
+      <button data-new="group">👥 <span data-t="newGroup"></span></button>
+      <button data-new="channel">📢 <span data-t="newChannel"></span></button>
+    </div>
     <footer id="stat"></footer>
   </aside>
 
@@ -79,7 +85,7 @@
       <button id="send" class="send" aria-label="Send">➤</button>
     </form>
     <div id="readonly" class="readonly" hidden><button id="mute-btn"></button></div>
-    <div id="emoji" class="popup emoji" hidden></div>
+    <div id="emoji" class="popup emoji" hidden><nav class="tabs"><button data-tab="emoji" class="on">☺</button><button data-tab="stickers" data-t="stickers"></button></nav><div id="emoji-grid" class="grid"></div><div id="sticker-grid" class="grid stickers" hidden></div></div>
   </main>
 
   <aside id="info" hidden></aside>
