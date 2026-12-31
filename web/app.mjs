@@ -434,7 +434,7 @@ function msgHtml(m, first, last) {
     const p = md.poll, voted = p.answers.some((a) => a.chosen) || p.closed, total = Math.max(1, p.total);
     body += `<span class="poll" data-id="${m.id}"><span class="q">${esc(p.question)}</span><span class="kind">${p.quiz ? t('quiz') : t('poll')}</span>` +
       (voted ? p.answers.map((a) => { const pc = Math.round(100 * a.voters / total); return `<span class="res"><span class="pc">${pc}%</span><span class="${a.chosen ? 'mine' : ''}">${esc(a.text)}</span><span class="bar" style="width:${pc}%"></span></span>`; }).join('') +
-        `<span class="total">${p.total} ${t('votes')}</span>${!p.closed && !p.quiz ? `<button class="retract">${t('retract')}</button>` : ''}`
+        `<span class="total">${p.total} ${ui.plural(p.total, 'votesP')}</span>${!p.closed && !p.quiz ? `<button class="retract">${t('retract')}</button>` : ''}`
       : p.answers.map((a) => `<button class="opt" data-o="${esc(a.option)}">${esc(a.text)}</button>`).join('')) + '</span>';
   } else if (md?.type === 'geo' || md?.type === 'venue') {
     const [lat, lon] = (md.label || '0,0').split(',').map(Number);
@@ -1237,7 +1237,7 @@ async function showInfo() {
       <div class="sect">${about ? `<div class="item"><span>ℹ</span><span class="k">${esc(about)}<small>${t('bio')}</small></span></div>` : ''}
       ${p?.username ? `<div class="item"><span>@</span><span class="k">${esc(p.username)}<small>${t('username')}</small></span></div>` : ''}
       ${p?.phone ? `<div class="item"><span>☎</span><span class="k">+${esc(p.phone)}<small>${t('phone')}</small></span></div>` : ''}
-      ${common ? `<div class="item"><span>👥</span><span class="k">${common} ${t('commonChats')}</span></div>` : ''}
+      ${common ? `<div class="item"><span>👥</span><span class="k">${common} ${ui.plural(common, 'commonP')}</span></div>` : ''}
       ${k !== st.me ? `<label class="item"><span>🔔</span><span class="k">${t('notifications')}</span><input type="checkbox" class="switch" id="info-mute" ${d?.muted ? '' : 'checked'}></label>` : ''}</div></div>`;
     fillAvatars(panel);
     $('info-close').onclick = () => { panel.hidden = true; };
@@ -1850,7 +1850,7 @@ async function showSettings(page = 'main') {
   } else if (page === 'stickers') {
     el.innerHTML = `${back('main')}<div class="sect"><h4>${t('mySets')}</h4><div id="sets">${t('loading')}</div></div>
       <div class="sect"><h4>${t('findSets')}</h4><input id="set-q" type="search" placeholder="${t('search')}"><div id="set-found"></div></div>`;
-    const row = (x, add) => `<div class="item"><span>🐱</span><span class="k">${esc(x.title)}<small>${x.count} ${t('stickersN')}</small></span><button data-open-set="${esc(x.id)}">${t('view')}</button>${add ? (x.installed ? '' : `<button data-add-set="${esc(x.id)}">${t('add')}</button>`) : `<button class="icon danger" data-rm-set="${esc(x.id)}" aria-label="${t('removeStickers')}">✕</button>`}</div>`;
+    const row = (x, add) => `<div class="item"><span>🐱</span><span class="k">${esc(x.title)}<small>${x.count} ${ui.plural(x.count, 'stickersP')}</small></span><button data-open-set="${esc(x.id)}">${t('view')}</button>${add ? (x.installed ? '' : `<button data-add-set="${esc(x.id)}">${t('add')}</button>`) : `<button class="icon danger" data-rm-set="${esc(x.id)}" aria-label="${t('removeStickers')}">✕</button>`}</div>`;
     const wireRows = (box, list) => {
       for (const b of box.querySelectorAll('[data-open-set]')) b.onclick = () => showStickerSet(list.find((x) => x.id === b.dataset.openSet));
       for (const b of box.querySelectorAll('[data-add-set], [data-rm-set]')) b.onclick = async () => {
