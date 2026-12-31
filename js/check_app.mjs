@@ -1333,5 +1333,23 @@ $('modal').querySelector('[data-folder="2"]').checked = false; click($('modal').
 await until('out of folder', () => !workHas(43n) && !T.app.st.filters.find((f) => f.id === 2).include.includes('u43'));
 check('take it out again', world.filters.find((f) => f.id === 2).include_peers.length >= 1);
 
+// a channel's discussion group: shown in its info, changed and unlinked by its admin
+world.channels.get(100n).creator = true;
+await T.app.openChat('h100'); T.app.st.peers.get('h100').admin = true; T.app.showInfo();
+await until('linked group', () => $('info-linked')?.textContent.includes('News chat') && $('adm-disc'));
+check('a channel\'s info shows its discussion group', $('adm-disc').textContent.includes('News chat'));
+click($('adm-disc'));
+await until('discussion sheet', () => $('modal').querySelector('[data-group="h400"]'));
+check('the sheet lists the groups, the linked one ticked', $('modal').querySelector('[data-group="h300"]').classList.contains('active'));
+click($('modal').querySelector('[data-group="h400"]'));
+await until('relinked', () => world.channels.get(100n).linked === 400n && $('adm-disc')?.textContent.includes('Blood Dev'));
+check('link another group', world.channels.get(400n).linked === 100n && !world.channels.get(300n).linked);
+click($('adm-disc'));
+await until('discussion sheet 2', () => $('modal').querySelector('[data-x="unlink"]'));
+click($('modal').querySelector('[data-x="unlink"]'));
+await until('unlinked', () => !world.channels.get(100n).linked && $('adm-disc')?.textContent.includes('None'));
+check('unlink the discussion group', !$('info-linked'));
+world.channels.get(100n).creator = false; T.app.st.peers.get('h100').admin = false; $('info').hidden = true;
+
 console.log(fails.length ? 'APP FAIL' : 'APP OK');
 process.exit(fails.length ? 1 : 0);

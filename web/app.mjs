@@ -1284,6 +1284,21 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+// ---------- a channel's discussion group ----------
+async function discussionSheet(k, f) {
+  const sheet = modal(`<h3>${t('discussion')}</h3><p>${t('discussionNote')}</p><div id="disc-body">${t('loading')}</div>
+    <div class="actions">${f.linked ? `<button data-x="unlink" class="danger">${t('unlinkGroup')}</button>` : ''}<button data-x="cancel">${t('cancel')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  const set = async (g) => { $('modal').hidden = true; try { await tg.setDiscussion(core, s, peer(k), g); f.linked = g ? g.key : ''; toast(t('discussion') + ' ✓'); showInfo(); } catch (err) { toast(err.message); } };
+  const ub = sheet.querySelector('[data-x="unlink"]'); if (ub) ub.onclick = () => set(null);
+  try {
+    const r = await tg.groupsForDiscussion(core, s); addPeers(r.peers);
+    sheet.querySelector('#disc-body').innerHTML = r.keys.map((x) => `<div class="row${x === f.linked ? ' active' : ''}" data-group="${esc(x)}">${avatar(x)}<span class="name">${esc(nameOf(x))}</span><span class="time">${x === f.linked ? '✓' : ''}</span><span class="sub">${peer(x)?.members ? `${peer(x).members} ${ui.plural(peer(x).members, 'membersP')}` : ''}</span><span></span></div>`).join('') || `<p class="muted">${t('noGroups')}</p>`;
+    fillAvatars(sheet);
+    for (const r0 of sheet.querySelectorAll('[data-group]')) r0.onclick = () => { if (r0.dataset.group !== f.linked) set(peer(r0.dataset.group)); };
+  } catch (err) { sheet.querySelector('#disc-body').textContent = friendly(err.message); }
+}
+
 // ---------- recent actions ----------
 /// What admins did in a channel or supergroup, newest first, with a search.
 async function adminLogSheet(k, q = '') {
@@ -1524,6 +1539,7 @@ async function showInfo() {
       const f = await tg.fullChat(core, s, p); addPeers(f.peers); noteReactions(k, f);
       if (st.open !== k) return;
       draw(f.about, 0);
+      if (f.linked && peer(f.linked)) { const lk = document.createElement('div'); lk.className = 'sect'; lk.innerHTML = `<button class="item" id="info-linked"><span>${peer(k)?.broadcast ? '💬' : '📢'}</span><span class="k">${esc(nameOf(f.linked))}<small>${t(peer(k)?.broadcast ? 'discussion' : 'linkedChannel')}</small></span></button>`; panel.querySelector('.panel').append(lk); lk.querySelector('#info-linked').onclick = () => { panel.hidden = true; openChat(f.linked); }; }
       const me = peer(k);
       if (me?.admin) addTimers(panel, k, f);
       if (me?.admin) {
@@ -1531,6 +1547,7 @@ async function showInfo() {
         adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
           <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
           <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
+          ${me.broadcast ? `<button class="item" id="adm-disc"><span>💬</span><span class="k">${t('discussion')}<small>${f.linked ? esc(nameOf(f.linked)) : t('none')}</small></span></button>` : ''}
           <button class="item" id="adm-react"><span>❤</span><span class="k">${t('reactionsTitle')}<small>${esc(reactSummary(f))}</small></span></button>
           ${k[0] === 'h' ? `<button class="item" id="adm-log"><span>📜</span><span class="k">${t('recentActions')}</span></button>` : ''}
           ${k[0] === 'h' ? `<button class="item" id="adm-banned"><span>⛔</span><span class="k">${t('removedUsers')}</span></button>` : ''}
@@ -1544,6 +1561,7 @@ async function showInfo() {
         const bb = adm.querySelector('#adm-banned'); if (bb) bb.onclick = () => bannedSheet(k);
         const lb = adm.querySelector('#adm-log'); if (lb) lb.onclick = () => adminLogSheet(k);
         adm.querySelector('#adm-react').onclick = () => reactionsSheet(k, f);
+        const db = adm.querySelector('#adm-disc'); if (db) db.onclick = () => discussionSheet(k, f);
         const rb = adm.querySelector('#adm-reqs');
         if (rb) { rb.onclick = () => joinRequestsSheet(k); tg.joinRequests(core, s, me, 1).then((r) => { const n = adm.querySelector('#adm-reqs-n'); if (n) n.textContent = r.count ? String(r.count) : t('none'); }).catch(() => {}); }
         adm.querySelector('#adm-link').onclick = async () => {

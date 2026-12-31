@@ -27,9 +27,9 @@ export class FakeWorld {
     ]);
     this.chats = new Map([[9n, { title: 'Team', members: 3 }]]);
     this.channels = new Map([
-      [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000, username: 'bloodnews' }],
+      [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000, username: 'bloodnews', linked: 300n }],
       [200n, { title: 'Old group', hash: 4321n, megagroup: true, members: 12 }],
-      [300n, { title: 'News chat', hash: 3434n, megagroup: true, members: 40 }],
+      [300n, { title: 'News chat', hash: 3434n, megagroup: true, members: 40, linked: 100n }],
       [400n, { title: 'Blood Dev', hash: 4545n, megagroup: true, forum: true, members: 25 }],
       [500n, { title: 'Blood Weekly', hash: 5656n, broadcast: true, members: 900, username: 'bloodweekly', left: true }],
     ]);
@@ -481,6 +481,13 @@ export class FakeWorld {
         const users = [...new Set(list.flatMap((e) => [e.user_id, e.action.new_participant?.user_id].filter(Boolean)))];
         return { _: 'channels.adminLogResults', events: list.map((e) => ({ _: 'channelAdminLogEvent', ...e })), chats: [this.chatTL(key)], users: users.map((u) => this.userTL(u)) };
       }
+      case 'channels.getGroupsForDiscussion': return { _: 'messages.chats', chats: [...this.channels].filter(([, c]) => c.megagroup && !c.left).map(([id]) => this.chatTL('h' + id)) };
+      case 'channels.setDiscussionGroup': {
+        const key = this.keyOf(q.broadcast), c = this.channels.get(BigInt(key.slice(1)));
+        if (c.linked) { const old = this.channels.get(c.linked); if (old) delete old.linked; }
+        if (q.group._ === 'inputChannelEmpty') delete c.linked; else { const g = BigInt(this.keyOf(q.group).slice(1)); c.linked = g; this.channels.get(g).linked = BigInt(key.slice(1)); }
+        return { _: 'boolTrue' };
+      }
       case 'messages.setChatAvailableReactions': { const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1))); c.reactions = q.available_reactions; return this.chatUpdates(key); }
       case 'messages.toggleNoForwards': { const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1))); c.noforwards = q.enabled; return this.chatUpdates(key); }
       case 'channels.toggleSignatures': { const key = this.keyOf(q.channel); this.channels.get(BigInt(key.slice(1))).signatures = !!q.signatures_enabled; return this.chatUpdates(key); }
@@ -637,7 +644,7 @@ export class FakeWorld {
       case 'channels.getFullChannel': {
         const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1)));
         return { _: 'messages.chatFull', full_chat: { _: 'channelFull', id: BigInt(key.slice(1)), about: c.about || 'Канал новостей', read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0,
-          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members, ...(this.ttl[key] ? { ttl_period: this.ttl[key] } : {}), ...(c.slowmode ? { slowmode_seconds: c.slowmode } : {}), ...(c.hiddenPrehistory ? { hidden_prehistory: true } : {}), ...(c.reactions ? { available_reactions: c.reactions } : {}) }, chats: [this.chatTL(key)], users: [] };
+          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members, ...(this.ttl[key] ? { ttl_period: this.ttl[key] } : {}), ...(c.slowmode ? { slowmode_seconds: c.slowmode } : {}), ...(c.hiddenPrehistory ? { hidden_prehistory: true } : {}), ...(c.reactions ? { available_reactions: c.reactions } : {}), ...(c.linked ? { linked_chat_id: c.linked } : {}) }, chats: [this.chatTL(key), ...(c.linked ? [this.chatTL('h' + c.linked)] : [])], users: [] };
       }
       case 'channels.getParticipants': {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];

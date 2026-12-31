@@ -958,6 +958,18 @@ pub fn tg_req_add_contact_user(user_id: i64, user_hash: i64, first: [u8], last: 
 @export("tg_req_clear_history")
 pub fn tg_req_clear_history(kind: u32, id: i64, access_hash: i64, max_id: i32, revoke: u32, mut out: [u8]) -> i32 { put_out(req_clear_history(kind, id, access_hash, max_id, revoke != 0), mut out) }
 
+@export("tg_req_groups_for_discussion")
+pub fn tg_req_groups_for_discussion(mut out: [u8]) -> i32 { put_out(req_groups_for_discussion(), mut out) }
+
+@export("tg_chats_json")
+pub fn tg_chats_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = chats_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_set_discussion")
+pub fn tg_req_set_discussion(id: i64, access_hash: i64, group_id: i64, group_hash: i64, mut out: [u8]) -> i32 { put_out(req_set_discussion(id, access_hash, group_id, group_hash), mut out) }
+
 pub fn main() -> u8 {
     0
 }

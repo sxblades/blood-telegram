@@ -636,6 +636,14 @@ export async function pollVotes(core, s, peer, msgId, limit = 50) {
 export async function adminLog(core, s, peer, { q = '', maxId = 0n, limit = 50 } = {}) {
   return json(core, core.e.tg_admin_log_json, await s.invoke(build(core, (a, b) => core.e.tg_req_admin_log(BigInt(peer.id), BigInt(peer.access_hash || 0), ...putStr(core, q), BigInt(maxId), limit, a, b))));
 }
+/// Supergroups that can be my channel's discussion group: { keys, peers }.
+export async function groupsForDiscussion(core, s) {
+  return json(core, core.e.tg_chats_json, await s.invoke(build(core, (a, b) => core.e.tg_req_groups_for_discussion(a, b))));
+}
+/// Links a discussion group to my channel (group null unlinks).
+export async function setDiscussion(core, s, channel, group) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_set_discussion(BigInt(channel.id), BigInt(channel.access_hash || 0), BigInt(group?.id || 0), BigInt(group?.access_hash || 0), a, b)));
+}
 /// Reactions allowed in a group or channel: mode 0 all, 1 only `list`, 2 none.
 export async function setReactions(core, s, peer, mode, list = []) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_reactions(...peerArgs(peer), mode, ...putStr(core, list.join('\n')), a, b))));
