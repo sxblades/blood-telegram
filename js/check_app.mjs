@@ -80,7 +80,7 @@ check('pinned message bar', $('pinned').textContent.includes('Привет из 
 // reply with formatting via the context menu
 const graceMsg = bubbles().find((b) => b.textContent.includes('Привет из Blood'));
 graceMsg.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
-check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react [data-e]').length === 8 && $('ctx').querySelector('[data-more]') && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,select,del');
+check('context menu with reactions and actions', !$('ctx').hidden && $$('#ctx .react [data-e]').length === 8 && $('ctx').querySelector('[data-more]') && $$('#ctx [data-a]').map((b) => b.dataset.a).join() === 'reply,copy,forward,unpinMsg,select,del');
 click($('ctx').querySelector('[data-a="reply"]'));
 check('reply bar names Grace', !$('bar').hidden && $('bar').textContent.includes('Grace'));
 await typeAndSend('**жирно** и [ссылка](https://example.org)');
@@ -166,6 +166,15 @@ await T.app.jumpToDate(new Date(1767150006 * 1000).toISOString().slice(0, 10));
 const firstOfDay = world.dialogs.get('u42').msgs.filter((m) => m.date >= Math.floor(new Date(new Date(1767150006 * 1000).toISOString().slice(0, 10) + 'T00:00:00').getTime() / 1000)).sort((a, b) => a.id - b.id)[0];
 await until('date jump', () => $('msgs').querySelector(`[data-id="${firstOfDay.id}"]`)?.classList.contains('flash'));
 check('jump to a date shows the first message of that day', true);
+// pin a message: the bar above the chat shows it; unpin brings back the older pinned one
+T.app.showCtx(9, 10, 10); click($('ctx').querySelector('[data-a="pinMsg"]'));
+await until('pin sheet', () => $('pin-opt'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('pinned bar', () => world.findMsg('u42', 9).pinned && $('pinned').textContent.includes('смотри'));
+check('pin a message for both sides', world.lastPin.oneSide === false);
+T.app.showCtx(9, 10, 10); click($('ctx').querySelector('[data-a="unpinMsg"]'));
+await until('unpinned', () => !world.findMsg('u42', 9).pinned && $('pinned').textContent.includes('Привет из Blood'));
+check('unpin shows the previous pinned message', true);
 $('text').value = '';
 
 // group: authors, document card, download

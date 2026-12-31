@@ -87,6 +87,10 @@ export async function history(core, s, peer, { limit = 50, offsetId = 0 } = {}) 
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_history(...peerArgs(peer), limit, offsetId, a, b))));
 }
 
+/// Pins a message (unpin: true takes it off). silent: no notification; oneSide: only for me in a private chat.
+export async function pinMessage(core, s, peer, msgId, { unpin = false, silent = false, oneSide = false } = {}) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_pin_message(...peerArgs(peer), msgId, (unpin ? 1 : 0) | (silent ? 2 : 0) | (oneSide ? 4 : 0), a, b))));
+}
 /// The first messages at or after a unix time (for jumping to a date).
 export async function historyFromDate(core, s, peer, date, limit = 1) {
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_history_from_date(...peerArgs(peer), Math.floor(date), limit, a, b))));

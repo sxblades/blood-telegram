@@ -275,12 +275,7 @@ async function openChat(k, { around = 0 } = {}) {
   if (st.open !== k) { $('text').value = drafts()[k] || ''; grow(); }
   $('pinned').hidden = true; $('sched-btn').hidden = true;
   loadScheduled(k);
-  tg.pinned(core, s, peer(k) || { is_self: true }).then((m) => {
-    if (st.open !== k || !m) return;
-    cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
-    $('pinned').hidden = false; $('pinned').querySelector('.body span').textContent = ui.previewText(m);
-    $('pinned').onclick = () => jumpTo(m.id);
-  }).catch(() => {});
+  loadPinned(k);
   st.open = k; st.reply = null; st.edit = null; st.selected = null; showBar(); $('select-bar').hidden = true; $('msgs').classList.remove('selecting');
   $('main').classList.add('open');
   $('empty').hidden = true; $('chat-head').hidden = false; $('msgs-wrap').hidden = false;
@@ -527,6 +522,30 @@ async function downloadDoc(id) {
   } catch (err) { toast(err.message); }
 }
 
+/// The newest pinned message in the bar above the chat.
+function loadPinned(k) {
+  return tg.pinned(core, s, peer(k) || { is_self: true }).then((m) => {
+    if (st.open !== k) return;
+    if (!m) { $('pinned').hidden = true; return; }
+    cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
+    $('pinned').hidden = false; $('pinned').querySelector('.body span').textContent = ui.previewText(m);
+    $('pinned').onclick = () => jumpTo(m.id);
+  }).catch(() => {});
+}
+/// Private chats and Saved Messages always; groups and channels where I'm an admin.
+const canPin = (k) => k[0] === 'u' || !!peer(k)?.admin;
+function pinMsg(id) {
+  const k = st.open, m = cache(k).byId.get(id); if (!m) return;
+  const p = peer(k) || { is_self: true };
+  const doIt = async (opts) => { try { applyEvents(await tg.pinMessage(core, s, p, id, opts)); } catch (err) { toast(err.message); } };
+  if (m.pinned) return doIt({ unpin: true });
+  if (k === st.me) return doIt({});
+  const user = k[0] === 'u';
+  const sheet = modal(`<h3>${t('pinMsg')}</h3><label class="item"><input type="checkbox" class="switch" id="pin-opt" checked> <span class="k">${user ? `${t('pinForBoth')} ${esc(nameOf(k))}` : t('notifyAll')}</span></label>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('pinMsg')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = () => { const on = sheet.querySelector('#pin-opt').checked; $('modal').hidden = true; doIt(user ? { oneSide: !on } : { silent: !on }); };
+}
 /// Opens the chat at the first message sent on that day (YYYY-MM-DD, local time).
 async function jumpToDate(day) {
   const k = st.open; if (!k || !day) return;
@@ -579,7 +598,7 @@ function showCtx(id, x, y) {
   const sel = (globalThis.getSelection?.()?.toString() || '').trim();
   st.ctxQuote = sel && m.text && m.text.includes(sel) ? { id, text: sel, offset: m.text.indexOf(sel) } : null;
   const own = m.out;
-  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
+  const items = [['reply', '↩'], ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text ? [['copy', '⧉']] : []), ['forward', '↪'], ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
   ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button class="more" data-more aria-label="${t('allReactions')}">⌄</button></div>` +
@@ -608,7 +627,7 @@ function showCtx(id, x, y) {
       };
     }).catch(() => {});
   }
-  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
+  for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, pinMsg, unpinMsg: pinMsg, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
 }
 function showBar() {
   const bar = $('bar'), r = st.edit || st.reply;
@@ -760,6 +779,9 @@ function applyEvents(ev, pushed = false) {
       if (m.peer === st.open) { redraw = true; if (!m.out) markRead(); }
       if (pushed && fresh && !m.out) notify(m);
       if (st.typing.has(m.peer)) { st.typing.delete(m.peer); if (m.peer === st.open) renderHead(); }
+    } else if (e.kind === 'pinned' || e.kind === 'unpinned') {
+      for (const id of e.ids) { const m = cache(e.peer).byId.get(id); if (m) m.pinned = e.kind === 'pinned'; }
+      if (e.peer === st.open) loadPinned(e.peer);
     } else if (e.kind === 'channel_too_long' && st.dialogs.has(e.peer)) {
       reloadChannel(e.peer);
     } else if (e.kind === 'edit' && e.msg) {

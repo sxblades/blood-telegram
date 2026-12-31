@@ -296,6 +296,13 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.updatePinnedMessage': {
+        const k = this.keyOf(q.peer), m = this.findMsg(k, q.id); if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };
+        m.pinned = !q.unpin; this.lastPin = { silent: !!q.silent, oneSide: !!q.pm_oneside };
+        const upd = k[0] === 'h' ? { _: 'updatePinnedChannelMessages', pinned: !q.unpin, channel_id: BigInt(k.slice(1)), messages: [q.id], pts: 1, pts_count: 1 }
+          : { _: 'updatePinnedMessages', pinned: !q.unpin, peer: peerTL(k), messages: [q.id], pts: 1, pts_count: 1 };
+        return { _: 'updates', updates: [upd], users: [], chats: [], date: this.now(), seq: 0 };
+      }
       case 'messages.getBotCallbackAnswer': { this.lastCallback = Buffer.from(q.data).toString(); return { _: 'messages.botCallbackAnswer', message: 'Нажато: ' + this.lastCallback, cache_time: 0 }; }
       case 'messages.getAvailableReactions': {
         const de = (id) => ({ _: 'documentEmpty', id: BigInt(id) });

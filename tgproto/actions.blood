@@ -1197,3 +1197,12 @@ pub fn req_history_from_date(kind: u32, id: i64, access_hash: i64, date: i32, li
     tgproto.tl.fns.MessagesGetHistory { peer: input_peer(kind, id, access_hash), offset_id: 0, offset_date: date, add_offset: 0 - limit, limit, max_id: 0, min_id: 0, hash: 0 }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- pinning messages ----------
+
+/// Pins (or unpins) a message; silent pins notify nobody; one_side pins only for me in a private chat.
+pub fn req_pin_message(kind: u32, id: i64, access_hash: i64, msg_id: i32, unpin: bool, silent: bool, one_side: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesUpdatePinnedMessage { silent, unpin, pm_oneside: one_side, peer: input_peer(kind, id, access_hash), id: msg_id }.write(mut b)
+    vec_of(move b)
+}

@@ -659,6 +659,8 @@ priv fn update_events(ups: [tgproto.tl.enums.Update], me: str, mut out: Vec<VEve
                 out.push(VEvent { from: "", kind: "status:$st", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
             }
             .UpdateMessageID(x) => out.push(VEvent { from: "", kind: "msg_id", msg: .None, peer: "${x.random_id}", ids: [x.id], max_id: 0 })
+            .UpdatePinnedMessages(x) => out.push(VEvent { from: "", kind: if x.pinned { "pinned" } else { "unpinned" }, msg: .None, peer: peer_key(x.peer), ids: x.messages.clone(), max_id: 0 })
+            .UpdatePinnedChannelMessages(x) => out.push(VEvent { from: "", kind: if x.pinned { "pinned" } else { "unpinned" }, msg: .None, peer: "h${x.channel_id}", ids: x.messages.clone(), max_id: 0 })
             // A channel fell too far behind: the client reloads its newest messages.
             .UpdateChannelTooLong(x) => out.push(VEvent { from: "", kind: "channel_too_long", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.pts ?? 0 })
             .UpdateChannel(x) => out.push(VEvent { from: "", kind: "channel", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: 0 })
