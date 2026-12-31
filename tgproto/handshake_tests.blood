@@ -1,0 +1,22 @@
+namespace tgproto
+
+test "factor pq from the docs" {
+    // https://core.telegram.org/mtproto/samples-auth_key : pq = 0x17ED48941A08F981
+    let (p, q) = factor_pq(0x17ED48941A08F981)?
+    assert p == 0x494C553B
+    assert q == 0x53911073
+}
+
+test "tmp aes key sizes" {
+    let nn: [u8; 32] = [1; 32]
+    let sn: [u8; 16] = [2; 16]
+    assert tmp_aes(nn, sn).len() == 64
+}
+
+test "built-in key fingerprints match tdesktop" {
+    let k = trusted_keys(false)
+    assert rsa_fingerprint(k[0..256], k[257..k.len()]).to_u64() == 0xd09d1d85de64fd85
+    let t = trusted_keys(true)
+    assert rsa_fingerprint(t[0..256], t[257..t.len()]).to_u64() == 0xb25898df208d2603
+    assert good_dh_prime().len() == 256
+}

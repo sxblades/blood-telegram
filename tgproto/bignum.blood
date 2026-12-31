@@ -1,0 +1,163 @@
+// Fixed-width modular exponentiation for RSA and Diffie-Hellman (Montgomery, 32-bit limbs).
+// Numbers are big-endian byte strings at the edges and little-endian u32 limbs inside.
+// Not constant-time. Checked against Node's BigInt in js/check_handshake.mjs.
+namespace tgproto
+
+pub struct BadModulus {}
+
+priv fn limbs_from_be(b: [u8], n: u64) -> Vec<u32> {
+    let out: Vec<u32> = Vec.filled(n, 0u32)
+    let len = b.len()
+    for i in 0..len {
+        let byte = b[len - 1 - i].to_u32()
+        let li = i / 4
+        if li < n { out[li] = out[li] | (byte << ((i % 4) * 8).to_u32()) }
+    }
+    out
+}
+
+priv fn limbs_to_be(a: [u32], len: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.filled(len, 0u8)
+    for i in 0..len {
+        let li = i / 4
+        if li < a.len() {
+            out[len - 1 - i] = ((a[li] >> ((i % 4) * 8).to_u32()) & 255).to_u8()
+        }
+    }
+    out
+}
+
+/// a >= b for equal-length limb vectors.
+priv fn ge(a: [u32], b: [u32]) -> bool {
+    let i = a.len()
+    while i > 0 {
+        i -= 1
+        if a[i] != b[i] { return a[i] > b[i] }
+    }
+    true
+}
+
+/// a -= b (equal length, a >= b).
+priv fn sub_in_place(mut a: [u32], b: [u32]) {
+    let borrow: u64 = 0
+    for i in 0..a.len() {
+        let x = a[i].to_u64()
+        let y = b[i].to_u64() + borrow
+        if x >= y {
+            a[i] = (x - y).to_u32()
+            borrow = 0
+        } else {
+            a[i] = (x + 0x100000000 - y).to_u32()
+            borrow = 1
+        }
+    }
+}
+
+/// -n^-1 mod 2^32 (n odd), by Newton iteration.
+priv fn neg_inv32(n0: u32) -> u32 {
+    let x: u64 = 1
+    let n = n0.to_u64()
+    for _ in 0..5 {
+        x = (x * ((2 + 0x100000000 - ((n * x) & 0xffffffff)) & 0xffffffff)) & 0xffffffff
+    }
+    ((0x100000000 - x) & 0xffffffff).to_u32()
+}
+
+priv struct Mont {
+    n: Vec<u32>
+    ninv: u32
+    /// R^2 mod n, R = 2^(32 L).
+    rr: Vec<u32>
+}
+
+priv fn Mont.new(move n: Vec<u32>) -> Mont {
+    let l = n.len()
+    // R^2 mod n by doubling 1, 2*32*L times, reducing as we go.
+    let r: Vec<u32> = Vec.filled(l, 0u32)
+    r[0] = 1
+    for _ in 0..(64 * l) {
+        let carry: u32 = 0
+        for i in 0..l {
+            let v = r[i]
+            r[i] = (v << 1) | carry
+            carry = v >> 31
+        }
+        if carry == 1 || ge(r, n) { sub_in_place(mut r, n) }
+    }
+    let ninv = neg_inv32(n[0])
+    Mont { n, ninv, rr: r }
+}
+
+/// a * b * R^-1 mod n (CIOS).
+priv fn Mont.mul(m: Mont, a: [u32], b: [u32]) -> Vec<u32> {
+    let l = m.n.len()
+    let t: Vec<u64> = Vec.filled(l + 2, 0u64)
+    for i in 0..l {
+        let bi = b[i].to_u64()
+        let c: u64 = 0
+        for j in 0..l {
+            let s = t[j] + a[j].to_u64() * bi + c
+            t[j] = s & 0xffffffff
+            c = s >> 32
+        }
+        let s1 = t[l] + c
+        t[l] = s1 & 0xffffffff
+        t[l + 1] = s1 >> 32
+        let mi = (t[0] * m.ninv.to_u64()) & 0xffffffff
+        let s0 = t[0] + mi * m.n[0].to_u64()
+        c = s0 >> 32
+        for j in 1..l {
+            let s = t[j] + mi * m.n[j].to_u64() + c
+            t[j - 1] = s & 0xffffffff
+            c = s >> 32
+        }
+        let s2 = t[l] + c
+        t[l - 1] = s2 & 0xffffffff
+        t[l] = t[l + 1] + (s2 >> 32)
+        t[l + 1] = 0
+    }
+    let out: Vec<u32> = Vec.filled(l, 0u32)
+    for j in 0..l { out[j] = t[j].to_u32() }
+    if t[l] != 0 || ge(out, m.n) { sub_in_place(mut out, m.n) }
+    out
+}
+
+/// base^exp mod modulus. All big-endian; the result has modulus.len() bytes.
+/// The modulus must be odd; base is reduced if needed.
+pub fn modpow(base: [u8], exp: [u8], modulus: [u8]) -> Vec<u8> fails { BadModulus } {
+    if modulus.is_empty() || modulus[modulus.len() - 1] & 1 == 0 { fail BadModulus {} }
+    let l = (modulus.len() + 3) / 4
+    let n = limbs_from_be(modulus, l)
+    let m = Mont.new(move n.clone())
+    let b = limbs_from_be(base, l)
+    if base.len() > modulus.len() {
+        fail BadModulus {}
+    }
+    while ge(b, n) { sub_in_place(mut b, n) }
+    let one: Vec<u32> = Vec.filled(l, 0u32)
+    one[0] = 1
+    let bm = m.mul(b, m.rr)
+    let acc = m.mul(one, m.rr)
+    for i in 0..exp.len() {
+        let byte = exp[i]
+        for k in 0..8 {
+            acc = m.mul(acc, acc)
+            if (byte >> (7 - k).to_u8()) & 1 == 1 { acc = m.mul(acc, bm) }
+        }
+    }
+    let res = m.mul(acc, one)
+    limbs_to_be(res, modulus.len())
+}
+
+/// a < b for big-endian byte strings of any length.
+pub fn be_less(a: [u8], b: [u8]) -> bool {
+    let la = a.len()
+    let lb = b.len()
+    let n = std.num.max(la, lb)
+    for i in 0..n {
+        let x: u8 = if i + la >= n { a[i + la - n] } else { 0 }
+        let y: u8 = if i + lb >= n { b[i + lb - n] } else { 0 }
+        if x != y { return x < y }
+    }
+    false
+}

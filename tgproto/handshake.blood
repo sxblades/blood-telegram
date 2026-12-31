@@ -1,0 +1,339 @@
+// Auth key creation: https://core.telegram.org/mtproto/auth_key
+// Stateless steps: the browser host keeps nonce/server_nonce/new_nonce between calls and
+// supplies all randomness (crypto.getRandomValues).
+namespace tgproto
+
+/// A handshake step failed; `what` says which check.
+pub struct HsError {
+    pub what: str
+}
+
+priv fn hs(what: str) -> HsError { HsError { what: what.clone() } }
+
+// ---------- unencrypted message wrapper ----------
+
+/// auth_key_id = 0 | msg_id | length | body
+pub fn plain_message(msg_id: u64, body: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(20 + body.len())
+    out.push_u64_le(0)
+    out.push_u64_le(msg_id)
+    out.push_u32_le(body.len().to_u32())
+    out.push_bytes(body)
+    std.bytes.Bytes.into_vec(move out)
+}
+
+pub fn plain_body(msg: [u8]) -> Vec<u8> fails { HsError } {
+    if msg.len() < 20 { fail hs("plain message too short") }
+    if std.bytes.load_u64_le(msg, 0) != 0 { fail hs("plain message has an auth key id") }
+    let n = std.bytes.load_u32_le(msg, 16).to_u64()
+    if 20 + n > msg.len() { fail hs("plain message length") }
+    msg[20..20 + n].to_vec()
+}
+
+// ---------- pq factorization (Pollard rho, Brent) ----------
+
+priv fn addmod(a: u64, b: u64, m: u64) -> u64 {
+    // a, b < m < 2^63, so a + b cannot overflow.
+    let s = a + b
+    if s >= m { s - m } else { s }
+}
+
+priv fn mulmod(a: u64, b: u64, m: u64) -> u64 {
+    let r: u64 = 0
+    let x = a % m
+    let y = b
+    while y > 0 {
+        if y & 1 == 1 { r = addmod(r, x, m) }
+        x = addmod(x, x, m)
+        y = y >> 1
+    }
+    r
+}
+
+priv fn gcd(a: u64, b: u64) -> u64 {
+    let x = a
+    let y = b
+    while y != 0 {
+        let t = x % y
+        x = y
+        y = t
+    }
+    x
+}
+
+/// Splits pq (product of two primes, < 2^63) into p < q.
+pub fn factor_pq(pq: u64) -> (u64, u64) fails { HsError } {
+    if pq < 4 || pq >= (1u64 << 63) { fail hs("pq out of range") }
+    if pq % 2 == 0 { return (2, pq / 2) }
+    for c in 1..64 {
+        let x: u64 = 2
+        let y: u64 = 2
+        let d: u64 = 1
+        let steps: u64 = 0
+        while d == 1 && steps < 2000000 {
+            x = addmod(mulmod(x, x, pq), c, pq)
+            y = addmod(mulmod(y, y, pq), c, pq)
+            y = addmod(mulmod(y, y, pq), c, pq)
+            d = gcd(if x > y { x - y } else { y - x }, pq)
+            steps += 1
+        }
+        if d != 1 && d != pq {
+            let e = pq / d
+            return if d < e { (d, e) } else { (e, d) }
+        }
+    }
+    fail hs("pq not factored")
+}
+
+priv fn be_u64(b: [u8]) -> u64 {
+    let v: u64 = 0
+    for x in b { v = (v << 8) | x.to_u64() }
+    v
+}
+
+/// Minimal big-endian bytes of v.
+priv fn u64_be(v: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let started = false
+    for i in 0..8 {
+        let b = ((v >> ((7 - i) * 8)) & 255).to_u8()
+        if b != 0 || started {
+            out.push(b)
+            started = true
+        }
+    }
+    out
+}
+
+// ---------- RSA ----------
+
+/// Telegram key fingerprint: lower 64 bits of SHA1(TL bytes(n) + TL bytes(e)).
+pub fn rsa_fingerprint(n: [u8], e: [u8]) -> i64 {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.put_bytes(mut b, n)
+    tgproto.tl.put_bytes(mut b, e)
+    let h = std.crypto.sha1(b.view_of())
+    std.bytes.load_u64_le(h, 12).to_i64()
+}
+
+/// RSA_PAD(data, key). `random` needs 192 - data.len() padding bytes followed by 32 bytes
+/// per attempt (a temp key); attempts stop once the result is below the modulus.
+pub fn rsa_pad(data: [u8], n: [u8], e: [u8], random: [u8]) -> Vec<u8> fails { HsError } {
+    if data.len() > 144 { fail hs("rsa data too long") }
+    if n.len() != 256 { fail hs("rsa modulus must be 2048 bits") }
+    let pad = 192 - data.len()
+    if random.len() < pad + 32 { fail hs("not enough random bytes") }
+    let with_padding = std.bytes.Bytes.with_capacity(192)
+    with_padding.push_bytes(data)
+    with_padding.push_bytes(random[0..pad])
+    let wp = with_padding.view_of()
+    let reversed: Vec<u8> = Vec.filled(192, 0u8)
+    for i in 0..192 { reversed[i] = wp[191 - i] }
+    let zero_iv: Vec<u8> = Vec.filled(32, 0u8)
+    let at = pad
+    while at + 32 <= random.len() {
+        let temp_key = random[at..at + 32].to_vec()
+        at += 32
+        let h = std.crypto.Sha256.new()
+        h.update(temp_key)
+        h.update(wp)
+        let dh = std.bytes.Bytes.with_capacity(224)
+        dh.push_bytes(reversed)
+        dh.push_bytes(h.finish())
+        let aes = ige_encrypt(dh.view_of(), temp_key, zero_iv) catch { BadLength { .. } => fail hs("rsa ige") }
+        let ah = std.crypto.sha256(aes)
+        let kae: Vec<u8> = Vec.filled(256, 0u8)
+        for i in 0..32 { kae[i] = temp_key[i] ^ ah[i] }
+        for i in 0..224 { kae[32 + i] = aes[i] }
+        if !be_less(kae, n) { continue }
+        return modpow(kae, e, n) catch { BadModulus {} => fail hs("rsa modulus") }
+    }
+    fail hs("rsa pad: random ran out")
+}
+
+// ---------- step 1: req_pq_multi ----------
+
+pub fn hs_req_pq(nonce: [u8; 16], msg_id: u64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ReqPqMulti { nonce }.write(mut b)
+    plain_message(msg_id, b.view_of())
+}
+
+// ---------- step 2: resPQ -> req_DH_params ----------
+
+pub struct ReqDh {
+    pub message: Vec<u8>
+    pub server_nonce: [u8; 16]
+    pub fingerprint: i64
+}
+
+/// `keys` holds the server RSA keys the client trusts: for each, n (256 bytes) and e (len-prefixed by
+/// one byte). `dc` is the data center id (negative for test DCs).
+pub fn hs_req_dh(res_pq_msg: [u8], nonce: [u8; 16], new_nonce: [u8; 32], keys: [u8], dc: i32, random: [u8], msg_id: u64) -> ReqDh fails { HsError } {
+    let body = plain_body(res_pq_msg)?
+    let r = tgproto.tl.Reader.new(body)
+    let res = tgproto.tl.enums.ResPQ.read(mut r) catch { tgproto.tl.Bad { .. } => fail hs("resPQ decode") }
+    let .ResPQ(p) = res
+    if p.nonce != nonce { fail hs("resPQ nonce mismatch") }
+    if p.pq.len() > 8 { fail hs("pq longer than 64 bits") }
+    let (pp, qq) = factor_pq(be_u64(p.pq))?
+    // Pick the first trusted key the server offers.
+    let at: u64 = 0
+    let chosen_n: Vec<u8> = []
+    let chosen_e: Vec<u8> = []
+    let fp: i64 = 0
+    while at + 257 <= keys.len() {
+        let n = keys[at..at + 256].to_vec()
+        let el = keys[at + 256].to_u64()
+        if at + 257 + el > keys.len() { break }
+        let e = keys[at + 257..at + 257 + el].to_vec()
+        at += 257 + el
+        let f = rsa_fingerprint(n, e)
+        if p.server_public_key_fingerprints.contains(f) && chosen_n.is_empty() {
+            chosen_n = n
+            chosen_e = e
+            fp = f
+        }
+    }
+    if chosen_n.is_empty() { fail hs("no trusted server key offered") }
+    let inner = std.bytes.Bytes.new()
+    tgproto.tl.types.PQInnerDataDc { pq: p.pq.clone(), p: u64_be(pp), q: u64_be(qq), nonce, server_nonce: p.server_nonce, new_nonce, dc }.write(mut inner)
+    let enc = rsa_pad(inner.view_of(), chosen_n, chosen_e, random)?
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.ReqDHParams { nonce, server_nonce: p.server_nonce, p: u64_be(pp), q: u64_be(qq), public_key_fingerprint: fp, encrypted_data: enc }.write(mut b)
+    ReqDh { message: plain_message(msg_id, b.view_of()), server_nonce: p.server_nonce, fingerprint: fp }
+}
+
+// ---------- step 3: server_DH_params -> set_client_DH_params ----------
+
+/// tmp_aes_key (32) || tmp_aes_iv (32) from new_nonce and server_nonce.
+pub fn tmp_aes(new_nonce: [u8; 32], server_nonce: [u8; 16]) -> Vec<u8> {
+    let a = std.bytes.Bytes.new()
+    a.push_bytes(new_nonce)
+    a.push_bytes(server_nonce)
+    let h1 = std.crypto.sha1(a.view_of())
+    let b = std.bytes.Bytes.new()
+    b.push_bytes(server_nonce)
+    b.push_bytes(new_nonce)
+    let h2 = std.crypto.sha1(b.view_of())
+    let c = std.bytes.Bytes.new()
+    c.push_bytes(new_nonce)
+    c.push_bytes(new_nonce)
+    let h3 = std.crypto.sha1(c.view_of())
+    let out = std.bytes.Bytes.with_capacity(64)
+    out.push_bytes(h1)
+    out.push_bytes(h2[0..12])
+    out.push_bytes(h2[12..20])
+    out.push_bytes(h3)
+    out.push_bytes(new_nonce[0..4])
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// 2^(2048-64) <= x <= p - 2^(2048-64), and 1 < x < p - 1.
+priv fn dh_range_ok(x: [u8], p: [u8]) -> bool {
+    if x.len() > 256 || p.len() != 256 { return false }
+    // Lower bound: x >= 2^1984 means x has a non-zero byte in its top 8 bytes (of 256).
+    let lead = 256 - x.len()
+    let high = false
+    for i in 0..8 {
+        if i >= lead && x[i - lead] != 0 { high = true }
+    }
+    if !high { return false }
+    // Upper bound: p - x >= 2^1984, checked as (p - x) top 8 bytes not all zero.
+    let pad: Vec<u8> = Vec.filled(256, 0u8)
+    for i in 0..x.len() { pad[lead + i] = x[i] }
+    if !be_less(pad, p) { return false }
+    let diff: Vec<u8> = Vec.filled(256, 0u8)
+    let borrow: u32 = 0
+    let i: u64 = 256
+    while i > 0 {
+        i -= 1
+        let a = p[i].to_u32()
+        let b = pad[i].to_u32() + borrow
+        if a >= b {
+            diff[i] = (a - b).to_u8()
+            borrow = 0
+        } else {
+            diff[i] = (a + 256 - b).to_u8()
+            borrow = 1
+        }
+    }
+    for k in 0..8 {
+        if diff[k] != 0 { return true }
+    }
+    false
+}
+
+pub struct SetDh {
+    pub message: Vec<u8>
+    pub auth_key: Vec<u8>
+    pub server_time: i32
+}
+
+/// `b` is 256 random bytes (the client DH secret); `pad` gives up to 15 bytes of padding.
+/// The server's dh_prime must be Telegram's known prime, or `extra_prime` when that is not empty
+/// (a test server).
+pub fn hs_set_dh(server_dh_msg: [u8], nonce: [u8; 16], server_nonce: [u8; 16], new_nonce: [u8; 32], b: [u8], pad: [u8], msg_id: u64, extra_prime: [u8]) -> SetDh fails { HsError } {
+    let body = plain_body(server_dh_msg)?
+    let r = tgproto.tl.Reader.new(body)
+    let res = tgproto.tl.enums.ServerDHParams.read(mut r) catch { tgproto.tl.Bad { .. } => fail hs("server_DH_params decode") }
+    let .ServerDHParamsOk(ok) = res else { fail hs("server_DH_params_fail") }
+    if ok.nonce != nonce || ok.server_nonce != server_nonce { fail hs("server_DH_params nonce mismatch") }
+    let kv = tmp_aes(new_nonce, server_nonce)
+    let ans = ige_decrypt(ok.encrypted_answer, kv[0..32], kv[32..64]) catch { BadLength { .. } => fail hs("encrypted_answer length") }
+    if ans.len() < 20 { fail hs("answer too short") }
+    let ir = tgproto.tl.Reader.new(ans[20..ans.len()])
+    let inner = tgproto.tl.enums.ServerDHInnerData.read(mut ir) catch { tgproto.tl.Bad { .. } => fail hs("server_DH_inner_data decode") }
+    let used = ir.offset()
+    let h = std.crypto.sha1(ans[20..20 + used])
+    for i in 0..20 {
+        if h[i] != ans[i] { fail hs("answer hash mismatch") }
+    }
+    let .ServerDHInnerData(d) = inner
+    if d.nonce != nonce || d.server_nonce != server_nonce { fail hs("inner nonce mismatch") }
+    if d.g < 2 || d.g > 7 { fail hs("bad g") }
+    if d.dh_prime.len() != 256 || d.dh_prime[0] & 0x80 == 0 { fail hs("dh_prime is not 2048 bits") }
+    let known = std.enc.hex_str(d.dh_prime) == GOOD_DH_PRIME
+    let extra = !extra_prime.is_empty() && std.enc.hex_str(d.dh_prime) == std.enc.hex_str(extra_prime)
+    if !known && !extra { fail hs("unknown dh_prime") }
+    if !dh_range_ok(d.g_a, d.dh_prime) { fail hs("g_a out of range") }
+    if b.len() != 256 { fail hs("b must be 256 bytes") }
+    let g_bytes: Vec<u8> = [d.g.to_u32().to_u8()]
+    let g_b = modpow(g_bytes, b, d.dh_prime) catch { BadModulus {} => fail hs("dh prime even") }
+    if !dh_range_ok(g_b, d.dh_prime) { fail hs("g_b out of range") }
+    let auth_key = modpow(d.g_a, b, d.dh_prime) catch { BadModulus {} => fail hs("dh prime even") }
+    let cdh = std.bytes.Bytes.new()
+    tgproto.tl.types.ClientDHInnerData { nonce, server_nonce, retry_id: 0, g_b }.write(mut cdh)
+    let data = cdh.view_of()
+    let with_hash = std.bytes.Bytes.new()
+    with_hash.push_bytes(std.crypto.sha1(data))
+    with_hash.push_bytes(data)
+    let need = (16 - with_hash.len() % 16) % 16
+    if pad.len() < need { fail hs("not enough padding bytes") }
+    with_hash.push_bytes(pad[0..need])
+    let enc = ige_encrypt(with_hash.view_of(), kv[0..32], kv[32..64]) catch { BadLength { .. } => fail hs("client dh ige") }
+    let mb = std.bytes.Bytes.new()
+    tgproto.tl.fns.SetClientDHParams { nonce, server_nonce, encrypted_data: enc }.write(mut mb)
+    SetDh { message: plain_message(msg_id, mb.view_of()), auth_key, server_time: d.server_time }
+}
+
+// ---------- step 4: dh_gen_ok ----------
+
+/// Returns the first server salt (new_nonce[0..8] XOR server_nonce[0..8]) on dh_gen_ok.
+pub fn hs_check_gen(answer_msg: [u8], nonce: [u8; 16], server_nonce: [u8; 16], new_nonce: [u8; 32], auth_key: [u8]) -> u64 fails { HsError } {
+    let body = plain_body(answer_msg)?
+    let r = tgproto.tl.Reader.new(body)
+    let res = tgproto.tl.enums.SetClientDHParamsAnswer.read(mut r) catch { tgproto.tl.Bad { .. } => fail hs("dh_gen decode") }
+    let .DhGenOk(ok) = res else { fail hs("dh_gen_retry or dh_gen_fail") }
+    if ok.nonce != nonce || ok.server_nonce != server_nonce { fail hs("dh_gen nonce mismatch") }
+    let aux = std.crypto.sha1(auth_key)
+    let s = std.bytes.Bytes.new()
+    s.push_bytes(new_nonce)
+    s.push_byte(1)
+    s.push_bytes(aux[0..8])
+    let h = std.crypto.sha1(s.view_of())
+    for i in 0..16 {
+        if h[4 + i] != ok.new_nonce_hash1[i] { fail hs("new_nonce_hash1 mismatch") }
+    }
+    std.bytes.load_u64_le(new_nonce, 0) ^ std.bytes.load_u64_le(server_nonce, 0)
+}

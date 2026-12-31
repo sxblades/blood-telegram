@@ -45,9 +45,6 @@ pub fn tg_encrypt_message(auth_key: [u8], inner: [u8], pad_source: [u8], mut out
     v.len().to_i64().to_i32()
 }
 
-pub fn main() -> u8 {
-    0
-}
 
 /// Decodes a messages.Dialogs answer; returns how many dialogs it holds (< 0 on bad data).
 @export("tg_dialogs_count")
@@ -60,4 +57,82 @@ pub fn tg_dialogs_count(data: [u8]) -> i32 {
         .MessagesDialogsSlice(x) => x.dialogs.len().to_i64().to_i32()
         .MessagesDialogsNotModified(_) => 0
     }
+}
+
+// ---------- handshake ABI ----------
+
+priv fn arr16(b: [u8]) -> [u8; 16] {
+    let a: [u8; 16] = [0; 16]
+    for i in 0..std.num.min(16, b.len()) { a[i] = b[i] }
+    a
+}
+
+priv fn arr32(b: [u8]) -> [u8; 32] {
+    let a: [u8; 32] = [0; 32]
+    for i in 0..std.num.min(32, b.len()) { a[i] = b[i] }
+    a
+}
+
+priv fn put_out(v: [u8], mut out: [u8]) -> i32 {
+    if v.len() > out.len() { return -2 }
+    for i in 0..v.len() { out[i] = v[i] }
+    v.len().to_i64().to_i32()
+}
+
+priv fn put_err(e: HsError, mut err: [u8]) -> i32 {
+    let b = std.bytes.of_str(e.what)
+    let n = std.num.min(b.len(), err.len())
+    for i in 0..n { err[i] = b[i] }
+    -1
+}
+
+@export("tg_hs_req_pq")
+pub fn tg_hs_req_pq(nonce: [u8], msg_id: u64, mut out: [u8]) -> i32 {
+    if nonce.len() != 16 { return -3 }
+    put_out(hs_req_pq(arr16(nonce), msg_id), mut out)
+}
+
+/// out = req_DH_params message; server_nonce_out gets 16 bytes.
+@export("tg_hs_req_dh")
+pub fn tg_hs_req_dh(res_pq: [u8], nonce: [u8], new_nonce: [u8], keys: [u8], dc: i32, random: [u8], msg_id: u64, mut out: [u8], mut server_nonce_out: [u8], mut err: [u8]) -> i32 {
+    if nonce.len() != 16 || new_nonce.len() != 32 || server_nonce_out.len() != 16 { return -3 }
+    let v = hs_req_dh(res_pq, arr16(nonce), arr32(new_nonce), keys, dc, random, msg_id) catch { e => return put_err(e, mut err) }
+    for i in 0..16 { server_nonce_out[i] = v.server_nonce[i] }
+    put_out(v.message, mut out)
+}
+
+/// out = set_client_DH_params message; auth_key_out gets 256 bytes.
+@export("tg_hs_set_dh")
+pub fn tg_hs_set_dh(server_dh: [u8], nonce: [u8], server_nonce: [u8], new_nonce: [u8], b: [u8], pad: [u8], msg_id: u64, extra_prime: [u8], mut out: [u8], mut auth_key_out: [u8], mut err: [u8]) -> i32 {
+    if nonce.len() != 16 || server_nonce.len() != 16 || new_nonce.len() != 32 || auth_key_out.len() != 256 { return -3 }
+    let v = hs_set_dh(server_dh, arr16(nonce), arr16(server_nonce), arr32(new_nonce), b, pad, msg_id, extra_prime) catch { e => return put_err(e, mut err) }
+    for i in 0..256 { auth_key_out[i] = v.auth_key[i] }
+    put_out(v.message, mut out)
+}
+
+/// salt_out gets the first server salt (8 bytes, little-endian).
+@export("tg_hs_check")
+pub fn tg_hs_check(answer: [u8], nonce: [u8], server_nonce: [u8], new_nonce: [u8], auth_key: [u8], mut salt_out: [u8], mut err: [u8]) -> i32 {
+    if nonce.len() != 16 || server_nonce.len() != 16 || new_nonce.len() != 32 || salt_out.len() != 8 { return -3 }
+    let salt = hs_check_gen(answer, arr16(nonce), arr16(server_nonce), arr32(new_nonce), auth_key) catch { e => return put_err(e, mut err) }
+    for i in 0..8 { salt_out[i] = ((salt >> (i * 8)) & 255).to_u8() }
+    0
+}
+
+@export("tg_rsa_fingerprint")
+pub fn tg_rsa_fingerprint(n: [u8], e: [u8]) -> i64 { rsa_fingerprint(n, e) }
+
+@export("tg_modpow")
+pub fn tg_modpow(base: [u8], exp: [u8], modulus: [u8], mut out: [u8]) -> i32 {
+    let r = try modpow(base, exp, modulus)
+    let .Ok(v) = r else { return -1 }
+    put_out(v, mut out)
+}
+
+/// The RSA key blob for tg_hs_req_dh: production (test = 0) or test DCs (test = 1).
+@export("tg_trusted_keys")
+pub fn tg_trusted_keys(test_dc: u32, mut out: [u8]) -> i32 { put_out(trusted_keys(test_dc == 1), mut out) }
+
+pub fn main() -> u8 {
+    0
 }

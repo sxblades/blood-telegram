@@ -1,0 +1,16 @@
+namespace tgproto
+
+test "modpow small values" {
+    let r = modpow([3], [5], [7])?
+    assert r.len() == 1
+    assert r[0] == 5
+    let r2 = modpow([2], [0x01, 0x00], [0x01, 0x01])?
+    // 2^256 mod 257 = 1 (Fermat: 2^256 = (2^8)^32 = (-1)^32)
+    assert r2[1] == 1
+}
+
+test "be_less compares" {
+    assert be_less([0, 1], [2])
+    assert !be_less([3], [0, 2])
+    assert !be_less([1, 2], [1, 2])
+}
