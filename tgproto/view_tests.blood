@@ -1,0 +1,71 @@
+namespace tgproto
+
+priv fn user7() -> tgproto.tl.enums.User {
+    tgproto.tl.enums.User.User(tgproto.tl.types.User { r#self: true, id: 7, access_hash: .Some(-3), first_name: .Some("Me"), username: .Some("me7") })
+}
+
+test "history json: own messages, entities, reply, photo, peers" {
+    let me = tgproto.tl.enums.Peer.PeerUser(tgproto.tl.types.PeerUser { user_id: 7 })
+    let saved = tgproto.tl.enums.Message.Message(tgproto.tl.types.Message {
+        id: 2, peer_id: me.clone(), date: 5, message: "bold note"
+        entities: .Some([tgproto.tl.enums.MessageEntity.MessageEntityBold(tgproto.tl.types.MessageEntityBold { offset: 0, length: 4 })])
+        reply_to: .Some(tgproto.tl.enums.MessageReplyHeader.MessageReplyHeader(tgproto.tl.types.MessageReplyHeader { reply_to_msg_id: .Some(1) }))
+    })
+    let sizes: Vec<tgproto.tl.enums.PhotoSize> = [
+        tgproto.tl.enums.PhotoSize.PhotoStrippedSize(tgproto.tl.types.PhotoStrippedSize { r#type: "i", bytes: [1, 2] }),
+        tgproto.tl.enums.PhotoSize.PhotoSize(tgproto.tl.types.PhotoSize { r#type: "m", w: 320, h: 240, size: 9000 }),
+        tgproto.tl.enums.PhotoSize.PhotoSizeProgressive(tgproto.tl.types.PhotoSizeProgressive { r#type: "x", w: 800, h: 600, sizes: [1000, 40000] }),
+        tgproto.tl.enums.PhotoSize.PhotoSizeProgressive(tgproto.tl.types.PhotoSizeProgressive { r#type: "y", w: 1280, h: 960, sizes: [90000] }),
+    ]
+    let photo = tgproto.tl.enums.Photo.Photo(tgproto.tl.types.Photo { id: 11, access_hash: -5, file_reference: [0xab, 0x01], date: 1, sizes, dc_id: 2 })
+    let group = tgproto.tl.enums.Message.Message(tgproto.tl.types.Message {
+        id: 3, peer_id: tgproto.tl.enums.Peer.PeerChat(tgproto.tl.types.PeerChat { chat_id: 9 }), from_id: .Some(me), date: 6, message: "look"
+        media: .Some(tgproto.tl.enums.MessageMedia.MessageMediaPhoto(tgproto.tl.types.MessageMediaPhoto { photo: .Some(photo) }))
+        edit_date: .Some(8)
+    })
+    let chat = tgproto.tl.enums.Chat.Chat(tgproto.tl.types.Chat { id: 9, title: "Team", photo: tgproto.tl.enums.ChatPhoto.ChatPhotoEmpty(tgproto.tl.types.ChatPhotoEmpty {}), participants_count: 3, date: 1, version: 1 })
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.types.MessagesMessages { messages: [saved, group], topics: [], chats: [chat], users: [user7()] }.write(mut b)
+    let v: VMessages = std.json.decode(history_json(b.view_of())?)?
+    assert v.me == "u7"
+    assert v.messages.len() == 2
+    assert v.messages[0].out && v.messages[0].reply_to == 1 && v.messages[0].entities[0].r#type == "bold"
+    assert v.messages[1].out && v.messages[1].edit_date == 8
+    let .Some(m) = v.messages[1].media.clone() else { assert false; return }
+    assert m.r#type == "photo" && m.size_type == "x" && m.w == 800 && m.bytes == 40000 && m.access_hash == "-5" && m.file_reference == "ab01" && m.thumb == "0102"
+    assert v.peers.len() == 2 && v.peers[0].is_self && v.peers[0].username == "me7" && v.peers[1].key == "c9" && v.peers[1].members == 3
+}
+
+test "updates json: short message, edit, delete, read, sent" {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.types.UpdateShortMessage { id: 3, user_id: 42, message: "hey", pts: 1, pts_count: 1, date: 77 }.write(mut b)
+    let v: VEvents = std.json.decode(updates_json(b.view_of()))?
+    assert v.events.len() == 1 && v.events[0].kind == "new"
+    let ups: Vec<tgproto.tl.enums.Update> = [
+        tgproto.tl.enums.Update.UpdateDeleteMessages(tgproto.tl.types.UpdateDeleteMessages { messages: [4, 5], pts: 1, pts_count: 2 }),
+        tgproto.tl.enums.Update.UpdateReadHistoryOutbox(tgproto.tl.types.UpdateReadHistoryOutbox { peer: tgproto.tl.enums.Peer.PeerUser(tgproto.tl.types.PeerUser { user_id: 42 }), max_id: 9, pts: 1, pts_count: 1 }),
+        tgproto.tl.enums.Update.UpdateMessageID(tgproto.tl.types.UpdateMessageID { id: 10, random_id: -77 }),
+    ]
+    let u = std.bytes.Bytes.new()
+    tgproto.tl.types.Updates { updates: ups, users: [user7()], chats: [], date: 1, seq: 0 }.write(mut u)
+    let w: VEvents = std.json.decode(updates_json(u.view_of()))?
+    assert w.me == "u7"
+    assert w.events[0].kind == "delete" && w.events[0].ids.len() == 2
+    assert w.events[1].kind == "read_out" && w.events[1].peer == "u42" && w.events[1].max_id == 9
+    assert w.events[2].kind == "msg_id" && w.events[2].peer == "-77" && w.events[2].ids[0] == 10
+    let s = std.bytes.Bytes.new()
+    tgproto.tl.types.UpdateShortSentMessage { out: true, id: 12, pts: 1, pts_count: 1, date: 99 }.write(mut s)
+    let x: VEvents = std.json.decode(updates_json(s.view_of()))?
+    assert x.events[0].kind == "sent" && x.events[0].ids[0] == 12 && x.events[0].max_id == 99
+}
+
+test "send with reply and entities, delete on a channel" {
+    let b = req_send_message2(1, 42, 99, "hi there", 5, 17, "[{\"type\":\"bold\",\"offset\":0,\"length\":2},{\"type\":\"text_url\",\"offset\":3,\"length\":5,\"url\":\"https://x.y\"}]")
+    let r = tgproto.tl.Reader.new(b.view_of())
+    assert r.u32()? == 0xfef48f62
+    let plain = req_send_message2(1, 42, 99, "hi there", 5, 0, "")
+    assert b.len() > plain.len() + 40
+    let d = req_delete_messages(3, 5, 6, [1, 0, 0, 0, 2, 0, 0, 0], true)
+    let dr = tgproto.tl.Reader.new(d.view_of())
+    assert dr.u32()? == 0x84c1fd4e
+}

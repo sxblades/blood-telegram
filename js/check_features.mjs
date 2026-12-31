@@ -1,0 +1,102 @@
+// Offline test of the chat features in tgflow.mjs against FakeDC's in-memory account:
+// replies with formatting, edits, deletes, forwards, reactions, read marks, typing, search,
+// folders, profiles, sessions, muting, uploads (photo and file) and downloads (file, avatar).
+// Usage: node check_features.mjs tgproto.wasm
+import fs from 'node:fs';
+import { loadCore } from './tgclient.mjs';
+import * as tg from './tgflow.mjs';
+import { FakeDC } from './fake_dc.mjs';
+
+const dc = new FakeDC(), w = dc.world; globalThis.__dc = dc; if (process.env.DBG) await import('/tmp/dbg.mjs');
+const wasm = fs.readFileSync(process.argv[2]);
+const core = await loadCore(wasm);
+core.e = Object.assign(Object.create(null), core.e, { tg_trusted_keys: (_t, p) => { core.mem().set(dc.keyBlob, p); return dc.keyBlob.length; } });
+const opts = { core, WebSocket: dc.socketClass(), urlFor: (n) => `wss://fake/dc${n}`, extraPrime: dc.P, log: () => {} };
+const fails = []; const check = (name, ok) => { console.log((ok ? '  ok   ' : '  FAIL ') + name); if (!ok) fails.push(name); };
+
+const r = await tg.login({ ...opts, apiId: 1, apiHash: 'h', ask: async (k) => ({ phone: '+15550100', code: dc.code, password: dc.password })[k] });
+const s = r.s;
+const d = await tg.dialogs(core, s);
+const P = (k) => d.peers.find((p) => p.key === k);
+const grace = P('u42'), team = P('c9'), news = P('h100'), self = P('u1000');
+
+// reply with bold and a link
+const ents = [{ type: 'bold', offset: 0, length: 5 }, { type: 'text_url', offset: 6, length: 4, url: 'https://example.org' }];
+const sent = await tg.sendText(core, s, team, 'Важно: тут', { replyTo: 11, entities: ents });
+const newId = sent.events.find((e) => e.kind === 'new')?.msg.id;
+let th = await tg.history(core, s, team);
+const mine = th.messages.find((m) => m.id === newId);
+check('reply with bold and a link in a group', mine && mine.reply_to === 11 && mine.entities[0].type === 'bold' && mine.entities[1].url === 'https://example.org' && sent.events[0].kind === 'msg_id');
+
+const ed = await tg.editText(core, s, team, newId, 'Важно: исправлено', [{ type: 'italic', offset: 0, length: 5 }]);
+th = await tg.history(core, s, team);
+check('edit shows the new text, formatting and edit date', ed.events[0].kind === 'edit' && th.messages.find((m) => m.id === newId).text === 'Важно: исправлено' && th.messages.find((m) => m.id === newId).edit_date > 0);
+let refused = ''; try { await tg.editText(core, s, team, 11, 'not mine'); } catch (e) { refused = e.message; }
+check("someone else's message can't be edited", refused === 'MESSAGE_AUTHOR_REQUIRED');
+
+await tg.deleteMessages(core, s, team, [newId], true);
+th = await tg.history(core, s, team);
+check('delete for everyone removes it', !th.messages.some((m) => m.id === newId) && w.lastRevoke === true);
+
+const fw = await tg.forward(core, s, grace, [7], self);
+const saved = await tg.history(core, s, self);
+check('forward to Saved Messages keeps the author', fw.events.some((e) => e.kind === 'new') && saved.messages[0].text === 'Привет из Blood' && saved.messages[0].fwd_from === 'u42');
+
+await tg.react(core, s, news, 2, '❤');
+let nh = await tg.history(core, s, news);
+const r2 = nh.messages.find((m) => m.id === 2).reactions;
+check('reaction added and marked as mine', r2.some((x) => x.emoji === '❤' && x.chosen && x.count === 1) && r2.some((x) => x.emoji === '👍' && x.count === 3));
+await tg.react(core, s, news, 2, '');
+nh = await tg.history(core, s, news);
+check('reaction taken back', !nh.messages.find((m) => m.id === 2).reactions.some((x) => x.emoji === '❤'));
+check('channel posts carry views', nh.messages.find((m) => m.id === 1).views === 120);
+
+await tg.readHistory(core, s, grace, 9); await tg.readHistory(core, s, news, 2);
+const d2 = await tg.dialogs(core, s);
+check('read marks clear unread counts (user and channel)', d2.dialogs.find((x) => x.peer === 'u42').unread === 0 && d2.dialogs.find((x) => x.peer === 'h100').unread === 0);
+await tg.typing(core, s, grace);
+check('typing is accepted', w.log.includes('messages.setTyping'));
+
+const inChat = await tg.search(core, s, grace, 'привет');
+const global = await tg.search(core, s, null, 'новост');
+check('search in a chat and across chats', inChat.messages.length === 2 && inChat.messages[1].id === 7 && global.messages.length === 2 && global.messages[0].peer === 'h100');
+const found = await tg.searchPeers(core, s, 'gra');
+check('people search by name', found.mine[0] === 'u42' && found.peers.some((p) => p.key === 'u42' && p.name === 'Grace'));
+
+const filters = await tg.dialogFilters(core, s);
+check('chat folders', filters.length === 1 && filters[0].title === 'Work' && filters[0].groups && filters[0].include[0] === 'c9');
+
+const meFull = await tg.fullUser(core, s);
+const gFull = await tg.fullUser(core, s, grace);
+check('profiles with bio', meFull.key === 'u1000' && meFull.about === 'Analytical engine' && gFull.about === 'Compilers' && gFull.peers[0].status === 'online');
+await tg.updateProfile(core, s, 'Ada', 'King', 'Poetical science');
+check('profile edit', (await tg.fullUser(core, s)).about === 'Poetical science' && (await tg.fullUser(core, s)).peers[0].name === 'Ada King');
+
+const ss = await tg.sessions(core, s);
+check('active sessions listed', ss.length === 2 && ss[0].current && ss[1].device === 'Pixel 9' && ss[1].app === 'Telegram Android 12.0');
+await tg.endSession(core, s, ss[1].hash);
+check('ending another session', (await tg.sessions(core, s)).length === 1);
+
+await tg.mute(core, s, grace, 2147483647);
+check('mute a chat', (await tg.dialogs(core, s)).dialogs.find((x) => x.peer === 'u42').muted);
+await tg.mute(core, s, grace, 0);
+
+// uploads: a 1.2 MB photo (3 parts) and a small file, then read both back
+const big = new Uint8Array(1200 * 1024); for (let i = 0; i < big.length; i += 4096) big[i] = i & 255; big.set([0xff, 0xd8], 0);
+let progress = 0;
+const up = await tg.sendFile(core, s, grace, big, { name: 'pic.jpg', mime: 'image/jpeg', asPhoto: true, caption: 'фото', onProgress: (n, t) => { progress = `${n}/${t}`; } });
+const upMsg = up.events.find((e) => e.kind === 'new').msg;
+check('photo upload in parts, sent with caption', progress === '3/3' && upMsg.media.type === 'photo' && upMsg.text === 'фото');
+const media = tg.mediaLoader({ ...opts, home: s, homeDc: r.dc, apiId: 1 });
+check('uploaded photo downloads back byte for byte', Buffer.from(await media.photo(upMsg.media)).equals(Buffer.from(big)));
+const doc = await tg.sendFile(core, s, team, new TextEncoder().encode('hello file'), { name: 'notes.txt', mime: 'text/plain' });
+const docMsg = doc.events.find((e) => e.kind === 'new').msg;
+check('file upload keeps name and type', docMsg.media.type === 'doc' && docMsg.media.name === 'notes.txt' && docMsg.media.mime === 'text/plain' && docMsg.media.bytes === 10);
+check('file downloads back', new TextDecoder().decode(await media.document(docMsg.media)) === 'hello file');
+const pdf = (await tg.history(core, s, team)).messages.find((m) => m.id === 12).media;
+check('a 50 KB PDF from history downloads in one piece', Buffer.from(await media.document(pdf)).equals(w.pdfBytes));
+const avatar = await media.peerPhoto(grace);
+check('profile picture downloads', avatar.length === w.files.get('3001').bytes.length && grace.thumb === '010808');
+media.close(); s.close();
+console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
+process.exit(fails.length ? 1 : 0);

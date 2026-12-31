@@ -98,9 +98,12 @@ export async function connect({ core, WebSocket, url, dc, testDc = false, extraP
     for (;;) {
       let pkt; try { pkt = await recv(); } catch (err) { for (const w of waiting.values()) w.fail(err); return; }
       const o = out(pkt.length * 4 + (1 << 16));
-      const n = e.tg_session_receive(h, ...put(pkt), BigInt(Date.now()), ...put(getRandom(1100)), ...o, ...errBuf);
-      if (n < 0) { log('receive error: ' + errText()); release(); continue; }
-      const ev = get(o, n); release();
+      let n = e.tg_session_receive(h, ...put(pkt), BigInt(Date.now()), ...put(getRandom(1100)), ...o, ...errBuf);
+      let ev;
+      if (n <= -100) { const big = out(-100 - n); n = e.tg_session_take(h, ...big); ev = n >= 0 ? get(big, n) : null; }
+      else if (n >= 0) ev = get(o, n);
+      if (!ev) { log('receive error: ' + errText()); release(); continue; }
+      release();
       const dv = new DataView(ev.buffer); let off = 0;
       while (off < ev.length) {
         const kind = ev[off], a = dv.getBigUint64(off + 1, true), b = dv.getBigInt64(off + 9, true), len = dv.getUint32(off + 17, true);

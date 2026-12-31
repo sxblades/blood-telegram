@@ -1,5 +1,5 @@
 // Sign-in and the first features on top of tgclient.mjs. All TL is built and read in Blood
-// (tg_req_*, tg_parse_*, tg_srp_*, tg_dialogs_text); this file only sequences the calls.
+// (tg_req_*, tg_parse_*, tg_srp_*, tg_*_json); this file only sequences the calls.
 import { connect } from './tgclient.mjs';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -7,14 +7,14 @@ const rnd = (n) => { const b = new Uint8Array(n); crypto.getRandomValues(b); ret
 const DC_NAMES = { 1: 'pluto', 2: 'venus', 3: 'aurora', 4: 'vesta', 5: 'flora' };
 export const dcUrl = (dc, test = false) => `wss://${DC_NAMES[dc]}.web.telegram.org/${test ? 'apiws_test' : 'apiws'}`;
 
-function build(core, fn, ...args) {
-  const o = core.out(1 << 16);
-  const n = fn(...args, ...o);
+function build(core, fn, size = 1 << 16) {
+  const o = core.out(size);
+  const n = fn(...o);
   if (n < 0) { core.release(); throw new Error('build failed'); }
   const v = core.get(o, n); core.release(); return v;
 }
-function text(core, fn, data) {
-  const o = core.out(Math.max(1 << 16, data.length * 2));
+export function text(core, fn, data) {
+  const o = core.out(data.length * 6 + (1 << 16)); // JSON with hex file references runs longer than the TL
   const n = fn(...core.put(data), ...o, ...core.errBuf);
   if (n < 0) { core.release(); throw new Error(core.errText()); }
   const v = dec.decode(core.get(o, n)); core.release(); return v;
@@ -66,72 +66,138 @@ export async function login({ core, WebSocket, apiId, apiHash, ask, dc = 2, urlF
   return { ...conn, user: who };
 }
 
-export async function dialogs(core, s, limit = 20) {
-  const res = await s.invoke(build(core, (a, b) => core.e.tg_req_get_dialogs(limit, a, b)));
-  return text(core, core.e.tg_dialogs_text, res).split('\n').filter(Boolean).map((l) => {
-    const [kind, id, accessHash, title, unread, last] = l.split('\t');
-    return { kind, id: BigInt(id), accessHash: BigInt(accessHash), title, unread: Number(unread), last };
-  });
+// ---------- chats and messages (JSON views from tgproto/view.blood) ----------
+
+const KIND = { user: 1, chat: 2, channel: 3 };
+const json = (core, fn, data) => JSON.parse(text(core, fn, data));
+const putStr = (core, s) => core.put(enc.encode(s));
+/// (kind, id, access_hash) for a peer object from the JSON views (or { is_self: true } for Saved Messages).
+export const peerArgs = (p) => [p.is_self ? 0 : KIND[p.kind], BigInt(p.id || 0), BigInt(p.access_hash || 0)];
+const i32s = (ids) => { const b = new Uint8Array(ids.length * 4); const v = new DataView(b.buffer); ids.forEach((x, i) => v.setInt32(i * 4, x, true)); return b; };
+const randomId = () => new DataView(rnd(8).buffer).getBigInt64(0, true);
+
+/// One page of chats: { me, count, dialogs, messages, peers }. offset: { date, id, peer } of the last chat shown.
+export async function dialogs(core, s, { limit = 50, folder = 0, offset = null } = {}) {
+  const o = offset ? [offset.date, offset.id, ...peerArgs(offset.peer)] : [0, 0, 255, 0n, 0n];
+  return json(core, core.e.tg_dialogs_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_dialogs_page(folder, ...o, limit, a, b))));
 }
 
-/// kind: 'self' | 'user' | 'chat' | 'channel'
-export async function sendText(core, s, { kind = 'self', id = 0n, accessHash = 0n }, message) {
-  const k = { self: 0, user: 1, chat: 2, channel: 3 }[kind];
-  const rid = new DataView(rnd(8).buffer).getBigInt64(0, true);
-  const { e, put } = core;
-  return s.invoke(build(core, (a, b) => e.tg_req_send_message(k, BigInt(id), BigInt(accessHash), ...put(enc.encode(message)), rid, a, b)));
+/// { me, count, messages (newest first), peers }.
+export async function history(core, s, peer, { limit = 50, offsetId = 0 } = {}) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_history(...peerArgs(peer), limit, offsetId, a, b))));
 }
 
-const KIND = { self: 0, user: 1, chat: 2, channel: 3 };
-const PREFIX = { user: 'u', chat: 'c', channel: 'h' };
-export const peerKey = (d) => PREFIX[d.kind] + d.id;
-
-function parseMedia(f) {
-  if (!f) return null;
-  const p = f.split('|');
-  if (p[0] === 'photo') return { type: 'photo', dc: Number(p[1]), id: BigInt(p[2]), accessHash: BigInt(p[3]), fileReference: p[4], sizeType: p[5], w: Number(p[6]), h: Number(p[7]), bytes: Number(p[8]) };
-  if (p[0] === 'doc') return { type: 'doc', kind: p[1], bytes: Number(p[2]), duration: Number(p[3]), mime: p[4], name: p.slice(5).join('|') };
-  return { type: 'other', label: p[1] || 'media' };
+/// Live events in an Updates object (pushed, or returned by a send/edit/forward): { me, events, peers }.
+export function events(core, data) {
+  const o = core.out(Math.max(1 << 16, data.length * 4));
+  const n = core.e.tg_updates_json(...core.put(data), ...o);
+  const t = n > 0 ? dec.decode(core.get(o, n)) : '{"events":[],"peers":[]}'; core.release();
+  return JSON.parse(t);
 }
 
-function parseMessages(t) {
-  return t.split('\n').filter(Boolean).map((l) => {
-    const [, peer, id, out, date, from, fromName, media, ...rest] = l.split('\t');
-    return { peer, id: Number(id), out: out === '1', date: Number(date), from, fromName, media: parseMedia(media), text: rest.join('\t') };
-  });
+/// entities: [{ type, offset, length, url? }] in UTF-16 units, as Telegram counts them.
+export async function sendText(core, s, peer, message, { replyTo = 0, entities = [] } = {}) {
+  const rid = randomId();
+  const res = await s.invoke(build(core, (a, b) => core.e.tg_req_send_message2(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, entities.length ? JSON.stringify(entities) : ''), a, b)));
+  return { randomId: rid, ...events(core, res) };
 }
 
-/// Newest messages first.
-export async function history(core, s, d, limit = 50, offsetId = 0) {
-  const { e } = core;
-  const res = await s.invoke(build(core, (a, b) => e.tg_req_get_history(KIND[d.kind], BigInt(d.id), BigInt(d.accessHash), limit, offsetId, a, b)));
-  return parseMessages(text(core, e.tg_history_text, res));
+export async function editText(core, s, peer, id, message, entities = []) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_edit_message(...peerArgs(peer), id, ...putStr(core, message), ...putStr(core, entities.length ? JSON.stringify(entities) : ''), a, b))));
+}
+
+export async function deleteMessages(core, s, peer, ids, revoke = true) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_delete_messages(...peerArgs(peer), ...core.put(i32s(ids)), revoke ? 1 : 0, a, b)));
+}
+
+export async function readHistory(core, s, peer, maxId) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_read_history(...peerArgs(peer), maxId, a, b)));
+}
+
+export async function forward(core, s, from, ids, to) {
+  const r = new Uint8Array(ids.length * 8); crypto.getRandomValues(r);
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_forward(...peerArgs(from), ...core.put(i32s(ids)), ...core.put(r), ...peerArgs(to), a, b))));
+}
+
+/// An empty emoji takes your reaction off.
+export async function react(core, s, peer, msgId, emoji) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_send_reaction(...peerArgs(peer), msgId, ...putStr(core, emoji), a, b)));
+}
+
+export async function typing(core, s, peer, cancel = false) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_set_typing(...peerArgs(peer), cancel ? 1 : 0, a, b)));
+}
+
+/// Messages containing q in one chat, or in all chats when peer is null: same shape as history().
+export async function search(core, s, peer, q, { limit = 50, offsetId = 0 } = {}) {
+  const p = peer ? peerArgs(peer) : [255, 0n, 0n];
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search(...p, ...putStr(core, q), limit, offsetId, a, b))));
+}
+
+/// Chats and people by name or username: { mine, results (peer keys), peers }.
+export async function searchPeers(core, s, q, limit = 20) {
+  return json(core, core.e.tg_found_json, await s.invoke(build(core, (a, b) => core.e.tg_req_contacts_search(...putStr(core, q), limit, a, b))));
+}
+
+/// Chat folders: [{ id, title, groups, broadcasts, ..., include, exclude, pinned (peer keys) }].
+export async function dialogFilters(core, s) {
+  return json(core, core.e.tg_filters_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_dialog_filters(a, b))));
+}
+
+/// Profile details (bio, common chats) of a user, or of yourself when peer is null.
+export async function fullUser(core, s, peer = null) {
+  const p = peer ? peerArgs(peer) : [0, 0n, 0n];
+  return json(core, core.e.tg_user_full_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_full_user(...p, a, b))));
+}
+
+export async function updateProfile(core, s, first, last, about) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_update_profile(...putStr(core, first), ...putStr(core, last), ...putStr(core, about), a, b)));
+}
+
+/// Signed-in devices: [{ hash, current, device, platform, app, active, ip, country }].
+export async function sessions(core, s) {
+  return json(core, core.e.tg_authorizations_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_authorizations(a, b))));
+}
+
+export async function endSession(core, s, hash) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_reset_authorization(BigInt(hash), a, b)));
+}
+
+/// until: 0 unmutes, 2147483647 mutes for good.
+export async function mute(core, s, peer, until) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_update_notify(...peerArgs(peer), until, a, b)));
+}
+
+const PART = 512 * 1024, BIG = 10 * 1024 * 1024;
+/// Uploads bytes in 512 KB parts and sends them as a photo or a file. onProgress(done, total) after each part.
+export async function sendFile(core, s, peer, bytes, { name = 'file', mime = 'application/octet-stream', asPhoto = false, caption = '', replyTo = 0, onProgress = () => {} } = {}) {
+  const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART)), big = bytes.length > BIG;
+  for (let i = 0; i < parts; i++) {
+    const chunk = bytes.subarray(i * PART, (i + 1) * PART);
+    await s.invoke(build(core, (a, b) => core.e.tg_req_save_file_part(fileId, i, big ? parts : 0, ...core.put(chunk), a, b), chunk.length + 64));
+    onProgress(i + 1, parts);
+  }
+  const rid = randomId();
+  return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_uploaded(...peerArgs(peer), fileId, parts, big ? 1 : 0,
+    ...putStr(core, name), ...putStr(core, mime), asPhoto ? 1 : 0, ...putStr(core, caption), rid, replyTo, a, b)))) };
 }
 
 /// Telegram's own service chat (777000), where login codes arrive. Incoming messages, newest first.
-export const SERVICE_ID = 777000n;
-export async function serviceMessages(core, s, list, limit = 5) {
-  const d = list.find((x) => x.kind === 'user' && x.id === SERVICE_ID);
-  if (!d) throw new Error('the Telegram service chat (777000) is not among your recent chats');
-  return (await history(core, s, d, limit)).filter((m) => !m.out);
+export async function serviceMessages(core, s) {
+  const d = await dialogs(core, s, { limit: 100 });
+  const peer = d.peers.find((p) => p.key === 'u777000');
+  if (!peer) throw new Error('the Telegram service chat (777000) is not among your recent chats');
+  return (await history(core, s, peer, { limit: 5 })).messages.filter((m) => !m.out);
 }
 /// The login code in a service message, if it has one.
 export const loginCode = (text) => (/\b(\d{5,6})\b/.exec(text) || [])[1] || null;
-
-/// New messages inside an update pushed by the server (same shape as history()).
-export function newMessages(core, data) {
-  const o = core.out(Math.max(4096, data.length * 2));
-  const n = core.e.tg_updates_text(...core.put(data), ...o);
-  const t = n > 0 ? dec.decode(core.get(o, n)) : ''; core.release();
-  return parseMessages(t);
-}
 
 // ---------- files ----------
 
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));
 const FILE_CHUNK = 512 * 1024; // must divide 1 MiB
 
-/// Downloads photos from whichever DC holds them. Another DC gets its own auth key, signed in with
+/// Downloads files from whichever DC holds them. Another DC gets its own auth key, signed in with
 /// auth.exportAuthorization / importAuthorization; keys can be kept with keys.get(dc) / keys.set(dc, bytes).
 export function mediaLoader({ core, WebSocket, home, homeDc, apiId, urlFor, extraPrime, keys = null, log = () => {} }) {
   const conns = new Map([[homeDc, Promise.resolve(home)]]);
@@ -149,20 +215,26 @@ export function mediaLoader({ core, WebSocket, home, homeDc, apiId, urlFor, extr
     return s;
   };
   const conn = (dc) => { if (!conns.has(dc)) { const p = connect(dc); conns.set(dc, p); p.catch(() => conns.delete(dc)); } return conns.get(dc); };
+  async function fetchAll(dc, req, size = 0) {
+    let s = await conn(dc);
+    const parts = [];
+    for (let offset = 0; ; offset += FILE_CHUNK) {
+      let res;
+      try { res = await s.invoke(req(BigInt(offset))); }
+      catch (err) { const m = /^FILE_MIGRATE_(\d+)$/.exec(err.message); if (!m) throw err; dc = Number(m[1]); s = await conn(dc); res = await s.invoke(req(BigInt(offset))); }
+      const chunk = bytesOut(core, core.e.tg_file_bytes, res);
+      parts.push(chunk);
+      if (chunk.length < FILE_CHUNK || (size && offset + chunk.length >= size)) break;
+    }
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
+    return all;
+  }
+  const str = (x) => core.put(enc.encode(x));
   return {
-    async photo(m) {
-      const s = await conn(m.dc);
-      const ref = hexBytes(m.fileReference), parts = [];
-      for (let offset = 0; ; offset += FILE_CHUNK) {
-        const req = build(core, (a, b) => core.e.tg_req_get_photo_file(m.id, m.accessHash, ...core.put(ref), ...core.put(enc.encode(m.sizeType)), BigInt(offset), FILE_CHUNK, a, b));
-        const chunk = bytesOut(core, core.e.tg_file_bytes, await s.invoke(req));
-        parts.push(chunk);
-        if (chunk.length < FILE_CHUNK) break;
-      }
-      const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-      let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
-      return all;
-    },
+    photo: (m) => fetchAll(m.dc, (off) => build(core, (a, b) => core.e.tg_req_get_photo_file(BigInt(m.id), BigInt(m.access_hash), ...core.put(hexBytes(m.file_reference)), ...str(m.size_type), off, FILE_CHUNK, a, b))),
+    document: (m, thumb = '') => fetchAll(m.dc, (off) => build(core, (a, b) => core.e.tg_req_get_document(BigInt(m.id), BigInt(m.access_hash), ...core.put(hexBytes(m.file_reference)), ...str(thumb), off, FILE_CHUNK, a, b)), thumb ? 0 : m.bytes),
+    peerPhoto: (p) => fetchAll(p.photo_dc, (off) => build(core, (a, b) => core.e.tg_req_get_peer_photo(...peerArgs(p), BigInt(p.photo), off, FILE_CHUNK, a, b))),
     close() { for (const [dc, p] of conns) if (dc !== homeDc) p.then((s) => s.close(), () => {}); },
   };
 }

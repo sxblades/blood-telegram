@@ -1,0 +1,557 @@
+// JSON views of what the server sends, for the page: messages, dialogs, peers and live events.
+// Every 64-bit id or hash is a string, because JSON numbers lose precision past 2^53.
+namespace tgproto
+
+@derive(std.Json)
+pub struct VMedia {
+    pub r#type: str
+    @std.Json(omit_empty)
+    pub kind: str
+    @std.Json(omit_empty)
+    pub label: str
+    pub dc: i32
+    @std.Json(omit_empty)
+    pub id: str
+    @std.Json(omit_empty)
+    pub access_hash: str
+    @std.Json(omit_empty)
+    pub file_reference: str
+    @std.Json(omit_empty)
+    pub size_type: str
+    pub w: i32
+    pub h: i32
+    pub bytes: i64
+    pub duration: i64
+    @std.Json(omit_empty)
+    pub mime: str
+    @std.Json(omit_empty)
+    pub name: str
+    @std.Json(omit_empty)
+    pub thumb: str
+    @std.Json(omit_empty)
+    pub emoji: str
+    @std.Json(omit_empty)
+    pub url: str
+}
+
+@derive(std.Json)
+pub struct VEntity {
+    pub r#type: str
+    pub offset: i32
+    pub length: i32
+    @std.Json(omit_empty)
+    pub url: str
+}
+
+@derive(std.Json)
+pub struct VReaction {
+    pub emoji: str
+    pub count: i32
+    pub chosen: bool
+}
+
+@derive(std.Json)
+pub struct VMsg {
+    pub peer: str
+    pub id: i32
+    pub out: bool
+    pub date: i32
+    pub from: str
+    pub text: str
+    pub entities: Vec<VEntity>
+    @std.Json(omit_empty)
+    pub media: Option<VMedia>
+    pub reply_to: i32
+    pub edit_date: i32
+    @std.Json(omit_empty)
+    pub fwd_from: str
+    pub views: i32
+    @std.Json(omit_empty)
+    pub grouped_id: str
+    pub reactions: Vec<VReaction>
+    @std.Json(omit_empty)
+    pub service: str
+    pub pinned: bool
+}
+
+@derive(std.Json)
+pub struct VPeer {
+    pub key: str
+    pub kind: str
+    pub id: str
+    pub access_hash: str
+    pub name: str
+    @std.Json(omit_empty)
+    pub username: str
+    pub is_self: bool
+    pub bot: bool
+    pub verified: bool
+    pub broadcast: bool
+    @std.Json(omit_empty)
+    pub photo: str
+    pub photo_dc: i32
+    @std.Json(omit_empty)
+    pub thumb: str
+    @std.Json(omit_empty)
+    pub status: str
+    pub members: i32
+    @std.Json(omit_empty)
+    pub phone: str
+}
+
+@derive(std.Json)
+pub struct VDialog {
+    pub peer: str
+    pub top_message: i32
+    pub unread: i32
+    pub mentions: i32
+    pub read_inbox_max_id: i32
+    pub read_outbox_max_id: i32
+    pub muted: bool
+    pub pinned: bool
+    pub folder_id: i32
+    @std.Json(omit_empty)
+    pub draft: str
+}
+
+@derive(std.Json)
+pub struct VMessages {
+    pub me: str
+    pub count: i32
+    pub messages: Vec<VMsg>
+    pub peers: Vec<VPeer>
+}
+
+@derive(std.Json)
+pub struct VDialogs {
+    pub me: str
+    pub count: i32
+    pub dialogs: Vec<VDialog>
+    pub messages: Vec<VMsg>
+    pub peers: Vec<VPeer>
+}
+
+@derive(std.Json)
+pub struct VEvent {
+    pub kind: str
+    @std.Json(omit_empty)
+    pub msg: Option<VMsg>
+    @std.Json(omit_empty)
+    pub peer: str
+    pub ids: Vec<i32>
+    pub max_id: i32
+}
+
+@derive(std.Json)
+pub struct VEvents {
+    pub me: str
+    pub events: Vec<VEvent>
+    pub peers: Vec<VPeer>
+}
+
+// ---------- peers ----------
+
+priv fn status_text(s: Option<tgproto.tl.enums.UserStatus>) -> str {
+    let .Some(st) = s else { return "" }
+    match st {
+        .UserStatusOnline(_) => "online"
+        .UserStatusOffline(x) => "offline:${x.was_online}"
+        .UserStatusRecently(_) => "recently"
+        .UserStatusLastWeek(_) => "last week"
+        .UserStatusLastMonth(_) => "last month"
+        _ => ""
+    }
+}
+
+priv fn user_peer(u: tgproto.tl.enums.User) -> Option<VPeer> {
+    let .User(x) = u else { return .None }
+    let name = (x.first_name ?? "").clone()
+    if x.last_name is .Some(l) {
+        if !name.is_empty() { name.push(" ") }
+        name.push(l)
+    }
+    if name.is_empty() && x.deleted { name = "Deleted Account" }
+    let photo = ""
+    let dc: i32 = 0
+    let thumb = ""
+    if x.photo is .Some(p) {
+        if p is .UserProfilePhoto(ph) {
+            photo = "${ph.photo_id}"
+            dc = ph.dc_id
+            thumb = std.enc.hex_str(ph.stripped_thumb ?? [])
+        }
+    }
+    .Some(VPeer {
+        key: "u${x.id}", kind: "user", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name,
+        username: (x.username ?? "").clone(), is_self: x.r#self, bot: x.bot, verified: x.verified, broadcast: false,
+        photo, photo_dc: dc, thumb, status: status_text(x.status), members: 0, phone: (x.phone ?? "").clone()
+    })
+}
+
+priv fn chat_photo(p: tgproto.tl.enums.ChatPhoto, mut photo: str, mut dc: i32, mut thumb: str) {
+    if p is .ChatPhoto(ph) {
+        photo = "${ph.photo_id}"
+        dc = ph.dc_id
+        thumb = std.enc.hex_str(ph.stripped_thumb ?? [])
+    }
+}
+
+priv fn chat_peer(c: tgproto.tl.enums.Chat) -> Option<VPeer> {
+    let photo = ""
+    let dc: i32 = 0
+    let thumb = ""
+    match c {
+        .Chat(x) => {
+            chat_photo(x.photo, mut photo, mut dc, mut thumb)
+            .Some(VPeer {
+                key: "c${x.id}", kind: "chat", id: "${x.id}", access_hash: "0", name: x.title.clone(), username: "",
+                is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: dc, thumb, status: "",
+                members: x.participants_count, phone: ""
+            })
+        }
+        .Channel(x) => {
+            chat_photo(x.photo, mut photo, mut dc, mut thumb)
+            .Some(VPeer {
+                key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash ?? 0}", name: x.title.clone(),
+                username: (x.username ?? "").clone(), is_self: false, bot: false, verified: x.verified, broadcast: x.broadcast,
+                photo, photo_dc: dc, thumb, status: "", members: x.participants_count ?? 0, phone: ""
+            })
+        }
+        .ChatForbidden(x) => .Some(VPeer {
+            key: "c${x.id}", kind: "chat", id: "${x.id}", access_hash: "0", name: x.title.clone(), username: "",
+            is_self: false, bot: false, verified: false, broadcast: false, photo, photo_dc: 0, thumb, status: "", members: 0, phone: ""
+        })
+        .ChannelForbidden(x) => .Some(VPeer {
+            key: "h${x.id}", kind: "channel", id: "${x.id}", access_hash: "${x.access_hash}", name: x.title.clone(), username: "",
+            is_self: false, bot: false, verified: false, broadcast: x.broadcast, photo, photo_dc: 0, thumb, status: "", members: 0, phone: ""
+        })
+        _ => .None
+    }
+}
+
+priv fn peers_of(users: [tgproto.tl.enums.User], chats: [tgproto.tl.enums.Chat], mut me: str) -> Vec<VPeer> {
+    let out: Vec<VPeer> = []
+    for u in users {
+        if user_peer(u.clone()) is .Some(p) {
+            if p.is_self { me = p.key.clone() }
+            out.push(p)
+        }
+    }
+    for c in chats {
+        if chat_peer(c.clone()) is .Some(p) { out.push(p) }
+    }
+    out
+}
+
+// ---------- messages ----------
+
+priv fn entity_view(e: tgproto.tl.enums.MessageEntity) -> VEntity {
+    let t = ""
+    let o: i32 = 0
+    let l: i32 = 0
+    let url = ""
+    match e {
+        .MessageEntityBold(x) => { t = "bold"; o = x.offset; l = x.length }
+        .MessageEntityItalic(x) => { t = "italic"; o = x.offset; l = x.length }
+        .MessageEntityUnderline(x) => { t = "underline"; o = x.offset; l = x.length }
+        .MessageEntityStrike(x) => { t = "strike"; o = x.offset; l = x.length }
+        .MessageEntitySpoiler(x) => { t = "spoiler"; o = x.offset; l = x.length }
+        .MessageEntityCode(x) => { t = "code"; o = x.offset; l = x.length }
+        .MessageEntityPre(x) => { t = "pre"; o = x.offset; l = x.length; url = x.language.clone() }
+        .MessageEntityUrl(x) => { t = "url"; o = x.offset; l = x.length }
+        .MessageEntityTextUrl(x) => { t = "text_url"; o = x.offset; l = x.length; url = x.url.clone() }
+        .MessageEntityEmail(x) => { t = "email"; o = x.offset; l = x.length }
+        .MessageEntityPhone(x) => { t = "phone"; o = x.offset; l = x.length }
+        .MessageEntityMention(x) => { t = "mention"; o = x.offset; l = x.length }
+        .MessageEntityMentionName(x) => { t = "mention_name"; o = x.offset; l = x.length; url = "u${x.user_id}" }
+        .MessageEntityHashtag(x) => { t = "hashtag"; o = x.offset; l = x.length }
+        .MessageEntityCashtag(x) => { t = "cashtag"; o = x.offset; l = x.length }
+        .MessageEntityBotCommand(x) => { t = "bot_command"; o = x.offset; l = x.length }
+        .MessageEntityBlockquote(x) => { t = "blockquote"; o = x.offset; l = x.length }
+        .MessageEntityCustomEmoji(x) => { t = "custom_emoji"; o = x.offset; l = x.length }
+        _ => { t = "other" }
+    }
+    VEntity { r#type: t, offset: o, length: l, url }
+}
+
+priv fn empty_media(t: str) -> VMedia {
+    VMedia { r#type: t.clone(), kind: "", label: "", dc: 0, id: "", access_hash: "", file_reference: "", size_type: "", w: 0, h: 0, bytes: 0, duration: 0, mime: "", name: "", thumb: "", emoji: "", url: "" }
+}
+
+priv fn other_media(label: str) -> VMedia {
+    let m = empty_media("other")
+    m.label = label.clone()
+    m
+}
+
+priv fn photo_view(p: tgproto.tl.enums.Photo) -> VMedia {
+    let .Photo(x) = p else { return other_media("photo") }
+    let m = empty_media("photo")
+    m.dc = x.dc_id
+    m.id = "${x.id}"
+    m.access_hash = "${x.access_hash}"
+    m.file_reference = std.enc.hex_str(x.file_reference)
+    // The largest size up to 800 px wide is plenty for a chat bubble and keeps downloads small.
+    for sz in x.sizes {
+        match sz {
+            .PhotoSize(v) => if v.w <= 800 && v.w > m.w { m.size_type = v.r#type.clone(); m.w = v.w; m.h = v.h; m.bytes = v.size.to_i64() }
+            .PhotoSizeProgressive(v) => if v.w <= 800 && v.w > m.w {
+                m.size_type = v.r#type.clone(); m.w = v.w; m.h = v.h
+                m.bytes = if v.sizes.len() > 0 { v.sizes[v.sizes.len() - 1].to_i64() } else { 0 }
+            }
+            .PhotoStrippedSize(v) => m.thumb = std.enc.hex_str(v.bytes)
+            _ => {}
+        }
+    }
+    if m.size_type.is_empty() { return other_media("photo") }
+    m
+}
+
+priv fn doc_view(d: tgproto.tl.enums.Document, voice: bool, round: bool) -> VMedia {
+    let .Document(x) = d else { return other_media("file") }
+    let m = empty_media("doc")
+    m.kind = "file"
+    m.dc = x.dc_id
+    m.id = "${x.id}"
+    m.access_hash = "${x.access_hash}"
+    m.file_reference = std.enc.hex_str(x.file_reference)
+    m.bytes = x.size
+    m.mime = x.mime_type.clone()
+    for a in x.attributes {
+        match a {
+            .DocumentAttributeFilename(v) => m.name = v.file_name.clone()
+            .DocumentAttributeVideo(v) => {
+                m.kind = if round || v.round_message { "round" } else if m.kind == "gif" { "gif" } else { "video" }
+                m.duration = v.duration.to_i64()
+                m.w = v.w
+                m.h = v.h
+            }
+            .DocumentAttributeAudio(v) => {
+                m.kind = if voice || v.voice { "voice" } else { "audio" }
+                m.duration = v.duration.to_i64()
+                if v.title is .Some(t) { m.label = t.clone() }
+            }
+            .DocumentAttributeSticker(v) => { m.kind = "sticker"; m.emoji = v.alt.clone() }
+            .DocumentAttributeAnimated(_) => m.kind = "gif"
+            .DocumentAttributeImageSize(v) => { m.w = v.w; m.h = v.h }
+            _ => {}
+        }
+    }
+    if x.thumbs is .Some(ts) {
+        for t in ts {
+            match t {
+                .PhotoStrippedSize(v) => m.thumb = std.enc.hex_str(v.bytes)
+                .PhotoSize(v) => if m.size_type.is_empty() || v.r#type == "m" { m.size_type = v.r#type.clone() }
+                _ => {}
+            }
+        }
+    }
+    m
+}
+
+priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
+    let .Some(media) = m else { return .None }
+    match media {
+        .MessageMediaEmpty(_) => .None
+        // The link is already in the text; the preview itself is a recursive type the decoder skips.
+        .MessageMediaWebPage(_) => .None
+        .MessageMediaPhoto(x) => .Some(if x.photo is .Some(p) { photo_view(p) } else { other_media("photo") })
+        .MessageMediaDocument(x) => .Some(if x.document is .Some(d) { doc_view(d, x.voice, x.round) } else { other_media("file") })
+        .MessageMediaGeo(_) => .Some(other_media("location"))
+        .MessageMediaGeoLive(_) => .Some(other_media("live location"))
+        .MessageMediaVenue(x) => .Some(other_media("place: ${x.title}"))
+        .MessageMediaContact(x) => .Some(other_media("contact: ${x.first_name} ${x.last_name}"))
+        .MessageMediaPoll(_) => .Some(other_media("poll"))
+        .MessageMediaDice(x) => .Some(other_media("${x.emoticon} ${x.value}"))
+        .MessageMediaStory(_) => .Some(other_media("story"))
+        .MessageMediaGame(_) => .Some(other_media("game"))
+        .MessageMediaInvoice(x) => .Some(other_media("invoice: ${x.title}"))
+        _ => .Some(other_media("media"))
+    }
+}
+
+priv fn reaction_views(r: Option<tgproto.tl.enums.MessageReactions>) -> Vec<VReaction> {
+    let out: Vec<VReaction> = []
+    let .Some(rs) = r else { return out }
+    let .MessageReactions(x) = rs
+    for rc in x.results {
+        let .ReactionCount(c) = rc
+        let emoji = match c.reaction {
+            .ReactionEmoji(e) => e.emoticon.clone()
+            .ReactionCustomEmoji(_) => "custom"
+            .ReactionPaid(_) => "star"
+            _ => ""
+        }
+        if !emoji.is_empty() { out.push(VReaction { emoji, count: c.count, chosen: c.chosen_order.is_some() }) }
+    }
+    out
+}
+
+priv fn action_text(a: tgproto.tl.enums.MessageAction) -> str {
+    match a {
+        .MessageActionChatCreate(x) => "created the group \"${x.title}\""
+        .MessageActionChannelCreate(x) => "created the channel \"${x.title}\""
+        .MessageActionChatEditTitle(x) => "changed the name to \"${x.title}\""
+        .MessageActionChatEditPhoto(_) => "changed the photo"
+        .MessageActionChatDeletePhoto(_) => "removed the photo"
+        .MessageActionChatAddUser(_) => "joined"
+        .MessageActionChatDeleteUser(_) => "left"
+        .MessageActionChatJoinedByLink(_) => "joined by invite link"
+        .MessageActionChatJoinedByRequest(_) => "joined after a request"
+        .MessageActionPinMessage(_) => "pinned a message"
+        .MessageActionHistoryClear(_) => "history cleared"
+        .MessageActionPhoneCall(x) => if x.video { "video call" } else { "call" }
+        .MessageActionGroupCall(_) => "group call"
+        .MessageActionContactSignUp(_) => "joined Telegram"
+        .MessageActionScreenshotTaken(_) => "took a screenshot"
+        .MessageActionSetMessagesTTL(_) => "changed auto-delete timer"
+        .MessageActionCustomAction(x) => x.message.clone()
+        .MessageActionChatMigrateTo(_) => "group upgraded to a supergroup"
+        .MessageActionChannelMigrateFrom(_) => "group upgraded to a supergroup"
+        .MessageActionTopicCreate(x) => "created the topic \"${x.title}\""
+        _ => "service message"
+    }
+}
+
+priv fn msg_view(m: tgproto.tl.enums.Message, me: str) -> Option<VMsg> {
+    match m {
+        .Message(x) => {
+            let peer = peer_key(x.peer_id)
+            let no_from = x.from_id.is_none()
+            let from = if x.from_id is .Some(f) { peer_key(f) } else { peer.clone() }
+            // Own message: the out flag, or sent by the signed-in user, or anything in Saved Messages without an author.
+            let mine = x.out || (!me.is_empty() && from == me) || (!me.is_empty() && peer == me && no_from)
+            let ents: Vec<VEntity> = []
+            if x.entities is .Some(es) { for e in es { ents.push(entity_view(e)) } }
+            let reply: i32 = 0
+            if x.reply_to is .Some(rh) { if rh is .MessageReplyHeader(h) { reply = h.reply_to_msg_id ?? 0 } }
+            let fwd = ""
+            if x.fwd_from is .Some(fh) {
+                let .MessageFwdHeader(f) = fh
+                fwd = if f.from_name is .Some(n) { n.clone() } else if f.from_id is .Some(p) { peer_key(p) } else { "unknown" }
+            }
+            .Some(VMsg {
+                peer, id: x.id, out: mine, date: x.date, from, text: x.message.clone(), entities: ents,
+                media: media_view(x.media), reply_to: reply, edit_date: x.edit_date ?? 0, fwd_from: fwd,
+                views: x.views ?? 0, grouped_id: if x.grouped_id is .Some(g) { "$g" } else { "" },
+                reactions: reaction_views(x.reactions), service: "", pinned: x.pinned
+            })
+        }
+        .MessageService(x) => {
+            let peer = peer_key(x.peer_id)
+            let from = if x.from_id is .Some(f) { peer_key(f) } else { peer.clone() }
+            .Some(VMsg {
+                peer, id: x.id, out: x.out, date: x.date, from, text: "", entities: [], media: .None, reply_to: 0, edit_date: 0,
+                fwd_from: "", views: 0, grouped_id: "", reactions: [], service: action_text(x.action), pinned: false
+            })
+        }
+        .MessageEmpty(_) => .None
+    }
+}
+
+
+/// messages.Messages -> {"me", "count", "messages": [newest first], "peers"}.
+pub fn history_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesMessages.read(mut r) catch { e => fail api("messages.Messages decode at ${e.at}, id ${e.id}") }
+    let me = ""
+    let peers: Vec<VPeer> = []
+    let msgs: Vec<tgproto.tl.enums.Message> = []
+    let count: i32 = 0
+    match v {
+        .MessagesMessages(x) => { peers = peers_of(x.users, x.chats, mut me); msgs = x.messages; count = msgs.len().to_i32() }
+        .MessagesMessagesSlice(x) => { peers = peers_of(x.users, x.chats, mut me); msgs = x.messages; count = x.count }
+        .MessagesChannelMessages(x) => { peers = peers_of(x.users, x.chats, mut me); msgs = x.messages; count = x.count }
+        .MessagesMessagesNotModified(x) => { count = x.count }
+    }
+    let out: Vec<VMsg> = []
+    for m in msgs { if msg_view(m, me) is .Some(v) { out.push(v) } }
+    std.json.encode(VMessages { me, count, messages: out, peers })
+}
+
+/// messages.Dialogs -> {"me", "count", "dialogs", "messages" (the top ones), "peers"}.
+pub fn dialogs_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesDialogs.read(mut r) catch { e => fail api("messages.Dialogs decode at ${e.at}, id ${e.id}") }
+    let me = ""
+    let peers: Vec<VPeer> = []
+    let ds: Vec<tgproto.tl.enums.Dialog> = []
+    let msgs: Vec<tgproto.tl.enums.Message> = []
+    let count: i32 = 0
+    match v {
+        .MessagesDialogs(x) => { peers = peers_of(x.users, x.chats, mut me); ds = x.dialogs; msgs = x.messages; count = ds.len().to_i32() }
+        .MessagesDialogsSlice(x) => { peers = peers_of(x.users, x.chats, mut me); ds = x.dialogs; msgs = x.messages; count = x.count }
+        .MessagesDialogsNotModified(x) => { count = x.count }
+    }
+    let dialogs: Vec<VDialog> = []
+    let now_muted_until: i32 = 0
+    for d in ds {
+        let .Dialog(x) = d else { continue }
+        let .PeerNotifySettings(ns) = x.notify_settings
+        let draft = ""
+        if x.draft is .Some(dm) { if dm is .DraftMessage(dd) { draft = dd.message.clone() } }
+        dialogs.push(VDialog {
+            peer: peer_key(x.peer), top_message: x.top_message, unread: x.unread_count, mentions: x.unread_mentions_count,
+            read_inbox_max_id: x.read_inbox_max_id, read_outbox_max_id: x.read_outbox_max_id,
+            muted: (ns.mute_until ?? 0) > now_muted_until, pinned: x.pinned, folder_id: x.folder_id ?? 0, draft
+        })
+    }
+    let out: Vec<VMsg> = []
+    for m in msgs { if msg_view(m, me) is .Some(v) { out.push(v) } }
+    std.json.encode(VDialogs { me, count, dialogs, messages: out, peers })
+}
+
+priv fn update_events(ups: [tgproto.tl.enums.Update], me: str, mut out: Vec<VEvent>) {
+    for u in ups {
+        match u {
+            .UpdateNewMessage(x) => out.push(VEvent { kind: "new", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateNewChannelMessage(x) => out.push(VEvent { kind: "new", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateEditMessage(x) => out.push(VEvent { kind: "edit", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateEditChannelMessage(x) => out.push(VEvent { kind: "edit", msg: msg_view(x.message, me), peer: "", ids: [], max_id: 0 })
+            .UpdateDeleteMessages(x) => out.push(VEvent { kind: "delete", msg: .None, peer: "", ids: x.messages.clone(), max_id: 0 })
+            .UpdateDeleteChannelMessages(x) => out.push(VEvent { kind: "delete", msg: .None, peer: "h${x.channel_id}", ids: x.messages.clone(), max_id: 0 })
+            .UpdateReadHistoryOutbox(x) => out.push(VEvent { kind: "read_out", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
+            .UpdateReadHistoryInbox(x) => out.push(VEvent { kind: "read_in", msg: .None, peer: peer_key(x.peer), ids: [], max_id: x.max_id })
+            .UpdateReadChannelOutbox(x) => out.push(VEvent { kind: "read_out", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
+            .UpdateReadChannelInbox(x) => out.push(VEvent { kind: "read_in", msg: .None, peer: "h${x.channel_id}", ids: [], max_id: x.max_id })
+            .UpdateUserTyping(x) => out.push(VEvent { kind: "typing", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
+            .UpdateUserStatus(x) => {
+                let st = status_text(.Some(x.status))
+                out.push(VEvent { kind: "status:$st", msg: .None, peer: "u${x.user_id}", ids: [], max_id: 0 })
+            }
+            .UpdateMessageID(x) => out.push(VEvent { kind: "msg_id", msg: .None, peer: "${x.random_id}", ids: [x.id], max_id: 0 })
+            _ => {}
+        }
+    }
+}
+
+/// An Updates object pushed by the server -> {"me", "events", "peers"}. Unknown updates give no events.
+pub fn updates_json(data: [u8]) -> str {
+    let r = tgproto.tl.Reader.new(data)
+    let res = try tgproto.tl.enums.Updates.read(mut r)
+    let .Ok(v) = res else { return "{\"me\":\"\",\"events\":[],\"peers\":[]}" }
+    let me = ""
+    let peers: Vec<VPeer> = []
+    let events: Vec<VEvent> = []
+    match v {
+        .UpdateShortMessage(x) => {
+            let from = if x.out { "" } else { "u${x.user_id}" }
+            let m = VMsg { peer: "u${x.user_id}", id: x.id, out: x.out, date: x.date, from, text: x.message.clone(), entities: [], media: .None,
+                reply_to: 0, edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
+            if x.entities is .Some(es) { for e in es { m.entities.push(entity_view(e)) } }
+            events.push(VEvent { kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
+        }
+        .UpdateShortChatMessage(x) => {
+            let m = VMsg { peer: "c${x.chat_id}", id: x.id, out: x.out, date: x.date, from: "u${x.from_id}", text: x.message.clone(), entities: [], media: .None,
+                reply_to: 0, edit_date: 0, fwd_from: "", views: 0, grouped_id: "", reactions: [], service: "", pinned: false }
+            if x.entities is .Some(es) { for e in es { m.entities.push(entity_view(e)) } }
+            events.push(VEvent { kind: "new", msg: .Some(m), peer: "", ids: [], max_id: 0 })
+        }
+        .UpdateShortSentMessage(x) => events.push(VEvent { kind: "sent", msg: .None, peer: "", ids: [x.id], max_id: x.date })
+        .UpdateShort(x) => update_events([x.update], me, mut events)
+        .Updates(x) => { peers = peers_of(x.users, x.chats, mut me); update_events(x.updates, me, mut events) }
+        .UpdatesCombined(x) => { peers = peers_of(x.users, x.chats, mut me); update_events(x.updates, me, mut events) }
+        _ => {}
+    }
+    std.json.encode(VEvents { me, events, peers })
+}

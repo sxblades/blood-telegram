@@ -47,6 +47,8 @@ pub struct Session {
     priv acks: Vec<u64> = []
     /// Content-related messages not yet answered: msg_id -> body, for resends.
     priv sent: std.OrderedMap<u64, Vec<u8>> = std.OrderedMap.new()
+    /// Encoded events that did not fit the host's buffer; taken with tg_session_take.
+    pub stash: Vec<u8> = []
 }
 
 pub fn Session.new(auth_key: [u8], salt: u64, session_id: u64) -> Session {

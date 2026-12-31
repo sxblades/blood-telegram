@@ -51,20 +51,24 @@ try {
     r.s.close();
   } else if (cmd === 'dialogs') {
     const { core, s } = await session();
-    const t = performance.now(); const list = await dialogs(core, s, 20); const ms = performance.now() - t;
-    for (const d of list) console.log(`${d.unread ? `(${d.unread}) ` : ''}${d.title || '[' + d.kind + ' ' + d.id + ']'}: ${d.last.slice(0, 60)}`);
-    console.log(`\n${list.length} dialogs in ${ms.toFixed(0)} ms (request + Blood decode)`);
+    const t = performance.now(); const res = await dialogs(core, s, { limit: 20 }); const ms = performance.now() - t;
+    const name = (k) => (res.peers.find((p) => p.key === k) || {}).name || k;
+    for (const d of res.dialogs) {
+      const top = res.messages.find((m) => m.peer === d.peer && m.id === d.top_message);
+      console.log(`${d.unread ? `(${d.unread}) ` : ''}${name(d.peer)}: ${(top?.text || top?.service || (top?.media ? '[' + top.media.type + ']' : '')).replace(/\s+/g, ' ').slice(0, 60)}`);
+    }
+    console.log(`\n${res.dialogs.length} dialogs in ${ms.toFixed(0)} ms (request + Blood decode)`);
     s.close();
   } else if (cmd === 'send-saved') {
     if (!arg) { console.error('usage: node js/tg.mjs send-saved "text"'); process.exit(2); }
     const { core, s } = await session();
-    await sendText(core, s, { kind: 'self' }, arg);
+    await sendText(core, s, { is_self: true }, arg);
     console.log('sent to Saved Messages');
     s.close();
   } else if (cmd === 'code') {
     // Reads Telegram's service chat with the saved session, for signing in somewhere else (e.g. web/app.html).
     const { core, s } = await session();
-    const [m] = await serviceMessages(core, s, await dialogs(core, s, 100), 5);
+    const [m] = await serviceMessages(core, s);
     s.close();
     if (!m) { console.log('no messages from Telegram in the service chat'); process.exit(1); }
     const age = Math.round(Date.now() / 1000 - m.date);

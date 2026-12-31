@@ -1,0 +1,265 @@
+// The account behind FakeDC: users, chats, a channel, messages and files, kept in memory so that
+// sending, editing, deleting, forwarding, reactions, read marks, uploads and downloads change it.
+// Requests and answers go through tl_codec.mjs (schema/api.tl), not through the Blood code.
+import crypto from 'node:crypto';
+import { loadSchema, encoder, decoder } from './tl_codec.mjs';
+
+const schema = loadSchema(new URL('../schema/api.tl', import.meta.url).pathname);
+export const encode = encoder(schema), decode = decoder(schema);
+const rnd = (n) => crypto.randomBytes(n);
+const BASE = 1767150000;
+export const SELF = 1000n;
+
+const peerTL = (k) => k[0] === 'u' ? { _: 'peerUser', user_id: BigInt(k.slice(1)) } : k[0] === 'c' ? { _: 'peerChat', chat_id: BigInt(k.slice(1)) } : { _: 'peerChannel', channel_id: BigInt(k.slice(1)) };
+const bold = (offset, length) => ({ _: 'messageEntityBold', offset, length });
+
+export class FakeWorld {
+  constructor(homeDc) {
+    this.homeDc = homeDc;
+    this.users = new Map([
+      [SELF, { first: 'Ada', last: 'Lovelace', hash: 31337n, username: 'ada', phone: '15550100', self: true, about: 'Analytical engine' }],
+      [42n, { first: 'Grace', hash: 99n, photo: 3001n, status: 'online', about: 'Compilers' }],
+      [43n, { first: 'Linus', hash: 98n, status: 'offline' }],
+      [777000n, { first: 'Telegram', hash: 5n, verified: true }],
+    ]);
+    this.chats = new Map([[9n, { title: 'Team', members: 3 }]]);
+    this.channels = new Map([
+      [100n, { title: 'News', hash: 1234n, broadcast: true, members: 5000 }],
+      [200n, { title: 'Old group', hash: 4321n, megagroup: true, members: 12 }],
+    ]);
+    this.files = new Map(); // id -> { bytes, ref, dc }
+    const photo = this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd(600 * 1024)]), 2, 555n);
+    this.addFile(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe1]), rnd(10 * 1024)]), homeDc, 3001n);
+    const pdf = this.addFile(Buffer.concat([Buffer.from('%PDF-1.7\n'), rnd(50 * 1024)]), homeDc, 777n);
+    this.photoBytes = photo.bytes; this.photoRef = photo.ref; this.pdfBytes = pdf.bytes;
+    // peer key -> messages, oldest first. from: author key or null (the peer itself / outgoing).
+    this.dialogs = new Map([
+      ['u42', { msgs: [
+        { id: 6, from: 'u1000', text: 'с другого устройства', date: BASE + 6 },
+        { id: 7, from: 'u42', text: 'Привет из Blood', date: BASE + 7 },
+        { id: 8, out: true, text: 'и тебе привет', date: BASE + 8 },
+        { id: 9, from: 'u42', text: 'смотри', date: BASE + 9000, media: this.photoMedia(555n) },
+      ], unread: 2, readOut: 8 }],
+      ['c9', { msgs: [
+        { id: 3, from: 'u43', service: { _: 'messageActionChatCreate', title: 'Team', users: [43n, 1000n] }, date: BASE + 3 },
+        { id: 11, from: 'u43', text: 'привет команде', date: BASE + 11 * 60, entities: [bold(0, 6)] },
+        { id: 12, from: 'u42', text: 'смотри файл', date: BASE + 12 * 60, media: this.docMedia(777n, 'report.pdf', 'application/pdf'), reply: 11 },
+      ], unread: 1 }],
+      ['h100', { msgs: [
+        { id: 1, text: 'Новости дня', date: BASE + 100, views: 120 },
+        { id: 2, text: 'Вторая новость', date: BASE + 7000, views: 80, reactions: { '👍': 3 } },
+      ], unread: 2, muted: true }],
+      ['u1000', { msgs: [{ id: 10, text: 'заметка себе', date: BASE + 600 }], unread: 0 }],
+      ['u777000', { msgs: [{ id: 30, from: 'u777000', text: 'Login code: 54321. Do not give this code to anyone.', date: BASE + 30 }], unread: 0 }],
+      ['h200', { msgs: [{ id: 1, from: 'u43', text: 'архивное сообщение', date: BASE + 50 }], unread: 0, folder: 1 }],
+    ]);
+    this.nextId = 100; this.channelNext = new Map([['h100', 3], ['h200', 2]]);
+    this.sessions = [
+      { hash: 0n, current: true, device: 'Blood Web', platform: 'Web', system: 'Browser', app: 'blood-telegram 0.1', ip: '10.0.0.1', country: 'Ukraine' },
+      { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
+    ];
+    this.uploads = new Map(); this.log = []; this.sent = [];
+  }
+
+  addFile(bytes, dc, id = BigInt('0x' + rnd(7).toString('hex'))) { const f = { bytes, ref: rnd(12), dc, id }; this.files.set(String(id), f); return f; }
+  photoMedia(id) {
+    const f = this.files.get(String(id));
+    return { _: 'messageMediaPhoto', photo: { _: 'photo', id, access_hash: 777n, file_reference: f.ref, date: BASE, dc_id: f.dc,
+      sizes: [{ _: 'photoStrippedSize', type: 'i', bytes: Buffer.from([1, 40, 30]) }, { _: 'photoSize', type: 'x', w: 800, h: 600, size: f.bytes.length }] } };
+  }
+  docMedia(id, name, mime) {
+    const f = this.files.get(String(id));
+    return { _: 'messageMediaDocument', document: { _: 'document', id, access_hash: 888n, file_reference: f.ref, date: BASE, mime_type: mime, size: BigInt(f.bytes.length), dc_id: f.dc,
+      attributes: [{ _: 'documentAttributeFilename', file_name: name }] } };
+  }
+
+  userTL(id) {
+    const u = this.users.get(id);
+    return { _: 'user', id, access_hash: u.hash, first_name: u.first, ...(u.last ? { last_name: u.last } : {}), ...(u.username ? { username: u.username } : {}),
+      ...(u.phone ? { phone: u.phone } : {}), self: !!u.self, verified: !!u.verified,
+      ...(u.photo ? { photo: { _: 'userProfilePhoto', photo_id: u.photo, dc_id: this.homeDc, stripped_thumb: Buffer.from([1, 8, 8]) } } : {}),
+      ...(u.status === 'online' ? { status: { _: 'userStatusOnline', expires: BASE + 99999 } } : u.status === 'offline' ? { status: { _: 'userStatusOffline', was_online: BASE - 3600 } } : {}) };
+  }
+  chatTL(key) {
+    const id = BigInt(key.slice(1));
+    if (key[0] === 'c') { const c = this.chats.get(id); return { _: 'chat', id, title: c.title, photo: { _: 'chatPhotoEmpty' }, participants_count: c.members, date: BASE, version: 1 }; }
+    const c = this.channels.get(id);
+    return { _: 'channel', id, access_hash: c.hash, title: c.title, photo: { _: 'chatPhotoEmpty' }, date: BASE, broadcast: !!c.broadcast, megagroup: !!c.megagroup, participants_count: c.members };
+  }
+  msgTL(peer, m) {
+    const base = { id: m.id, peer_id: peerTL(peer), date: m.date, ...(m.out ? { out: true } : {}), ...(m.from ? { from_id: peerTL(m.from) } : {}) };
+    if (m.service) return { _: 'messageService', ...base, action: m.service };
+    const reactions = m.reactions && Object.keys(m.reactions).length ? { reactions: { _: 'messageReactions', results: Object.entries(m.reactions).map(([e, n]) =>
+      ({ _: 'reactionCount', ...(m.chosen === e ? { chosen_order: 1 } : {}), reaction: { _: 'reactionEmoji', emoticon: e }, count: n })) } } : {};
+    return { _: 'message', ...base, message: m.text || '', ...(m.media ? { media: m.media } : {}), ...(m.entities ? { entities: m.entities } : {}),
+      ...(m.reply ? { reply_to: { _: 'messageReplyHeader', reply_to_msg_id: m.reply } } : {}), ...(m.edit ? { edit_date: m.edit } : {}),
+      ...(m.views ? { views: m.views, forwards: 0 } : {}), ...(m.fwd ? { fwd_from: { _: 'messageFwdHeader', from_id: peerTL(m.fwd), date: m.date } } : {}), ...reactions };
+  }
+  related(peers, msgs) {
+    const users = new Set(), chats = new Set();
+    const add = (k) => { if (!k) return; if (k[0] === 'u') users.add(BigInt(k.slice(1))); else chats.add(k); };
+    for (const p of peers) add(p);
+    for (const [, m] of msgs) { add(m.from); add(m.fwd); }
+    users.add(SELF);
+    return { users: [...users].filter((u) => this.users.has(u)).map((u) => this.userTL(u)), chats: [...chats].map((c) => this.chatTL(c)) };
+  }
+  keyOf(p) {
+    switch (p._) {
+      case 'inputPeerSelf': return 'u' + SELF;
+      case 'inputPeerUser': { const u = this.users.get(p.user_id); if (!u || u.hash !== p.access_hash) throw { error: [400, 'PEER_ID_INVALID'] }; return 'u' + p.user_id; }
+      case 'inputPeerChat': return 'c' + p.chat_id;
+      case 'inputPeerChannel': { const c = this.channels.get(p.channel_id); if (!c || c.hash !== p.access_hash) throw { error: [400, 'CHANNEL_INVALID'] }; return 'h' + p.channel_id; }
+      case 'inputChannel': return this.keyOf({ ...p, _: 'inputPeerChannel' });
+    }
+    throw { error: [400, 'PEER_ID_INVALID'] };
+  }
+  newId(peer) { if (peer[0] === 'h') { const n = this.channelNext.get(peer); this.channelNext.set(peer, n + 1); return n; } return this.nextId++; }
+  now() { return BASE + 100000 + this.nextId; }
+  messagesTL(pairs, count) {
+    const rel = this.related(pairs.map(([p]) => p), pairs);
+    const msgs = pairs.map(([p, m]) => this.msgTL(p, m));
+    return count === undefined ? { _: 'messages.messages', messages: msgs, topics: [], ...rel } : { _: 'messages.messagesSlice', count, messages: msgs, topics: [], ...rel };
+  }
+  newMessageUpdates(peer, m, randomId) {
+    const upd = { _: peer[0] === 'h' ? 'updateNewChannelMessage' : 'updateNewMessage', message: this.msgTL(peer, m), pts: 1, pts_count: 1 };
+    const rel = this.related([peer], [[peer, m]]);
+    return { _: 'updates', updates: [...(randomId !== undefined ? [{ _: 'updateMessageID', id: m.id, random_id: randomId }] : []), upd], ...rel, date: m.date, seq: 0 };
+  }
+  findMsg(peer, id) { const d = this.dialogs.get(peer); return d && d.msgs.find((m) => m.id === id); }
+  ensureDialog(peer) { if (!this.dialogs.has(peer)) this.dialogs.set(peer, { msgs: [], unread: 0 }); return this.dialogs.get(peer); }
+
+  // Returns { result: Buffer } or { error: [code, text] }. ctx: { keyDc, imported }.
+  call(q, ctx) {
+    try { const r = this.handle(q, ctx); return r.error ? r : { result: encode(r) }; }
+    catch (e) { if (e && e.error) return e; throw e; }
+  }
+
+  handle(q, ctx) {
+    this.log.push(q._);
+    const ok = { _: 'boolTrue' }, affected = { _: 'messages.affectedMessages', pts: 1, pts_count: 1 };
+    switch (q._) {
+      case 'messages.getDialogs': {
+        const folder = q.folder_id || 0;
+        const list = [...this.dialogs.entries()].filter(([, d]) => (d.folder || 0) === folder && d.msgs.length)
+          .sort((a, b) => b[1].msgs.at(-1).date - a[1].msgs.at(-1).date);
+        const limited = list.slice(0, q.limit);
+        const dialogs = limited.map(([k, d]) => ({ _: 'dialog', peer: peerTL(k), top_message: d.msgs.at(-1).id, read_inbox_max_id: d.msgs.at(-1).id - d.unread, read_outbox_max_id: d.readOut || 0,
+          unread_count: d.unread, unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, pinned: !!d.pinned,
+          notify_settings: { _: 'peerNotifySettings', ...(d.muted ? { mute_until: 2147483647 } : {}) }, ...(folder ? { folder_id: folder } : {}) }));
+        const tops = limited.map(([k, d]) => [k, d.msgs.at(-1)]);
+        const rel = this.related(limited.map(([k]) => k), tops);
+        return { _: 'messages.dialogs', dialogs, messages: tops.map(([k, m]) => this.msgTL(k, m)), ...rel };
+      }
+      case 'messages.getHistory': {
+        const peer = this.keyOf(q.peer), d = this.dialogs.get(peer);
+        if (!d) return this.messagesTL([]);
+        const older = d.msgs.filter((m) => !q.offset_id || m.id < q.offset_id).reverse().slice(0, q.limit);
+        return this.messagesTL(older.map((m) => [peer, m]), d.msgs.length);
+      }
+      case 'messages.search': case 'messages.searchGlobal': {
+        const scope = q._ === 'messages.search' ? [[this.keyOf(q.peer), this.dialogs.get(this.keyOf(q.peer))]] : [...this.dialogs.entries()];
+        const hits = [];
+        for (const [k, d] of scope) for (const m of d?.msgs || []) if (m.text && m.text.toLowerCase().includes(q.q.toLowerCase())) hits.push([k, m]);
+        hits.sort((a, b) => b[1].date - a[1].date);
+        return this.messagesTL(hits.slice(0, q.limit));
+      }
+      case 'messages.sendMessage': {
+        const peer = this.keyOf(q.peer), d = this.ensureDialog(peer);
+        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
+        d.msgs.push(m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
+        if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
+        return this.newMessageUpdates(peer, m, q.random_id);
+      }
+      case 'messages.sendMedia': {
+        const peer = this.keyOf(q.peer), d = this.ensureDialog(peer), up = this.uploads.get(String(q.media.file.id));
+        if (!up || up.parts.size !== q.media.file.parts) return { error: [400, 'FILE_PARTS_INVALID'] };
+        const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i)));
+        const f = this.addFile(bytes, this.homeDc);
+        const media = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
+        const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), media, ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
+        d.msgs.push(m); this.lastUpload = bytes;
+        return this.newMessageUpdates(peer, m, q.random_id);
+      }
+      case 'upload.saveFilePart': case 'upload.saveBigFilePart': {
+        const key = String(q.file_id); if (!this.uploads.has(key)) this.uploads.set(key, { parts: new Map() });
+        this.uploads.get(key).parts.set(q.file_part, q.bytes); return ok;
+      }
+      case 'messages.editMessage': {
+        const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.id);
+        if (!m) return { error: [400, 'MESSAGE_ID_INVALID'] };
+        if (!m.out && m.from !== 'u' + SELF) return { error: [403, 'MESSAGE_AUTHOR_REQUIRED'] };
+        m.text = q.message; m.entities = q.entities; m.edit = this.now();
+        return { _: 'updates', updates: [{ _: peer[0] === 'h' ? 'updateEditChannelMessage' : 'updateEditMessage', message: this.msgTL(peer, m), pts: 1, pts_count: 1 }], ...this.related([peer], [[peer, m]]), date: m.edit, seq: 0 };
+      }
+      case 'messages.deleteMessages': {
+        for (const [k, d] of this.dialogs) if (k[0] !== 'h') d.msgs = d.msgs.filter((m) => !q.id.includes(m.id));
+        this.lastRevoke = q.revoke; return affected;
+      }
+      case 'channels.deleteMessages': { const d = this.dialogs.get(this.keyOf(q.channel)); d.msgs = d.msgs.filter((m) => !q.id.includes(m.id)); return affected; }
+      case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) d.unread = 0; return affected; }
+      case 'channels.readHistory': { const d = this.dialogs.get(this.keyOf(q.channel)); if (d) d.unread = 0; return ok; }
+      case 'messages.forwardMessages': {
+        const from = this.keyOf(q.from_peer), to = this.keyOf(q.to_peer), d = this.ensureDialog(to), ups = [];
+        q.id.forEach((id, i) => {
+          const src = this.findMsg(from, id); if (!src) return;
+          const m = { id: this.newId(to), out: true, text: src.text, media: src.media, entities: src.entities, date: this.now(), fwd: src.from || from };
+          d.msgs.push(m); ups.push({ _: 'updateMessageID', id: m.id, random_id: q.random_id[i] }, { _: to[0] === 'h' ? 'updateNewChannelMessage' : 'updateNewMessage', message: this.msgTL(to, m), pts: 1, pts_count: 1 });
+        });
+        return { _: 'updates', updates: ups, ...this.related([to, from], d.msgs.map((m) => [to, m])), date: this.now(), seq: 0 };
+      }
+      case 'messages.sendReaction': {
+        const peer = this.keyOf(q.peer), m = this.findMsg(peer, q.msg_id); m.reactions ||= {};
+        if (m.chosen) { m.reactions[m.chosen]--; if (!m.reactions[m.chosen]) delete m.reactions[m.chosen]; m.chosen = null; }
+        const e = q.reaction?.[0]?.emoticon; if (e) { m.reactions[e] = (m.reactions[e] || 0) + 1; m.chosen = e; }
+        return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
+      }
+      case 'messages.setTyping': return ok;
+      case 'contacts.search': {
+        const s = q.q.toLowerCase(), found = [];
+        for (const [id, u] of this.users) if (!u.self && (u.first + ' ' + (u.last || '') + ' ' + (u.username || '')).toLowerCase().includes(s)) found.push('u' + id);
+        for (const [id, c] of this.chats) if (c.title.toLowerCase().includes(s)) found.push('c' + id);
+        for (const [id, c] of this.channels) if (c.title.toLowerCase().includes(s)) found.push('h' + id);
+        const rel = this.related(found, []);
+        return { _: 'contacts.found', my_results: found.map(peerTL), results: [], ...rel };
+      }
+      case 'messages.getDialogFilters': return { _: 'messages.dialogFilters', filters: [{ _: 'dialogFilterDefault' }, { _: 'dialogFilter', id: 2, title: { _: 'textWithEntities', text: 'Work', entities: [] },
+        groups: true, pinned_peers: [], include_peers: [{ _: 'inputPeerChat', chat_id: 9n }], exclude_peers: [] }] };
+      case 'users.getFullUser': {
+        const id = q.id._ === 'inputUserSelf' ? SELF : q.id.user_id, u = this.users.get(id);
+        return { _: 'users.userFull', full_user: { _: 'userFull', id, about: u.about || '', settings: { _: 'peerSettings' }, notify_settings: { _: 'peerNotifySettings' }, common_chats_count: 1 }, chats: [], users: [this.userTL(id)] };
+      }
+      case 'account.updateProfile': { const u = this.users.get(SELF); u.first = q.first_name; u.last = q.last_name; u.about = q.about; return this.userTL(SELF); }
+      case 'account.getAuthorizations': return { _: 'account.authorizations', authorization_ttl_days: 180, authorizations: this.sessions.map((s) => ({ _: 'authorization', current: !!s.current, hash: s.hash,
+        device_model: s.device, platform: s.platform, system_version: s.system, api_id: 1, app_name: s.app.split(' ').slice(0, -1).join(' '), app_version: s.app.split(' ').at(-1),
+        date_created: BASE, date_active: BASE + 1000, ip: s.ip, country: s.country, region: '' })) };
+      case 'account.resetAuthorization': { this.sessions = this.sessions.filter((s) => s.hash !== q.hash); return ok; }
+      case 'account.updateNotifySettings': { const d = this.dialogs.get(this.keyOf(q.peer.peer)); if (d) d.muted = (q.settings.mute_until || 0) > 0; return ok; }
+      case 'auth.exportAuthorization': {
+        if (q.dc_id === ctx.keyDc) return { error: [400, 'DC_ID_INVALID'] };
+        const id = BigInt(ctx.fake.exported.size + 1), token = rnd(32); ctx.fake.exported.set(id, token);
+        return { _: 'auth.exportedAuthorization', id, bytes: token };
+      }
+      case 'auth.importAuthorization': {
+        if (!ctx.fake.exported.get(q.id)?.equals(q.bytes)) return { error: [400, 'AUTH_BYTES_INVALID'] };
+        ctx.fake.exported.delete(q.id); ctx.fake.imported.add(ctx.keyHex);
+        return { _: 'auth.authorization', user: this.userTL(SELF) };
+      }
+      case 'upload.getFile': {
+        const loc = q.location; let f;
+        if (loc._ === 'inputPhotoFileLocation' || loc._ === 'inputDocumentFileLocation') {
+          f = this.files.get(String(loc.id));
+          if (!f) return { error: [400, 'LOCATION_INVALID'] };
+          if (!Buffer.from(loc.file_reference).equals(f.ref)) return { error: [400, 'FILE_REFERENCE_EXPIRED'] };
+        } else if (loc._ === 'inputPeerPhotoFileLocation') { this.keyOf(loc.peer); f = this.files.get(String(loc.photo_id)); if (!f) return { error: [400, 'LOCATION_INVALID'] }; }
+        else return { error: [400, 'LOCATION_INVALID'] };
+        if (ctx.keyDc !== f.dc) return { error: [303, 'FILE_MIGRATE_' + f.dc] };
+        if (f.dc !== this.homeDc && !ctx.fake.imported.has(ctx.keyHex)) return { error: [401, 'AUTH_KEY_UNREGISTERED'] };
+        if (q.offset % 4096n || (1 << 20) % q.limit) return { error: [400, 'LIMIT_INVALID'] };
+        ctx.fake.fileChunks++;
+        const o = Number(q.offset);
+        return { _: 'upload.file', type: { _: 'storage.fileUnknown' }, mtime: BASE, bytes: f.bytes.subarray(o, o + q.limit) };
+      }
+    }
+    throw new Error('fake world: unexpected request ' + q._);
+  }
+}

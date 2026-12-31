@@ -234,11 +234,27 @@ pub fn tg_session_send(h: u64, body: [u8], now_ms: i64, random: [u8], mut out: [
 pub fn tg_session_receive(h: u64, packet: [u8], now_ms: i64, random: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     let .Some(s) = std.hot.try_box_take<Session>(h) else { return -4 }
     let res = try s.receive(packet, now_ms, random)
+    let n: i32 = 0
+    if res is .Ok(evs) {
+        let enc = encode_events(evs.clone())
+        // A gzipped answer can unpack to far more than the packet: keep it and say how much room it needs.
+        if enc.len() > out.len() { n = -100 - enc.len().to_i64().to_i32(); s.stash = enc } else { n = put_out(enc, mut out) }
+    }
     let leftover = std.hot.try_box_put(h, move s)
     if leftover.is_some() { return -5 }
     if res is .Err(e) { return put_err(HsError { what: e.what.clone() }, mut err) }
-    let .Ok(evs) = res else { return -1 }
-    put_out(encode_events(evs), mut out)
+    n
+}
+
+/// The events kept by tg_session_receive when they did not fit (it returned -100 - length).
+@export("tg_session_take")
+pub fn tg_session_take(h: u64, mut out: [u8]) -> i32 {
+    let .Some(s) = std.hot.try_box_take<Session>(h) else { return -4 }
+    let n = put_out(s.stash, mut out)
+    if n >= 0 { s.stash = [] }
+    let leftover = std.hot.try_box_put(h, move s)
+    if leftover.is_some() { return -5 }
+    n
 }
 
 /// An encrypted msgs_ack for what arrived so far (length 0 if nothing is pending).
@@ -299,29 +315,9 @@ pub fn tg_srp_check_password(account_password: [u8], password: [u8], a_random: [
 @export("tg_req_get_dialogs")
 pub fn tg_req_get_dialogs(limit: i32, mut out: [u8]) -> i32 { put_out(req_get_dialogs(limit), mut out) }
 
-@export("tg_dialogs_text")
-pub fn tg_dialogs_text(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
-    let t = dialogs_text(data) catch { e => return put_api_err(e, mut err) }
-    put_out(std.bytes.of_str(t), mut out)
-}
-
 @export("tg_req_get_history")
 pub fn tg_req_get_history(kind: u32, id: i64, access_hash: i64, limit: i32, offset_id: i32, mut out: [u8]) -> i32 {
     put_out(req_get_history(kind, id, access_hash, limit, offset_id), mut out)
-}
-
-@export("tg_history_text")
-pub fn tg_history_text(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
-    let t = history_text(data) catch { e => return put_api_err(e, mut err) }
-    put_out(std.bytes.of_str(t), mut out)
-}
-
-@export("tg_updates_text")
-pub fn tg_updates_text(data: [u8], mut out: [u8]) -> i32 { put_out(std.bytes.of_str(updates_text(data)), mut out) }
-
-@export("tg_req_send_message")
-pub fn tg_req_send_message(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, mut out: [u8]) -> i32 {
-    put_out(req_send_message(kind, id, access_hash, utf8(text), random_id), mut out)
 }
 
 @export("tg_req_get_photo_file")
@@ -342,6 +338,123 @@ pub fn tg_req_export_authorization(dc_id: i32, mut out: [u8]) -> i32 { put_out(r
 pub fn tg_req_import_from_exported(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
     let b = req_import_from_exported(data) catch { e => return put_api_err(e, mut err) }
     put_out(b, mut out)
+}
+
+@export("tg_history_json")
+pub fn tg_history_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = history_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_dialogs_json")
+pub fn tg_dialogs_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = dialogs_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_updates_json")
+pub fn tg_updates_json(data: [u8], mut out: [u8]) -> i32 { put_out(std.bytes.of_str(updates_json(data)), mut out) }
+
+@export("tg_found_json")
+pub fn tg_found_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = found_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_filters_json")
+pub fn tg_filters_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = filters_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_user_full_json")
+pub fn tg_user_full_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = user_full_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_authorizations_json")
+pub fn tg_authorizations_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = authorizations_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
+@export("tg_req_send_message2")
+pub fn tg_req_send_message2(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, reply_to: i32, entities: [u8], mut out: [u8]) -> i32 {
+    put_out(req_send_message2(kind, id, access_hash, utf8(text), random_id, reply_to, utf8(entities)), mut out)
+}
+
+@export("tg_req_edit_message")
+pub fn tg_req_edit_message(kind: u32, id: i64, access_hash: i64, msg_id: i32, text: [u8], entities: [u8], mut out: [u8]) -> i32 {
+    put_out(req_edit_message(kind, id, access_hash, msg_id, utf8(text), utf8(entities)), mut out)
+}
+
+@export("tg_req_delete_messages")
+pub fn tg_req_delete_messages(kind: u32, id: i64, access_hash: i64, ids: [u8], revoke: u32, mut out: [u8]) -> i32 {
+    put_out(req_delete_messages(kind, id, access_hash, ids, revoke != 0), mut out)
+}
+
+@export("tg_req_read_history")
+pub fn tg_req_read_history(kind: u32, id: i64, access_hash: i64, max_id: i32, mut out: [u8]) -> i32 { put_out(req_read_history(kind, id, access_hash, max_id), mut out) }
+
+@export("tg_req_forward")
+pub fn tg_req_forward(fk: u32, fid: i64, fh: i64, ids: [u8], randoms: [u8], tk: u32, tid: i64, th: i64, mut out: [u8]) -> i32 {
+    put_out(req_forward(fk, fid, fh, ids, randoms, tk, tid, th), mut out)
+}
+
+@export("tg_req_send_reaction")
+pub fn tg_req_send_reaction(kind: u32, id: i64, access_hash: i64, msg_id: i32, emoji: [u8], mut out: [u8]) -> i32 {
+    put_out(req_send_reaction(kind, id, access_hash, msg_id, utf8(emoji)), mut out)
+}
+
+@export("tg_req_set_typing")
+pub fn tg_req_set_typing(kind: u32, id: i64, access_hash: i64, cancel: u32, mut out: [u8]) -> i32 { put_out(req_set_typing(kind, id, access_hash, cancel != 0), mut out) }
+
+@export("tg_req_get_dialogs_page")
+pub fn tg_req_get_dialogs_page(folder_id: i32, offset_date: i32, offset_id: i32, kind: u32, id: i64, access_hash: i64, limit: i32, mut out: [u8]) -> i32 {
+    put_out(req_get_dialogs_page(folder_id, offset_date, offset_id, kind, id, access_hash, limit), mut out)
+}
+
+@export("tg_req_search")
+pub fn tg_req_search(kind: u32, id: i64, access_hash: i64, q: [u8], limit: i32, offset_id: i32, mut out: [u8]) -> i32 {
+    put_out(req_search(kind, id, access_hash, utf8(q), limit, offset_id), mut out)
+}
+
+@export("tg_req_contacts_search")
+pub fn tg_req_contacts_search(q: [u8], limit: i32, mut out: [u8]) -> i32 { put_out(req_contacts_search(utf8(q), limit), mut out) }
+
+@export("tg_req_get_dialog_filters")
+pub fn tg_req_get_dialog_filters(mut out: [u8]) -> i32 { put_out(req_get_dialog_filters(), mut out) }
+
+@export("tg_req_get_full_user")
+pub fn tg_req_get_full_user(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_full_user(kind, id, access_hash), mut out) }
+
+@export("tg_req_update_profile")
+pub fn tg_req_update_profile(first: [u8], last: [u8], about: [u8], mut out: [u8]) -> i32 { put_out(req_update_profile(utf8(first), utf8(last), utf8(about)), mut out) }
+
+@export("tg_req_get_authorizations")
+pub fn tg_req_get_authorizations(mut out: [u8]) -> i32 { put_out(req_get_authorizations(), mut out) }
+
+@export("tg_req_reset_authorization")
+pub fn tg_req_reset_authorization(hash: i64, mut out: [u8]) -> i32 { put_out(req_reset_authorization(hash), mut out) }
+
+@export("tg_req_update_notify")
+pub fn tg_req_update_notify(kind: u32, id: i64, access_hash: i64, mute_until: i32, mut out: [u8]) -> i32 { put_out(req_update_notify(kind, id, access_hash, mute_until), mut out) }
+
+@export("tg_req_save_file_part")
+pub fn tg_req_save_file_part(file_id: i64, part: i32, total: i32, data: [u8], mut out: [u8]) -> i32 { put_out(req_save_file_part(file_id, part, total, data), mut out) }
+
+@export("tg_req_send_uploaded")
+pub fn tg_req_send_uploaded(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, big: u32, name: [u8], mime: [u8], as_photo: u32, caption: [u8], random_id: i64, reply_to: i32, mut out: [u8]) -> i32 {
+    put_out(req_send_uploaded(kind, id, access_hash, file_id, parts, big != 0, utf8(name), utf8(mime), as_photo != 0, utf8(caption), random_id, reply_to), mut out)
+}
+
+@export("tg_req_get_peer_photo")
+pub fn tg_req_get_peer_photo(kind: u32, id: i64, access_hash: i64, photo_id: i64, offset: i64, limit: i32, mut out: [u8]) -> i32 { put_out(req_get_peer_photo(kind, id, access_hash, photo_id, offset, limit), mut out) }
+
+@export("tg_req_get_document")
+pub fn tg_req_get_document(id: i64, access_hash: i64, file_reference: [u8], thumb: [u8], offset: i64, limit: i32, mut out: [u8]) -> i32 {
+    put_out(req_get_document(id, access_hash, file_reference, utf8(thumb), offset, limit), mut out)
 }
 
 pub fn main() -> u8 {
