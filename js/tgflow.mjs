@@ -366,6 +366,11 @@ export async function fullChat(core, s, peer) {
   return r;
 }
 
+/// Members of a supergroup or channel matching a name: { keys, roles, peers, count }.
+export async function searchMembers(core, s, peer, q, limit = 50) {
+  return json(core, core.e.tg_participants_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search_participants(BigInt(peer.id), BigInt(peer.access_hash), ...putStr(core, q), limit, a, b))));
+}
+
 /// Installed sticker sets: [{ id, access_hash, title, count }]; stickerSet() adds { stickers }.
 /// Recently sent stickers, newest first.
 export async function recentStickers(core, s) {

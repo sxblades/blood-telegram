@@ -740,6 +740,14 @@ pub fn req_get_participants(id: i64, access_hash: i64, offset: i32, limit: i32) 
     vec_of(move b)
 }
 
+/// Members of a supergroup or channel whose name or username matches `q` (participants_json reads the answer).
+pub fn req_search_participants(id: i64, access_hash: i64, q: str, limit: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let filter = tgproto.tl.enums.ChannelParticipantsFilter.ChannelParticipantsSearch(tgproto.tl.types.ChannelParticipantsSearch { q: q.clone() })
+    tgproto.tl.fns.ChannelsGetParticipants { channel: input_channel(id, access_hash), filter, offset: 0, limit, hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
 pub fn participants_json(data: [u8]) -> str fails { ApiError } {
     let r = tgproto.tl.Reader.new(data)
     let v = tgproto.tl.enums.ChannelsChannelParticipants.read(mut r) catch { e => fail api("channels.ChannelParticipants decode at ${e.at}, id ${e.id}") }

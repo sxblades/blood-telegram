@@ -1595,6 +1595,25 @@ await until('folder added', () => world.filters.some((f) => f.title.text === 'Л
 check('Add makes the recommended folder (private chats only)', world.filters.find((f) => f.title.text === 'Личные').contacts && !world.filters.find((f) => f.title.text === 'Личные').groups && $$('#folders button').some((b) => b.textContent.includes('Личные')));
 $('settings').hidden = true;
 
+// members: search, All / Admins / Bots, and a server search for someone not among the loaded members
+{
+  const ch = world.channels.get(300n); ch.users = [43n, 1000n, 50n]; ch.creator = true; ch.more = [44n];
+  await T.app.openChat('h300');
+  click($('info-btn'));
+  await until('member tools', () => $('mem-q') && $$('#info .row[data-k]').length === 3);
+  click($('info').querySelector('[data-mf="bots"]'));
+  check('Bots shows only the bot', $$('#info .row[data-k]').filter((r) => !r.hidden).map((r) => r.dataset.k).join() === 'u50');
+  click($('info').querySelector('[data-mf="admins"]'));
+  check('Admins shows the owner', $$('#info .row[data-k]').filter((r) => !r.hidden).map((r) => r.dataset.k).join() === 'u1000');
+  click($('info').querySelector('[data-mf="all"]'));
+  $('mem-q').value = 'lin'; $('mem-q').dispatchEvent(new w.Event('input'));
+  check('a search filters the loaded members', $$('#info .row[data-k]').filter((r) => !r.hidden).map((r) => r.dataset.k).join() === 'u43');
+  $('mem-q').value = 'turing'; $('mem-q').dispatchEvent(new w.Event('input'));
+  await until('server search', () => $$('#mem-found [data-found]').length === 1);
+  check('someone beyond the loaded members is found on the server', $('mem-found').textContent.includes('Turing'));
+  $('info').hidden = true;
+}
+
 // cloud password: change with a wrong then right current password, turn off, set a new one with a hint
 const twoStep = async () => { await T.app.showSettings('twostep'); await until('two-step page', () => $('tw-change') || $('tw-on')); };
 await twoStep();

@@ -1840,6 +1840,32 @@ async function showInfo() {
         const sect = document.createElement('div'); sect.className = 'sect';
         const role = (m) => f.roles?.[f.keys.indexOf(m)] || '', iOwn = role(st.me) === 'creator';
         sect.innerHTML = `<h4>${t('membersList')} · ${f.count}</h4>` + f.keys.map((m) => `<div class="row" data-k="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role">${role(m) === 'restricted' ? t('restrictedRole') : role(m) ? esc(f.ranks?.[f.keys.indexOf(m)] || t(role(m) === 'creator' ? 'owner' : 'adminRole')) : ''}${iOwn && m !== st.me ? ` <button class="icon" data-adm="${esc(m)}" title="${t(role(m) === 'admin' ? 'dismissAdmin' : 'makeAdmin')}">${role(m) === 'admin' ? '☆' : '★'}</button>` : ''}</span><span class="sub">${esc(m === st.me ? t('online2') : ui.statusText(peer(m)))}</span>${me?.admin && m !== st.me ? `<span>${k[0] === 'h' && !me.broadcast && (!role(m) || role(m) === 'restricted') ? `<button class="icon" data-restrict="${esc(m)}" aria-label="${t('restrictMember')}">🔒</button>` : ''}<button class="icon danger" data-kick="${esc(m)}" aria-label="${t('removeMember')}">✕</button></span>` : '<span></span>'}</div>`).join('');
+        // Search and All / Admins / Bots above the members; a search the loaded list can't answer asks the server.
+        sect.querySelector('h4').insertAdjacentHTML('afterend', `<div class="mem-tools"><input id="mem-q" type="search" placeholder="${t('searchMembers')}"><nav class="chips">${['all', 'admins', 'bots'].map((x, i) => `<button data-mf="${x}" class="${i ? '' : 'on'}">${t('mf_' + x)}</button>`).join('')}</nav></div><div id="mem-found"></div>`);
+        let mf = 'all';
+        const applyMem = () => {
+          const q = sect.querySelector('#mem-q').value.trim().toLowerCase();
+          let shown = 0;
+          for (const r of sect.querySelectorAll('.row[data-k]')) {
+            const m = r.dataset.k, pr = peer(m), rl = role(m);
+            const kindOk = mf === 'all' || (mf === 'admins' ? rl === 'admin' || rl === 'creator' : !!pr?.bot);
+            const qOk = !q || nameOf(m).toLowerCase().includes(q) || (pr?.username || '').toLowerCase().includes(q.replace(/^@/, ''));
+            r.hidden = !(kindOk && qOk); if (!r.hidden) shown++;
+          }
+          const found = sect.querySelector('#mem-found'); found.innerHTML = '';
+          clearTimeout(st.memTimer);
+          if (q && !shown && k[0] === 'h' && f.count > f.keys.length) st.memTimer = setTimeout(async () => {
+            try {
+              const r = await tg.searchMembers(core, s, me, q); addPeers(r.peers);
+              if (sect.querySelector('#mem-q')?.value.trim().toLowerCase() !== q) return;
+              found.innerHTML = r.keys.length ? r.keys.map((m) => `<div class="row" data-found="${esc(m)}">${avatar(m)}<span class="name">${esc(nameOf(m))}</span><span class="role"></span><span class="sub">${esc(ui.statusText(peer(m)))}</span><span></span></div>`).join('') : `<p class="muted" style="padding:0 16px">${t('nothing')}</p>`;
+              fillAvatars(found);
+              for (const row of found.querySelectorAll('[data-found]')) row.onclick = () => { panel.hidden = true; openChat(row.dataset.found); };
+            } catch (err) { found.innerHTML = `<p class="muted" style="padding:0 16px">${esc(friendly(err))}</p>`; }
+          }, T.memDelay ?? 300);
+        };
+        sect.querySelector('#mem-q').oninput = applyMem;
+        for (const b of sect.querySelectorAll('[data-mf]')) b.onclick = () => { mf = b.dataset.mf; for (const x of sect.querySelectorAll('[data-mf]')) x.classList.toggle('on', x === b); applyMem(); };
         panel.querySelector('.panel').append(sect); fillAvatars(sect);
         for (const b of sect.querySelectorAll('[data-restrict]')) b.onclick = (e) => { e.stopPropagation(); const m = b.dataset.restrict, i = f.keys.indexOf(m); restrictSheet(me, m, f.roles?.[i] === 'restricted' ? f.rights?.[i] || 0 : 0); };
         for (const r of sect.querySelectorAll('.row')) r.onclick = (e) => { if (e.target.closest('[data-kick], [data-adm], [data-restrict]')) return; if (r.dataset.k !== st.me) { panel.hidden = true; openChat(r.dataset.k); } };

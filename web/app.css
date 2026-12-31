@@ -412,3 +412,6 @@ canvas.tgs { width: 180px; height: 180px; display: block; } .emoji .stickers can
 
 .pill { background: var(--accent); color: var(--accent-text); border-radius: 14px; padding: 4px 14px; font-weight: 600; font-size: 13px; }
 [data-theme="blood"] .pill { border-radius: 2px; text-transform: uppercase; }
+
+.mem-tools { display: grid; gap: 8px; padding: 0 12px 8px; } .chips { display: flex; gap: 6px; } .chips button { padding: 4px 12px; border-radius: 14px; background: var(--hover); color: var(--muted); font-size: 13px; } .chips button.on { background: var(--accent); color: var(--accent-text); }
+[data-theme="blood"] .chips button { border-radius: 2px; }
