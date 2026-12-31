@@ -528,6 +528,10 @@ export async function readReactions(core, s, peer) {
 export async function searchFrom(core, s, peer, from, q = '', { limit = 50 } = {}) {
   return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search_from(...peerArgs(peer), ...putStr(core, q), ...peerArgs(from), limit, a, b))));
 }
+/// Messages of a chat by id, as history() returns them (for fresh file references).
+export async function getMessages(core, s, peer, ids) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_messages(...peerArgs(peer), ...core.put(i32s(ids)), a, b))));
+}
 /// Who read my message in a small group: [{peer, date}].
 export async function readBy(core, s, peer, msgId) {
   return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));
@@ -577,7 +581,8 @@ const FILE_CHUNK = 512 * 1024; // must divide 1 MiB
 
 /// Downloads files from whichever DC holds them. Another DC gets its own auth key, signed in with
 /// auth.exportAuthorization / importAuthorization; keys can be kept with keys.get(dc) / keys.set(dc, bytes).
-export function mediaLoader({ core, WebSocket, home, homeDc, apiId, urlFor, extraPrime, keys = null, log = () => {} }) {
+/// refresh(media) -> a newer copy of that media (from the message), used once when a file reference expired.
+export function mediaLoader({ core, WebSocket, home, homeDc, apiId, urlFor, extraPrime, keys = null, log = () => {}, refresh = null }) {
   const conns = new Map([[homeDc, Promise.resolve(home)]]);
   const connect = async (dc) => {
     const saved = keys?.get(dc);
@@ -609,9 +614,18 @@ export function mediaLoader({ core, WebSocket, home, homeDc, apiId, urlFor, extr
     return all;
   }
   const str = (x) => core.put(enc.encode(x));
+  // A file reference expires after a while; the message read again carries a new one.
+  const fresh = async (m, f) => {
+    try { return await f(); } catch (err) {
+      if (!/FILE_REFERENCE_(EXPIRED|INVALID)/.test(err.message) || !refresh) throw err;
+      const n = await refresh(m); if (!n?.file_reference || n.file_reference === m.file_reference) throw err;
+      m.file_reference = n.file_reference; log('file reference renewed');
+      return f();
+    }
+  };
   return {
-    photo: (m) => fetchAll(m.dc, (off) => build(core, (a, b) => core.e.tg_req_get_photo_file(BigInt(m.id), BigInt(m.access_hash), ...core.put(hexBytes(m.file_reference)), ...str(m.size_type), off, FILE_CHUNK, a, b))),
-    document: (m, thumb = '') => fetchAll(m.dc, (off) => build(core, (a, b) => core.e.tg_req_get_document(BigInt(m.id), BigInt(m.access_hash), ...core.put(hexBytes(m.file_reference)), ...str(thumb), off, FILE_CHUNK, a, b)), thumb ? 0 : m.bytes),
+    photo: (m) => fresh(m, () => fetchAll(m.dc, (off) => build(core, (a, b) => core.e.tg_req_get_photo_file(BigInt(m.id), BigInt(m.access_hash), ...core.put(hexBytes(m.file_reference)), ...str(m.size_type), off, FILE_CHUNK, a, b)))),
+    document: (m, thumb = '') => fresh(m, () => fetchAll(m.dc, (off) => build(core, (a, b) => core.e.tg_req_get_document(BigInt(m.id), BigInt(m.access_hash), ...core.put(hexBytes(m.file_reference)), ...str(thumb), off, FILE_CHUNK, a, b)), thumb ? 0 : m.bytes)),
     peerPhoto: (p) => fetchAll(p.photo_dc, (off) => build(core, (a, b) => core.e.tg_req_get_peer_photo(...peerArgs(p), BigInt(p.photo), off, FILE_CHUNK, a, b))),
     close() { for (const [dc, p] of conns) if (dc !== homeDc) p.then((s) => s.close(), () => {}); },
   };

@@ -1563,3 +1563,16 @@ pub fn req_save_gif(doc_id: i64, doc_hash: i64, file_reference: [u8], unsave: bo
     tgproto.tl.fns.MessagesSaveGif { id: doc, unsave }.write(mut b)
     vec_of(move b)
 }
+
+// ---------- messages by id (fresh file references) ----------
+
+/// Messages by their ids (`ids` little-endian i32s): channels.getMessages for a channel,
+/// messages.getMessages otherwise. history_json reads the answer.
+pub fn req_get_messages(kind: u32, id: i64, access_hash: i64, ids: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let list: Vec<tgproto.tl.enums.InputMessage> = []
+    for x in i32s(ids) { list.push(tgproto.tl.enums.InputMessage.InputMessageID(tgproto.tl.types.InputMessageID { id: x })) }
+    if kind == 3 { tgproto.tl.fns.ChannelsGetMessages { channel: input_channel(id, access_hash), id: list }.write(mut b) }
+    else { tgproto.tl.fns.MessagesGetMessages { id: list }.write(mut b) }
+    vec_of(move b)
+}

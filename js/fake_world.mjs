@@ -143,6 +143,8 @@ export class FakeWorld {
       ...(u.photo ? { photo: { _: 'userProfilePhoto', photo_id: u.photo, dc_id: this.homeDc, stripped_thumb: Buffer.from([1, 8, 8]) } } : {}),
       ...(u.status === 'online' ? { status: { _: 'userStatusOnline', expires: BASE + 99999 } } : u.status === 'offline' ? { status: { _: 'userStatusOffline', was_online: BASE - 3600 } } : {}) };
   }
+  /// A file's reference changes (as Telegram's do after a while).
+  rotateRef(id) { const f = this.files.get(String(id)); f.ref.set(crypto.randomBytes(f.ref.length)); }
   packTL(p) { return { _: 'stickerSet', id: p.id, access_hash: p.hash, title: p.title, short_name: p.short, count: 2, hash: 0, ...(p.installed ? { installed_date: BASE } : {}) }; }
   chatUpdates(key) { return { _: 'updates', updates: [], users: [], chats: [this.chatTL(key)], date: this.now(), seq: 0 }; }
   chatTL(key) {
@@ -362,6 +364,12 @@ export class FakeWorld {
       }
       case 'channels.deleteMessages': { const d = this.dialogs.get(this.keyOf(q.channel)); d.msgs = d.msgs.filter((m) => !q.id.includes(m.id)); return affected; }
       case 'messages.readHistory': { const d = this.dialogs.get(this.keyOf(q.peer)); if (d) d.unread = 0; return affected; }
+      case 'messages.getMessages': case 'channels.getMessages': {
+        const want = q.id.map((x) => x.id), pairs = [];
+        const scope = q._ === 'channels.getMessages' ? [[this.keyOf(q.channel), this.dialogs.get(this.keyOf(q.channel))]] : [...this.dialogs].filter(([k]) => k[0] !== 'h');
+        for (const [k, d] of scope) for (const m of d?.msgs || []) if (want.includes(m.id)) pairs.push([k, m]);
+        return this.messagesTL(pairs);
+      }
       case 'messages.getUnreadReactions': {
         const key = this.keyOf(q.peer), list = (this.dialogs.get(key)?.msgs || []).filter((m) => m.newReaction).sort((a, b) => a.id - b.id).slice(0, q.limit);
         return this.messagesTL(list.map((m) => [key, m]));

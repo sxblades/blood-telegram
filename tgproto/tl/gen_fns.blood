@@ -2727,13 +2727,13 @@ pub fn tgproto.tl.fns.ContactsImportNoPaidMessagesToken.write(x: tgproto.tl.fns.
 
 /// `messages.getMessages` -> messages.Messages
 pub struct tgproto.tl.fns.MessagesGetMessages {
-    pub id: Vec<tgproto.tl.Raw>
+    pub id: Vec<tgproto.tl.enums.InputMessage>
 }
 pub fn tgproto.tl.fns.MessagesGetMessages.write(x: tgproto.tl.fns.MessagesGetMessages, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x63C66506)
     tgproto.tl.put_vector_len(mut out, x.id.len())
     for e_0 in x.id {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 
@@ -7989,14 +7989,14 @@ pub fn tgproto.tl.fns.ChannelsReportSpam.write(x: tgproto.tl.fns.ChannelsReportS
 /// `channels.getMessages` -> messages.Messages
 pub struct tgproto.tl.fns.ChannelsGetMessages {
     pub channel: tgproto.tl.enums.InputChannel
-    pub id: Vec<tgproto.tl.Raw>
+    pub id: Vec<tgproto.tl.enums.InputMessage>
 }
 pub fn tgproto.tl.fns.ChannelsGetMessages.write(x: tgproto.tl.fns.ChannelsGetMessages, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xAD8C9A23)
     x.channel.write(mut out)
     tgproto.tl.put_vector_len(mut out, x.id.len())
     for e_0 in x.id {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 

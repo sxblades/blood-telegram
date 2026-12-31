@@ -826,6 +826,9 @@ pub fn tg_req_send_reply_in(kind: u32, id: i64, access_hash: i64, text: [u8], ra
 @export("tg_req_save_gif")
 pub fn tg_req_save_gif(doc_id: i64, doc_hash: i64, file_reference: [u8], unsave: u32, mut out: [u8]) -> i32 { put_out(req_save_gif(doc_id, doc_hash, file_reference, unsave != 0), mut out) }
 
+@export("tg_req_get_messages")
+pub fn tg_req_get_messages(kind: u32, id: i64, access_hash: i64, ids: [u8], mut out: [u8]) -> i32 { put_out(req_get_messages(kind, id, access_hash, ids), mut out) }
+
 pub fn main() -> u8 {
     0
 }

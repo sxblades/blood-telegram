@@ -877,6 +877,10 @@ check('a spoiler photo shows blurred', true);
 click($('msgs').querySelector('.photo.spoiled img'));
 check('a tap takes the blur off, without opening the viewer', !$('msgs').querySelector('.photo.spoiled') && !w.document.querySelector('.viewer'));
 
+const spoilMsg = [...T.app.st.msgs.get('u1000').byId.values()].filter((m) => m.media?.type === 'photo').at(-1);
+const oldRef = spoilMsg.media.file_reference; world.rotateRef(spoilMsg.media.id);
+const freshMd = await T.app.refreshMedia(spoilMsg.media);
+check('an expired picture reference is read again from its message', freshMd && freshMd.file_reference !== oldRef);
 // search: people and messages
 await T.app.runSearch('привет');
 check('search finds messages across chats', $$('#results .row').filter((r) => r.dataset.m).length >= 2);

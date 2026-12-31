@@ -137,7 +137,7 @@ async function connectHome() {
   const stored = () => JSON.parse(localStorage.getItem(MEDIA) || '{}');
   const keys = { get: (dc) => stored()[dc] && unhex(stored()[dc]), set: (dc, k) => localStorage.setItem(MEDIA, JSON.stringify({ ...stored(), [dc]: hex(k) })) };
   media?.close();
-  media = tg.mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: saved.dc, apiId: saved.apiId, keys, log: (m) => console.log(m) });
+  media = tg.mediaLoader({ core, WebSocket: WS, ...net, home: s, homeDc: saved.dc, apiId: saved.apiId, keys, log: (m) => console.log(m), refresh: refreshMedia });
 }
 function onLost(why) {
   if (st.loggingOut) return;
@@ -174,6 +174,17 @@ const nameOf = (k) => k === st.me ? t('saved') : (peer(k)?.name || k);
 const isGroup = (k) => k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast);
 const canWrite = (k) => !(k[0] === 'h' && (peer(k)?.broadcast || peer(k)?.left));
 function cache(k) { if (!st.msgs.has(k)) st.msgs.set(k, { byId: new Map(), all: false }); return st.msgs.get(k); }
+
+/// The message that holds this media, read again from the server; its media has a fresh file reference.
+async function refreshMedia(md) {
+  for (const [k, c] of st.msgs) for (const m of c.byId.values()) {
+    if (m.media !== md && !(m.media?.id && m.media.id === md.id)) continue;
+    const res = await tg.getMessages(core, s, peer(k) || { is_self: true }, [m.id]);
+    const n = res.messages.find((x) => x.id === m.id)?.media;
+    return n || null;
+  }
+  return null;
+}
 
 // ---------- notification defaults ----------
 /// 0 private chats, 1 groups, 2 channels: a chat without its own setting follows its kind's default.
@@ -2152,5 +2163,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, friendly, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, friendly, refreshMedia, jumpToDate, renderEmoji, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();
