@@ -1,0 +1,241 @@
+// AES-256 block cipher (encrypt + decrypt) and IGE mode for MTProto.
+//
+// std.crypto exposes AES only through GCM (encrypt-only internals), and IGE decryption
+// needs the inverse cipher, so the block cipher lives here.
+//
+// This is a byte-oriented textbook implementation with table lookups on secret data,
+// so it is NOT constant-time. It is checked against OpenSSL in js/check_crypto.mjs.
+namespace tgproto
+
+pub struct BadLength {
+    what: str
+    want: u64
+    got: u64
+}
+
+priv const SBOX: [u8; 256] = make_sbox()
+priv const INV_SBOX: [u8; 256] = make_inv_sbox()
+priv const MUL2: [u8; 256] = make_mul(2)
+priv const MUL3: [u8; 256] = make_mul(3)
+priv const MUL9: [u8; 256] = make_mul(9)
+priv const MUL11: [u8; 256] = make_mul(11)
+priv const MUL13: [u8; 256] = make_mul(13)
+priv const MUL14: [u8; 256] = make_mul(14)
+
+/// Multiplication in GF(2^8) modulo x^8 + x^4 + x^3 + x + 1.
+priv fn gf_mul(a: u32, b: u32) -> u32 {
+    let x = a
+    let y = b
+    let acc: u32 = 0
+    for _ in 0..8 {
+        if y & 1 == 1 { acc ^= x }
+        x = x << 1
+        if x & 0x100 != 0 { x ^= 0x11b }
+        y = y >> 1
+    }
+    acc
+}
+
+priv fn make_mul(m: u32) -> [u8; 256] {
+    let t: [u8; 256] = [0; 256]
+    for i in 0..256 { t[i] = gf_mul(i.to_u32(), m).to_u8() }
+    t
+}
+
+priv fn make_sbox() -> [u8; 256] {
+    let t: [u8; 256] = [0; 256]
+    // 3 generates GF(2^8)*, 0xf6 is its inverse, so p and q walk inverse elements.
+    let p: u32 = 1
+    let q: u32 = 1
+    for _ in 0..255 {
+        p = gf_mul(p, 3)
+        q = gf_mul(q, 0xf6)
+        let b = q.to_u8()
+        t[p.to_u64()] = b ^ b.rotate_left(1) ^ b.rotate_left(2) ^ b.rotate_left(3) ^ b.rotate_left(4) ^ 0x63
+    }
+    t[0] = 0x63
+    t
+}
+
+priv fn make_inv_sbox() -> [u8; 256] {
+    let s = make_sbox()
+    let t: [u8; 256] = [0; 256]
+    for i in 0..256 { t[s[i].to_u64()] = i.to_u8() }
+    t
+}
+
+/// An expanded AES-256 key (15 round keys).
+pub struct Aes256 {
+    priv rk: [u8; 240]
+}
+
+pub fn Aes256.new(key: [u8]) -> Aes256 fails { BadLength } {
+    if key.len() != 32 { fail BadLength { what: "aes key", want: 32, got: key.len() } }
+    let rk: [u8; 240] = [0; 240]
+    for i in 0..32 { rk[i] = key[i] }
+    let rcon: u32 = 1
+    for w in 8..60 {
+        let t0 = rk[(w - 1) * 4]
+        let t1 = rk[(w - 1) * 4 + 1]
+        let t2 = rk[(w - 1) * 4 + 2]
+        let t3 = rk[(w - 1) * 4 + 3]
+        if w % 8 == 0 {
+            let r0 = SBOX[t1.to_u64()] ^ rcon.to_u8()
+            let r1 = SBOX[t2.to_u64()]
+            let r2 = SBOX[t3.to_u64()]
+            let r3 = SBOX[t0.to_u64()]
+            t0 = r0
+            t1 = r1
+            t2 = r2
+            t3 = r3
+            rcon = gf_mul(rcon, 2)
+        } else if w % 8 == 4 {
+            t0 = SBOX[t0.to_u64()]
+            t1 = SBOX[t1.to_u64()]
+            t2 = SBOX[t2.to_u64()]
+            t3 = SBOX[t3.to_u64()]
+        }
+        rk[w * 4] = rk[(w - 8) * 4] ^ t0
+        rk[w * 4 + 1] = rk[(w - 8) * 4 + 1] ^ t1
+        rk[w * 4 + 2] = rk[(w - 8) * 4 + 2] ^ t2
+        rk[w * 4 + 3] = rk[(w - 8) * 4 + 3] ^ t3
+    }
+    Aes256 { rk }
+}
+
+priv fn add_round_key(mut s: [u8; 16], rk: [u8; 240], round: u64) {
+    for i in 0..16 { s[i] ^= rk[round * 16 + i] }
+}
+
+/// SubBytes + ShiftRows. State is column-major: s[c * 4 + r].
+priv fn sub_shift(mut s: [u8; 16]) {
+    let o = s
+    for c in 0..4 {
+        for r in 0..4 {
+            s[c * 4 + r] = SBOX[o[((c + r) % 4) * 4 + r].to_u64()]
+        }
+    }
+}
+
+priv fn inv_sub_shift(mut s: [u8; 16]) {
+    let o = s
+    for c in 0..4 {
+        for r in 0..4 {
+            s[((c + r) % 4) * 4 + r] = INV_SBOX[o[c * 4 + r].to_u64()]
+        }
+    }
+}
+
+priv fn mix_columns(mut s: [u8; 16]) {
+    for c in 0..4 {
+        let a0 = s[c * 4].to_u64()
+        let a1 = s[c * 4 + 1].to_u64()
+        let a2 = s[c * 4 + 2].to_u64()
+        let a3 = s[c * 4 + 3].to_u64()
+        s[c * 4] = MUL2[a0] ^ MUL3[a1] ^ a2.to_u8() ^ a3.to_u8()
+        s[c * 4 + 1] = a0.to_u8() ^ MUL2[a1] ^ MUL3[a2] ^ a3.to_u8()
+        s[c * 4 + 2] = a0.to_u8() ^ a1.to_u8() ^ MUL2[a2] ^ MUL3[a3]
+        s[c * 4 + 3] = MUL3[a0] ^ a1.to_u8() ^ a2.to_u8() ^ MUL2[a3]
+    }
+}
+
+priv fn inv_mix_columns(mut s: [u8; 16]) {
+    for c in 0..4 {
+        let a0 = s[c * 4].to_u64()
+        let a1 = s[c * 4 + 1].to_u64()
+        let a2 = s[c * 4 + 2].to_u64()
+        let a3 = s[c * 4 + 3].to_u64()
+        s[c * 4] = MUL14[a0] ^ MUL11[a1] ^ MUL13[a2] ^ MUL9[a3]
+        s[c * 4 + 1] = MUL9[a0] ^ MUL14[a1] ^ MUL11[a2] ^ MUL13[a3]
+        s[c * 4 + 2] = MUL13[a0] ^ MUL9[a1] ^ MUL14[a2] ^ MUL11[a3]
+        s[c * 4 + 3] = MUL11[a0] ^ MUL13[a1] ^ MUL9[a2] ^ MUL14[a3]
+    }
+}
+
+pub fn Aes256.encrypt_block(k: Aes256, mut s: [u8; 16]) {
+    add_round_key(mut s, k.rk, 0)
+    for round in 1..14 {
+        sub_shift(mut s)
+        mix_columns(mut s)
+        add_round_key(mut s, k.rk, round)
+    }
+    sub_shift(mut s)
+    add_round_key(mut s, k.rk, 14)
+}
+
+pub fn Aes256.decrypt_block(k: Aes256, mut s: [u8; 16]) {
+    add_round_key(mut s, k.rk, 14)
+    for i in 1..14 {
+        inv_sub_shift(mut s)
+        add_round_key(mut s, k.rk, 14 - i)
+        inv_mix_columns(mut s)
+    }
+    inv_sub_shift(mut s)
+    add_round_key(mut s, k.rk, 0)
+}
+
+priv fn check_ige(data: [u8], key: [u8], iv: [u8]) fails { BadLength } {
+    if key.len() != 32 { fail BadLength { what: "ige key", want: 32, got: key.len() } }
+    if iv.len() != 32 { fail BadLength { what: "ige iv", want: 32, got: iv.len() } }
+    if data.len() % 16 != 0 { fail BadLength { what: "ige data (multiple of 16)", want: 16, got: data.len() } }
+}
+
+/// AES-256-IGE as MTProto uses it: iv[0..16] is the previous ciphertext block,
+/// iv[16..32] the previous plaintext block.
+pub fn ige_encrypt(data: [u8], key: [u8], iv: [u8]) -> Vec<u8> fails { BadLength } {
+    check_ige(data, key, iv)?
+    let k = Aes256.new(key)?
+    let out: Vec<u8> = Vec.filled(data.len(), 0u8)
+    let cprev: [u8; 16] = [0; 16]
+    let pprev: [u8; 16] = [0; 16]
+    for i in 0..16 {
+        cprev[i] = iv[i]
+        pprev[i] = iv[16 + i]
+    }
+    let blocks = data.len() / 16
+    for b in 0..blocks {
+        let s: [u8; 16] = [0; 16]
+        let p: [u8; 16] = [0; 16]
+        for i in 0..16 {
+            p[i] = data[b * 16 + i]
+            s[i] = p[i] ^ cprev[i]
+        }
+        k.encrypt_block(mut s)
+        for i in 0..16 {
+            s[i] ^= pprev[i]
+            out[b * 16 + i] = s[i]
+        }
+        cprev = s
+        pprev = p
+    }
+    out
+}
+
+pub fn ige_decrypt(data: [u8], key: [u8], iv: [u8]) -> Vec<u8> fails { BadLength } {
+    check_ige(data, key, iv)?
+    let k = Aes256.new(key)?
+    let out: Vec<u8> = Vec.filled(data.len(), 0u8)
+    let cprev: [u8; 16] = [0; 16]
+    let pprev: [u8; 16] = [0; 16]
+    for i in 0..16 {
+        cprev[i] = iv[i]
+        pprev[i] = iv[16 + i]
+    }
+    let blocks = data.len() / 16
+    for b in 0..blocks {
+        let s: [u8; 16] = [0; 16]
+        let c: [u8; 16] = [0; 16]
+        for i in 0..16 {
+            c[i] = data[b * 16 + i]
+            s[i] = c[i] ^ pprev[i]
+        }
+        k.decrypt_block(mut s)
+        for i in 0..16 {
+            s[i] ^= cprev[i]
+            out[b * 16 + i] = s[i]
+        }
+        pprev = s
+        cprev = c
+    }
+    out
+}

@@ -1,0 +1,23 @@
+namespace tgproto
+
+test "aes256 fips197 vector" {
+    let k = Aes256.new(std.enc.hex_decode_vec("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")?)?
+    let s: [u8; 16] = [0; 16]
+    let pt = std.enc.hex_decode_vec("00112233445566778899aabbccddeeff")?
+    for i in 0..16 { s[i] = pt[i] }
+    k.encrypt_block(mut s)
+    assert std.enc.hex_str(s) == "8ea2b7ca516745bfeafc49904b496089"
+    k.decrypt_block(mut s)
+    assert std.enc.hex_str(s) == "00112233445566778899aabbccddeeff"
+}
+
+test "ige roundtrip" {
+    let key = std.enc.hex_decode_vec("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")?
+    let iv = std.enc.hex_decode_vec("ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100")?
+    let data: Vec<u8> = []
+    for i in 0..64 { data.push(i.to_u8()) }
+    let c = ige_encrypt(data, key, iv)?
+    let p = ige_decrypt(c, key, iv)?
+    assert std.enc.hex_str(p) == std.enc.hex_str(data)
+    assert std.enc.hex_str(c) != std.enc.hex_str(data)
+}

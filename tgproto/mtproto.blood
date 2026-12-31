@@ -1,0 +1,64 @@
+// MTProto 2.0 message key and AES key/IV derivation.
+// https://core.telegram.org/mtproto/description#defining-aes-key-and-initialization-vector
+namespace tgproto
+
+/// x = 0 for messages from client to server, 8 for server to client.
+pub fn msg_key_for(auth_key: [u8], plaintext_padded: [u8], x: u64) -> [u8; 16] {
+    let h = std.crypto.Sha256.new()
+    h.update(auth_key[88 + x..88 + x + 32])
+    h.update(plaintext_padded)
+    let large = h.finish()
+    let mk: [u8; 16] = [0; 16]
+    for i in 0..16 { mk[i] = large[8 + i] }
+    mk
+}
+
+/// Returns aes_key (32 bytes) followed by aes_iv (32 bytes).
+pub fn derive_aes(auth_key: [u8], msg_key: [u8], x: u64) -> [u8; 64] {
+    let ha = std.crypto.Sha256.new()
+    ha.update(msg_key)
+    ha.update(auth_key[x..x + 36])
+    let a = ha.finish()
+    let hb = std.crypto.Sha256.new()
+    hb.update(auth_key[40 + x..40 + x + 36])
+    hb.update(msg_key)
+    let b = hb.finish()
+    let out: [u8; 64] = [0; 64]
+    for i in 0..8 {
+        out[i] = a[i]
+        out[32 + i] = b[i]
+        out[24 + i] = a[24 + i]
+        out[56 + i] = b[24 + i]
+    }
+    for i in 0..16 {
+        out[8 + i] = b[8 + i]
+        out[40 + i] = a[8 + i]
+    }
+    out
+}
+
+/// auth_key_id: the lower 64 bits of SHA1(auth_key).
+pub fn auth_key_id(auth_key: [u8]) -> u64 {
+    let h = std.crypto.sha1(auth_key)
+    std.bytes.load_u64_le(h, 12)
+}
+
+/// Encrypts one client message: plaintext = salt, session_id, msg_id, seq_no, len, body, padding.
+/// The caller passes the already-built inner payload; this adds 12..1024 bytes of padding
+/// (here: the minimum that reaches a multiple of 16 plus 12, filled from `pad_source`).
+pub fn encrypt_message(auth_key: [u8], inner: [u8], pad_source: [u8]) -> Vec<u8> fails { BadLength } {
+    if auth_key.len() != 256 { fail BadLength { what: "auth key", want: 256, got: auth_key.len() } }
+    let pad = 12 + (16 - (inner.len() + 12) % 16) % 16
+    if pad_source.len() < pad { fail BadLength { what: "padding source", want: pad, got: pad_source.len() } }
+    let plain = std.bytes.Bytes.with_capacity(inner.len() + pad)
+    plain.push_bytes(inner)
+    plain.push_bytes(pad_source[0..pad])
+    let mk = msg_key_for(auth_key, plain.view_of(), 0)
+    let kv = derive_aes(auth_key, mk, 0)
+    let body = ige_encrypt(plain.view_of(), kv[0..32], kv[32..64])?
+    let out = std.bytes.Bytes.with_capacity(24 + body.len())
+    out.push_u64_le(auth_key_id(auth_key))
+    out.push_bytes(mk)
+    out.push_bytes(body)
+    std.bytes.Bytes.into_vec(move out)
+}

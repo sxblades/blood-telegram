@@ -1,0 +1,71 @@
+// Minimal TL (Type Language) binary serialization: the primitives every constructor is built from.
+// https://core.telegram.org/mtproto/serialize
+namespace tgproto
+
+pub struct TlEof { at: u64 }
+
+pub fn tl_put_int(mut b: std.bytes.Bytes, v: u32) { b.push_u32_le(v) }
+pub fn tl_put_long(mut b: std.bytes.Bytes, v: u64) { b.push_u64_le(v) }
+
+/// `bytes`/`string`: 1-byte length (<= 253) or 0xfe + 3-byte length, then data, padded to 4.
+pub fn tl_put_bytes(mut b: std.bytes.Bytes, data: [u8]) {
+    let n = data.len()
+    let head: u64 = 0
+    if n <= 253 {
+        b.push_byte(n.to_u8())
+        head = 1
+    } else {
+        b.push_byte(254)
+        b.push_byte((n & 255).to_u8())
+        b.push_byte(((n >> 8) & 255).to_u8())
+        b.push_byte(((n >> 16) & 255).to_u8())
+        head = 4
+    }
+    b.push_bytes(data)
+    let pad = (4 - (head + n) % 4) % 4
+    for _ in 0..pad { b.push_byte(0) }
+}
+
+/// A read cursor over a TL buffer.
+pub struct TlReader {
+    priv pos: u64 = 0
+}
+
+pub fn TlReader.int(mut r: TlReader, buf: [u8]) -> u32 fails { TlEof } {
+    if r.pos + 4 > buf.len() { fail TlEof { at: r.pos } }
+    let v = std.bytes.load_u32_le(buf, r.pos)
+    r.pos += 4
+    v
+}
+
+pub fn TlReader.long(mut r: TlReader, buf: [u8]) -> u64 fails { TlEof } {
+    if r.pos + 8 > buf.len() { fail TlEof { at: r.pos } }
+    let v = std.bytes.load_u64_le(buf, r.pos)
+    r.pos += 8
+    v
+}
+
+pub fn TlReader.raw(mut r: TlReader, buf: [u8], n: u64) -> Vec<u8> fails { TlEof } {
+    if r.pos + n > buf.len() { fail TlEof { at: r.pos } }
+    let v = buf[r.pos..r.pos + n].to_vec()
+    r.pos += n
+    v
+}
+
+pub fn TlReader.bytes(mut r: TlReader, buf: [u8]) -> Vec<u8> fails { TlEof } {
+    if r.pos + 1 > buf.len() { fail TlEof { at: r.pos } }
+    let first = buf[r.pos].to_u64()
+    let head: u64 = 1
+    let n = first
+    if first == 254 {
+        if r.pos + 4 > buf.len() { fail TlEof { at: r.pos } }
+        n = buf[r.pos + 1].to_u64() | (buf[r.pos + 2].to_u64() << 8) | (buf[r.pos + 3].to_u64() << 16)
+        head = 4
+    }
+    if r.pos + head + n > buf.len() { fail TlEof { at: r.pos } }
+    let v = buf[r.pos + head..r.pos + head + n].to_vec()
+    r.pos += head + n + (4 - (head + n) % 4) % 4
+    v
+}
+
+pub fn TlReader.offset(r: TlReader) -> u64 { r.pos }

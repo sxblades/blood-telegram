@@ -1,0 +1,50 @@
+// C/WASM ABI for the browser host (js/). Every export returns >= 0 on success, < 0 on error.
+namespace tgproto
+
+@export("tg_sha1")
+pub fn tg_sha1(data: [u8], mut out: [u8]) -> i32 {
+    if out.len() != 20 { return -1 }
+    std.crypto.sha1_into(data, mut out)
+    0
+}
+
+/// mode 0 = encrypt, 1 = decrypt. `out` must be data.len() bytes.
+@export("tg_ige")
+pub fn tg_ige(mode: u32, data: [u8], key: [u8], iv: [u8], mut out: [u8]) -> i32 {
+    if out.len() != data.len() { return -1 }
+    let r = if mode == 0 { try ige_encrypt(data, key, iv) } else { try ige_decrypt(data, key, iv) }
+    let .Ok(v) = r else { return -2 }
+    for i in 0..v.len() { out[i] = v[i] }
+    0
+}
+
+@export("tg_msg_key")
+pub fn tg_msg_key(auth_key: [u8], plain: [u8], x: u32, mut out: [u8]) -> i32 {
+    if auth_key.len() != 256 || out.len() != 16 || (x != 0 && x != 8) { return -1 }
+    let mk = msg_key_for(auth_key, plain, x.to_u64())
+    for i in 0..16 { out[i] = mk[i] }
+    0
+}
+
+/// out = aes_key (32) || aes_iv (32)
+@export("tg_kdf")
+pub fn tg_kdf(auth_key: [u8], msg_key: [u8], x: u32, mut out: [u8]) -> i32 {
+    if auth_key.len() != 256 || msg_key.len() != 16 || out.len() != 64 || (x != 0 && x != 8) { return -1 }
+    let kv = derive_aes(auth_key, msg_key, x.to_u64())
+    for i in 0..64 { out[i] = kv[i] }
+    0
+}
+
+/// Writes auth_key_id || msg_key || ciphertext into `out`; returns the length written.
+@export("tg_encrypt_message")
+pub fn tg_encrypt_message(auth_key: [u8], inner: [u8], pad_source: [u8], mut out: [u8]) -> i32 {
+    let r = try encrypt_message(auth_key, inner, pad_source)
+    let .Ok(v) = r else { return -2 }
+    if v.len() > out.len() { return -1 }
+    for i in 0..v.len() { out[i] = v[i] }
+    v.len().to_i64().to_i32()
+}
+
+pub fn main() -> u8 {
+    0
+}
