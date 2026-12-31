@@ -49,6 +49,8 @@ pub struct Ctx {
     pub types: std.OrderedMap<str, Vec<u64>>
     /// Abstract type -> abstract types reachable through fields.
     pub reach: Map<str, Set<str>>
+    /// Abstract types kept as `<p>.Raw` everywhere (skipped when read), to keep the reader small.
+    pub lazy: Set<str>
 }
 
 priv fn strip_vec(ty: str) -> str {
@@ -58,7 +60,7 @@ priv fn strip_vec(ty: str) -> str {
 
 priv fn skip_type(t: str) -> bool { t == "Bool" || t == "True" }
 
-pub fn Ctx.build(s: Schema, prefix: str) -> Ctx {
+pub fn Ctx.build(s: Schema, prefix: str, lazy: Set<str>) -> Ctx {
     let ctor_index: Map<str, u64> = Map.new()
     let types: std.OrderedMap<str, Vec<u64>> = std.OrderedMap.new()
     for i in 0..s.ctors.len() {
@@ -96,7 +98,7 @@ pub fn Ctx.build(s: Schema, prefix: str) -> Ctx {
         }
         reach.insert(t.clone(), move seen)
     }
-    Ctx { prefix: prefix.clone(), ctor_index, types, reach }
+    Ctx { prefix: prefix.clone(), ctor_index, types, reach, lazy: lazy.clone() }
 }
 
 priv fn Ctx.is_cyclic(c: Ctx, field_ty: str, owner: str) -> bool {
@@ -109,7 +111,7 @@ priv fn is_raw(c: Ctx, ty: str, owner: str, generics: Vec<str>) -> bool {
     if ty.starts_with("%") { return true }
     if is_bare(ty) { return !c.ctor_index.contains(ty) }
     if !c.types.contains(ty) { return true }
-    c.is_cyclic(ty, owner)
+    c.lazy.contains(ty) || c.is_cyclic(ty, owner)
 }
 
 pub fn blood_ty(c: Ctx, ty: str, owner: str, generics: Vec<str>) -> str {
@@ -188,13 +190,59 @@ pub fn emit_read(c: Ctx, ty: str, var: str, depth: u64, owner: str, generics: Ve
         return
     }
     let n = camel(ty)
-    if c.is_cyclic(ty, owner) {
+    if c.lazy.contains(ty) || c.is_cyclic(ty, owner) {
         out.push("${ind}let s_$depth = r.offset()\n")
         out.push("${ind}$p.enums.$n.skip(mut r)?\n")
         out.push("${ind}let $var = r.since(s_$depth)\n")
         return
     }
     out.push("${ind}let $var = $p.enums.$n.read(mut r)?\n")
+}
+
+/// Appends statements that move the reader past a value of `ty` without building it.
+pub fn emit_skip(c: Ctx, ty: str, depth: u64, owner: str, generics: Vec<str>, ind: str, mut out: str) {
+    let p = c.prefix.clone()
+    let line = match ty {
+        "int" => "r.skip_n(4)?"
+        "long" | "double" => "r.skip_n(8)?"
+        "int128" => "r.skip_n(16)?"
+        "int256" => "r.skip_n(32)?"
+        "string" | "bytes" => "r.skip_bytes()?"
+        "Bool" => "r.skip_n(4)?"
+        _ => ""
+    }
+    if !line.is_empty() {
+        out.push("$ind$line\n")
+        return
+    }
+    if ty.starts_with("Vector<") || ty.starts_with("vector<") {
+        let inner = ty[7..ty.len() - 1].clone()
+        let len_fn = if ty.starts_with("V") { "vector_len" } else { "bare_vector_len" }
+        out.push("${ind}let n_$depth = r.$len_fn()?\n")
+        out.push("${ind}for _ in 0..n_$depth {\n")
+        emit_skip(c, inner, depth + 1, owner, generics, "$ind    ", mut out)
+        out.push("$ind}\n")
+        return
+    }
+    if ty.starts_with("!") || ty == "Object" || generics.contains(ty) || ty.starts_with("%") {
+        out.push("${ind}let _ = r.rest()\n")
+        return
+    }
+    if is_bare(ty) {
+        if c.ctor_index.contains(ty) {
+            let n = camel(ty)
+            out.push("${ind}$p.types.$n.skip_bare(mut r)?\n")
+        } else {
+            out.push("${ind}let _ = r.rest()\n")
+        }
+        return
+    }
+    if !c.types.contains(ty) {
+        out.push("${ind}let _ = r.rest()\n")
+        return
+    }
+    let n = camel(ty)
+    out.push("${ind}$p.enums.$n.skip(mut r)?\n")
 }
 
 /// Appends statements that write `expr` (of `ty`) to `out_name`.
@@ -338,6 +386,25 @@ priv fn emit_type_ctor(c: Ctx, k: Ctor, mut out: str) {
         inits.push("$f: move $v, ")
     }
     out.push("    $full { $inits}\n")
+    out.push("}\n")
+    out.push("pub fn $full.skip_bare(mut r: $p.Reader) fails { $p.Bad } {\n")
+    for prm in k.params {
+        if prm.ty == "#" {
+            let fl = prm.name.clone()
+            out.push("    let f_$fl = r.u32()?\n")
+            continue
+        }
+        if prm.ty == "true" { continue }
+        if prm.flag.is_empty() {
+            emit_skip(c, prm.ty, 0, owner, k.generics, "    ", mut out)
+        } else {
+            let mask = hex8((1u64 << prm.bit).to_u32())
+            let fl = prm.flag.clone()
+            out.push("    if f_$fl & $mask != 0 {\n")
+            emit_skip(c, prm.ty, 0, owner, k.generics, "        ", mut out)
+            out.push("    }\n")
+        }
+    }
     out.push("}\n\n")
 }
 
@@ -365,7 +432,16 @@ priv fn emit_enum(c: Ctx, s: Schema, t: str, idx: Vec<u64>, mut out: str) {
     out.push("    }\n")
     out.push("}\n")
     out.push("pub fn $full.skip(mut r: $p.Reader) fails { $p.Bad } {\n")
-    out.push("    let _ = $full.read(mut r)?\n")
+    out.push("    let at = r.offset()\n")
+    out.push("    let id = r.u32()?\n")
+    out.push("    match id {\n")
+    for i in idx {
+        let cn = camel(s.ctors[i].name)
+        let id = hex8(s.ctors[i].id)
+        out.push("        $id => $p.types.$cn.skip_bare(mut r)?\n")
+    }
+    out.push("        _ => fail $p.Bad { at, id }\n")
+    out.push("    }\n")
     out.push("}\n")
     out.push("pub fn $full.write(x: $full, mut out: std.bytes.Bytes) {\n")
     out.push("    match x {\n")
@@ -410,8 +486,8 @@ pub struct Output {
     pub raw_fields: u64 = 0
 }
 
-pub fn emit(s: Schema, prefix: str, ns: str) -> Output {
-    let c = Ctx.build(s, prefix)
+pub fn emit(s: Schema, prefix: str, ns: str, lazy: Set<str>) -> Output {
+    let c = Ctx.build(s, prefix, lazy)
     let head = "// Generated by tlgen from the TL schema. Do not edit.\nnamespace $ns\n\n"
     let types = head.clone()
     let enums = head.clone()

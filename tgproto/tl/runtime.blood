@@ -88,6 +88,23 @@ pub fn Reader.bytes(mut r: Reader) -> Vec<u8> fails { Bad } {
     out
 }
 
+/// Moves past n bytes.
+pub fn Reader.skip_n(mut r: Reader, n: u64) fails { Bad } { let _ = r.need(n)? }
+
+/// Moves past a TL string or bytes value without copying it.
+pub fn Reader.skip_bytes(mut r: Reader) fails { Bad } {
+    let at0 = r.need(1)?
+    let first = r.buf[at0].to_u64()
+    let head: u64 = 1
+    let n = first
+    if first == 254 {
+        let at = r.need(3)?
+        n = r.buf[at].to_u64() | (r.buf[at + 1].to_u64() << 8) | (r.buf[at + 2].to_u64() << 16)
+        head = 4
+    }
+    let _ = r.need(n + (4 - (head + n) % 4) % 4)?
+}
+
 pub fn Reader.string(mut r: Reader) -> str fails { Bad } {
     let start = r.pos
     let b = r.bytes()?

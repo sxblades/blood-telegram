@@ -17,9 +17,10 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
   - `api.blood` — initConnection, sendCode/signIn, 2FA (SRP-2048 with PBKDF2-SHA512), dialogs list, sendMessage
   - `main.blood` — `@export` ABI for the host (crypto, handshake, transport, session encrypt/decrypt)
   - `tl/runtime.blood` — TL reader/writer; `tl/gen_*.blood` — generated from `schema/` by `tlgen` (1868 constructors, 736 types, 936 functions)
-- `tlgen/` — TL schema parser + Blood code generator, written in Blood (checks every id against CRC32)
+- `tlgen/` — TL schema parser + Blood code generator, written in Blood (checks every id against CRC32). Types listed in `tlgen/lazy.txt` (made by `tools/lazy_types.py`: types no hand-written code names) are kept as raw bytes and skipped, not read, which keeps the core smaller. Regenerate with `cd tlgen && blood run --release -- ../tgproto/tl tgproto.tl tgproto.tl "lazy:$(cat lazy.txt)" bin:../schema/mtproto.tl ../schema/api.tl`
+- `js/check_fuzz.mjs` — random but valid messages of every media and action kind, every update, user and chat, wrapped in real answers: all must decode in place (checks the skipping)
 - `schema/` — api.tl (layer 239) and mtproto.tl from tdesktop, see PROVENANCE.md
-- `tgproto.wasm` — the core, built with `--release --opt z` (1.19 MB, 383 KB gzip, zero imports); the default optimization is 1.55 MB / 457 KB gzip with AES-IGE about 1.8x faster (17.6 vs 31.9 ms per MB) and the same handshake and JSON speed
+- `tgproto.wasm` — the core, built with `--release --opt z` (1.10 MB, 345 KB gzip, zero imports); the default optimization is 1.55 MB / 457 KB gzip with AES-IGE about 1.8x faster (17.6 vs 31.9 ms per MB) and the same handshake and JSON speed
 - `js/check_crypto.mjs` — cross-check of the WASM core against Node's OpenSSL
 - `js/tgclient.mjs` — the thin host: WebSocket, randomness, clock; everything else calls into the WASM
 - `js/fake_dc.mjs` + `js/check_client.mjs` — offline end-to-end test of tgclient.mjs against a fake DC
@@ -33,7 +34,7 @@ Status (2026-12-31): crypto core verified against OpenSSL; full TL layer 239 gen
 - `web/lottie.mjs` + `js/check_lottie.mjs` — an original small Lottie player for animated (.tgs) stickers on a canvas: shape, null and precomp layers, parents, animated transforms, paths, ellipses, rectangles, fills, strokes, gradients, masks, trim paths and track mattes
 - `js/check_features.mjs` — every chat feature of the core end to end against the fake account
 - `js/tl_codec.mjs` + `js/fake_world.mjs` — an independent schema-driven TL codec and the in-memory account behind the fake DC
-- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.19 MB (383 KB gzip) (see bench/README.md)
+- `bench/` — benchmarks against Web A (telegram-tt): chat-list decode about 30× faster, pq factoring 5.5× faster, AES-IGE within ±20%, DH about 1.1× slower, RSA 3.8× slower; core 280 KB gzip vs Web A's MTProto worker 275 KB gzip at the time of the benchmark; with photo and document decoding it is now 1.10 MB (345 KB gzip) after skipping unused types (see bench/README.md)
 - `js/mock_dc.mjs` — fake data center (server side in Node/OpenSSL/BigInt) that runs the full handshake against the WASM client
 
 ## Build and check
@@ -58,7 +59,7 @@ The page asks for your own api_id and api_hash (my.telegram.org → API developm
 Already signed in with `node js/tg.mjs login`? Pick `~/.config/blood-telegram/session.json` under "Import session.json" on the sign-in screen: no code needed. The browser then uses the same auth key as the CLI. "log out" on the page only forgets it in that browser; the session stays active on Telegram's side.
 
 ## Next
-1. Bring the core size down further: most of it is TL read/write code reachable from messages.Messages
+1. Bring the core size down further: the remaining TL readers and the JSON glue are most of it
 2. Fine-grained admin rights, secret chats, calls
 3. Per-channel sync with updates.getChannelDifference (today a channel that falls behind reloads its newest 30 messages)
 
