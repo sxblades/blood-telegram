@@ -68,6 +68,8 @@ pub struct VMedia {
     pub set_id: str = ""
     @std.Json(omit_empty)
     pub set_hash: str = ""
+    /// A photo or video sent as a spoiler: blurred until tapped.
+    pub spoiler: bool = false
 }
 
 @derive(std.Json)
@@ -548,8 +550,16 @@ priv fn media_view(m: Option<tgproto.tl.enums.MessageMedia>) -> Option<VMedia> {
     match media {
         .MessageMediaEmpty(_) => .None
         .MessageMediaWebPage(x) => webpage_view(x.webpage)
-        .MessageMediaPhoto(x) => .Some(if x.photo is .Some(p) { photo_view(p) } else { other_media("photo") })
-        .MessageMediaDocument(x) => .Some(if x.document is .Some(d) { doc_view(d, x.voice, x.round) } else { other_media("file") })
+        .MessageMediaPhoto(x) => {
+            let m = if x.photo is .Some(p) { photo_view(p) } else { other_media("photo") }
+            m.spoiler = x.spoiler
+            .Some(m)
+        }
+        .MessageMediaDocument(x) => {
+            let m = if x.document is .Some(d) { doc_view(d, x.voice, x.round) } else { other_media("file") }
+            m.spoiler = x.spoiler
+            .Some(m)
+        }
         .MessageMediaGeo(x) => .Some(geo_media("geo", x.geo, 0))
         .MessageMediaGeoLive(x) => .Some(geo_media("geo", x.geo, x.period))
         .MessageMediaVenue(x) => {

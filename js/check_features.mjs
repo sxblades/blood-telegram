@@ -131,6 +131,8 @@ const jEv = await tg.join(core, s, weekly);
 check('join it', jEv.peers.find((p) => p.key === 'h500')?.left === false && (await tg.dialogs(core, s)).dialogs.some((x) => x.peer === 'h500'));
 let noUser = ''; try { await tg.resolveUsername(core, s, 'nobody_here'); } catch (err) { noUser = err.message; }
 check('an unknown username says so', noUser.includes('USERNAME_NOT_OCCUPIED'));
+const spEv = await tg.sendFile(core, s, self, Uint8Array.from([0xff, 0xd8, 1, 2, 3]), { name: 'secret.jpg', mime: 'image/jpeg', asPhoto: true, spoiler: true });
+check('send a photo as a spoiler', spEv.events.find((e) => e.msg)?.msg.media?.spoiler === true);
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

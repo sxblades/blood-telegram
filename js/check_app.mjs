@@ -817,6 +817,16 @@ await until('paste upload sheet', () => !$('modal').hidden && $('modal').textCon
 click($('modal').querySelector('[data-x="ok"]'));
 await until('pasted sent', () => world.lastUpload && Buffer.from(world.lastUpload).equals(Buffer.from([0xff, 0xd8, 9, 9])));
 check('a pasted picture goes through the upload sheet', pasteEv.defaultPrevented);
+// a photo sent as a spoiler stays blurred until tapped
+const pasteEv2 = new w.Event('paste', { cancelable: true });
+pasteEv2.clipboardData = { files: [new w.File([new Uint8Array([0xff, 0xd8, 7, 7])], 'secret.jpg', { type: 'image/jpeg' })] };
+$('text').dispatchEvent(pasteEv2);
+await until('spoiler sheet', () => !$('modal').hidden && $('as-spoiler'));
+$('as-spoiler').checked = true; click($('modal').querySelector('[data-x="ok"]'));
+await until('spoiler sent', () => world.dialogs.get('u1000').msgs.at(-1).media?.spoiler && $('msgs').querySelector('.photo.spoiled img'));
+check('a spoiler photo shows blurred', true);
+click($('msgs').querySelector('.photo.spoiled img'));
+check('a tap takes the blur off, without opening the viewer', !$('msgs').querySelector('.photo.spoiled') && !w.document.querySelector('.viewer'));
 
 // search: people and messages
 await T.app.runSearch('привет');

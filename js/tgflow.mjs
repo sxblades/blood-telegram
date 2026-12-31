@@ -233,7 +233,7 @@ export async function setNotifyScope(core, s, scope, { muteUntil = 0, previews =
 
 const PART = 512 * 1024, BIG = 10 * 1024 * 1024;
 /// Uploads bytes in 512 KB parts and sends them as a photo or a file. onProgress(done, total) after each part.
-export async function sendFile(core, s, peer, bytes, { name = 'file', mime = 'application/octet-stream', asPhoto = false, caption = '', replyTo = 0, onProgress = () => {} } = {}) {
+export async function sendFile(core, s, peer, bytes, { name = 'file', mime = 'application/octet-stream', asPhoto = false, caption = '', replyTo = 0, spoiler = false, onProgress = () => {} } = {}) {
   const fileId = randomId(), parts = Math.max(1, Math.ceil(bytes.length / PART)), big = bytes.length > BIG;
   for (let i = 0; i < parts; i++) {
     const chunk = bytes.subarray(i * PART, (i + 1) * PART);
@@ -242,7 +242,7 @@ export async function sendFile(core, s, peer, bytes, { name = 'file', mime = 'ap
   }
   const rid = randomId();
   return { randomId: rid, ...events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_send_uploaded(...peerArgs(peer), fileId, parts, big ? 1 : 0,
-    ...putStr(core, name), ...putStr(core, mime), asPhoto ? 1 : 0, ...putStr(core, caption), rid, replyTo, a, b)))) };
+    ...putStr(core, name), ...putStr(core, mime), (asPhoto ? 1 : 0) | (spoiler ? 2 : 0), ...putStr(core, caption), rid, replyTo, a, b)))) };
 }
 
 /// Telegram's own service chat (777000), where login codes arrive. Incoming messages, newest first.

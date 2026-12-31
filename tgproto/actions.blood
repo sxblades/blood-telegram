@@ -362,13 +362,13 @@ priv fn input_file(file_id: i64, parts: i32, name: str, big: bool) -> tgproto.tl
 }
 
 /// messages.sendMedia with an uploaded file: as a photo when as_photo, else as a document with its file name.
-pub fn req_send_uploaded(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, big: bool, name: str, mime: str, as_photo: bool, caption: str, random_id: i64, reply_to: i32) -> Vec<u8> {
+pub fn req_send_uploaded(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, big: bool, name: str, mime: str, as_photo: bool, caption: str, random_id: i64, reply_to: i32, spoiler: bool) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
     let file = input_file(file_id, parts, name, big)
-    let media = if as_photo { tgproto.tl.enums.InputMedia.InputMediaUploadedPhoto(tgproto.tl.types.InputMediaUploadedPhoto { file }) }
+    let media = if as_photo { tgproto.tl.enums.InputMedia.InputMediaUploadedPhoto(tgproto.tl.types.InputMediaUploadedPhoto { file, spoiler }) }
         else {
             let attrs: Vec<tgproto.tl.enums.DocumentAttribute> = [tgproto.tl.enums.DocumentAttribute.DocumentAttributeFilename(tgproto.tl.types.DocumentAttributeFilename { file_name: name.clone() })]
-            tgproto.tl.enums.InputMedia.InputMediaUploadedDocument(tgproto.tl.types.InputMediaUploadedDocument { file, mime_type: mime.clone(), attributes: attrs })
+            tgproto.tl.enums.InputMedia.InputMediaUploadedDocument(tgproto.tl.types.InputMediaUploadedDocument { file, mime_type: mime.clone(), attributes: attrs, spoiler })
         }
     tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: caption.clone(), random_id }.write(mut b)
     vec_of(move b)

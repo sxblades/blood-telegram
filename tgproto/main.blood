@@ -443,7 +443,7 @@ pub fn tg_req_save_file_part(file_id: i64, part: i32, total: i32, data: [u8], mu
 
 @export("tg_req_send_uploaded")
 pub fn tg_req_send_uploaded(kind: u32, id: i64, access_hash: i64, file_id: i64, parts: i32, big: u32, name: [u8], mime: [u8], as_photo: u32, caption: [u8], random_id: i64, reply_to: i32, mut out: [u8]) -> i32 {
-    put_out(req_send_uploaded(kind, id, access_hash, file_id, parts, big != 0, utf8(name), utf8(mime), as_photo != 0, utf8(caption), random_id, reply_to), mut out)
+    put_out(req_send_uploaded(kind, id, access_hash, file_id, parts, big != 0, utf8(name), utf8(mime), (as_photo & 1) != 0, utf8(caption), random_id, reply_to, (as_photo & 2) != 0), mut out)
 }
 
 @export("tg_req_get_peer_photo")

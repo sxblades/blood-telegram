@@ -417,7 +417,7 @@ function msgHtml(m, first, last) {
   const md = m.media;
   if (md?.type === 'photo') {
     const ratio = md.w && md.h ? `aspect-ratio:${md.w}/${md.h};width:${Math.min(md.w, 420)}px;max-width:100%` : '';
-    body += `<span class="photo ${m.text ? '' : 'solo'}" data-id="${m.id}" style="${ratio}">${t('photo')}</span>`;
+    body += `<span class="photo ${m.text ? '' : 'solo'} ${md.spoiler && !md._shown ? 'spoiled' : ''}" data-id="${m.id}" style="${ratio}">${t('photo')}</span>`;
   } else if (md?.type === 'doc' && md.kind === 'sticker') {
     body += `<span class="sticker-box" data-id="${m.id}">${esc(md.emoji || '🙂')}</span>`;
   } else if (md?.type === 'doc' && (md.kind === 'gif' || md.kind === 'video' || md.kind === 'round')) {
@@ -508,7 +508,11 @@ function askToLoad(box, load) {
 }
 function loadPhoto(box) {
   const m = cache(st.open).byId.get(Number(box.dataset.id)); if (!m) return;
-  const show = (url) => { box.innerHTML = `<img src="${url}" alt="">`; box.querySelector('img').onclick = () => viewer(m.id); };
+  const show = (url) => {
+    box.innerHTML = `<img src="${url}" alt="">`;
+    // A spoiler stays blurred until the first tap; then the photo opens as usual.
+    box.querySelector('img').onclick = (e) => { if (box.classList.contains('spoiled')) { e.stopPropagation(); box.classList.remove('spoiled'); m.media._shown = true; return; } viewer(m.id); };
+  };
   if (m.media._url) return show(m.media._url);
   media.photo(m.media).then((b) => { m.media._url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); if (box.isConnected) show(m.media._url); })
     .catch((err) => { box.textContent = t('photo') + ': ' + err.message; });
@@ -1029,16 +1033,16 @@ async function attach(files) {
   const k = st.open; if (!k || !files.length) return;
   for (const f of files) {
     const img = /^image\/(jpeg|png|webp)$/.test(f.type);
-    const sheet = modal(`<h3>${esc(f.name)}</h3><p class="muted">${ui.size(f.size)}</p>${img ? `<label class="item"><input type="checkbox" id="as-photo" class="switch" checked> ${t('sendPhoto')}</label>` : ''}
+    const sheet = modal(`<h3>${esc(f.name)}</h3><p class="muted">${ui.size(f.size)}</p>${img ? `<label class="item"><input type="checkbox" id="as-photo" class="switch" checked> ${t('sendPhoto')}</label>` : ''}${img ? `<label class="item"><input type="checkbox" id="as-spoiler" class="switch"> ${t('asSpoiler')}</label>` : ''}
       <input id="cap" placeholder="${t('caption')}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">➤</button></div>`);
     const go = await new Promise((ok) => { sheet.querySelector('[data-x="cancel"]').onclick = () => ok(false); sheet.querySelector('[data-x="ok"]').onclick = () => ok(true); });
-    const asPhoto = !!sheet.querySelector('#as-photo')?.checked, caption = sheet.querySelector('#cap').value;
+    const asPhoto = !!sheet.querySelector('#as-photo')?.checked, caption = sheet.querySelector('#cap').value, spoiler = !!sheet.querySelector('#as-spoiler')?.checked;
     $('modal').hidden = true;
     if (!go) continue;
     const bytes = new Uint8Array(await (f.arrayBuffer ? f.arrayBuffer() : new Response(f).arrayBuffer()));
     tg.chatAction(core, s, peer(k) || { is_self: true }, asPhoto ? 'photo' : (f.type || '').startsWith('video/') ? 'video' : 'file').catch(() => {});
     try {
-      const res = await tg.sendFile(core, s, peer(k) || { is_self: true }, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto, caption, replyTo: replyTarget(),
+      const res = await tg.sendFile(core, s, peer(k) || { is_self: true }, bytes, { name: f.name, mime: f.type || 'application/octet-stream', asPhoto, caption, spoiler, replyTo: replyTarget(),
         onProgress: (n, total) => toast(`${t('uploading')} ${f.name}: ${Math.round(100 * n / total)}%`) });
       st.reply = null; showBar(); applyEvents(res);
     } catch (err) { toast(err.message); }

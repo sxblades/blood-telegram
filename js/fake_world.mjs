@@ -337,7 +337,8 @@ export class FakeWorld {
         if (!up || up.parts.size !== q.media.file.parts) return { error: [400, 'FILE_PARTS_INVALID'] };
         const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i)));
         const f = this.addFile(bytes, this.homeDc);
-        const media = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : q.media.attributes.some((a) => a._ === 'documentAttributeAudio') ? { ...this.docX(f.id, q.media.mime_type, q.media.attributes), voice: true } : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
+        const media0 = q.media._ === 'inputMediaUploadedPhoto' ? this.photoMedia(f.id) : q.media.attributes.some((a) => a._ === 'documentAttributeAudio') ? { ...this.docX(f.id, q.media.mime_type, q.media.attributes), voice: true } : this.docMedia(f.id, q.media.attributes.find((a) => a.file_name)?.file_name || 'file', q.media.mime_type);
+        const media = q.media.spoiler ? { ...media0, spoiler: true } : media0;
         const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), media, ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
         d.msgs.push(m); this.logPts(peer, m); this.lastUpload = bytes;
         return this.newMessageUpdates(peer, m, q.random_id);
