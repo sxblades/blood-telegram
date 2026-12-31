@@ -327,6 +327,18 @@ export async function stickerSets(core, s) {
 export async function stickerSet(core, s, set) {
   return json(core, core.e.tg_sticker_set_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_sticker_set(BigInt(set.id), BigInt(set.access_hash), a, b))));
 }
+/// A set by its short name (t.me/addstickers/NAME).
+export async function stickerSetByName(core, s, name) {
+  return json(core, core.e.tg_sticker_set_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_sticker_set_by_name(...putStr(core, name), a, b))));
+}
+/// Adds a sticker set to my stickers, or removes it with remove: true.
+export async function installStickerSet(core, s, set, remove = false) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_install_sticker_set(BigInt(set.id), BigInt(set.access_hash), remove ? 1 : 0, a, b)));
+}
+/// Sticker sets by name: [{ id, access_hash, title, count, installed, short_name }].
+export async function searchStickerSets(core, s, q) {
+  return json(core, core.e.tg_found_sticker_sets_json, await s.invoke(build(core, (a, b) => core.e.tg_req_search_sticker_sets(...putStr(core, q), a, b))));
+}
 /// Sends a document the server already has, such as a sticker (doc: a media object from the views).
 export async function sendDocument(core, s, peer, doc, { replyTo = 0 } = {}) {
   const rid = randomId();

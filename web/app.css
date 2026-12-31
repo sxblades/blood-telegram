@@ -213,6 +213,9 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .fab.new { right: 16px; bottom: 44px; left: auto; background: var(--accent); color: #fff; font-size: 20px; z-index: 5; position: absolute; }
 #new-menu { bottom: 96px; right: 16px; }
 #attach-menu { bottom: 62px; right: 60px; }
+.set-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; margin: 8px 0; }
+.set-grid button { font-size: 40px; aspect-ratio: 1; border-radius: 10px; } .set-grid button img { width: 100%; }
+.sticker-box[data-id] { cursor: pointer; }
 .search-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--side); z-index: 1; }
 .search-tabs button { padding: 8px 10px; border-radius: 8px; white-space: nowrap; color: var(--muted); }
 .search-tabs button.on { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }

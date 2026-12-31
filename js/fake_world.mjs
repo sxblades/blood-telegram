@@ -72,7 +72,7 @@ export class FakeWorld {
       ], unread: 0 }],
       ['u1000', { msgs: [{ id: 5, date: BASE + 500, media: this.docX(4010n, 'application/x-tgsticker', [{ _: 'documentAttributeSticker', alt: '🎉', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) }, { id: 10, text: 'заметка себе', date: BASE + 600 }], unread: 0 }],
       ['u43', { msgs: [
-        { id: 20, from: 'u43', date: BASE + 20, media: this.docX(4001n, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😀', stickerset: { _: 'inputStickerSetEmpty' } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) },
+        { id: 20, from: 'u43', date: BASE + 20, media: this.docX(4001n, 'image/webp', [{ _: 'documentAttributeSticker', alt: '😀', stickerset: { _: 'inputStickerSetID', id: 9101n, access_hash: 9102n } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]) },
         { id: 21, from: 'u43', date: BASE + 21, media: this.docX(4002n, 'video/mp4', [{ _: 'documentAttributeAnimated' }, { _: 'documentAttributeVideo', duration: 2, w: 320, h: 240 }]) },
         { id: 22, from: 'u43', date: BASE + 22, text: 'видео', media: this.docX(4003n, 'video/mp4', [{ _: 'documentAttributeVideo', duration: 12, w: 640, h: 360 }], [{ _: 'photoSize', type: 'm', w: 320, h: 180, size: 3002 }]) },
         { id: 23, from: 'u43', date: BASE + 23, media: { ...this.docX(4004n, 'audio/ogg', [{ _: 'documentAttributeAudio', voice: true, duration: 3, waveform: Buffer.from('a0fc28920f', 'hex') }]), voice: true } },
@@ -88,7 +88,8 @@ export class FakeWorld {
       { hash: 77n, device: 'Pixel 9', platform: 'Android', system: 'Android 16', app: 'Telegram Android 12.0', ip: '10.0.0.2', country: 'Ukraine' },
     ];
     this.contactIds = [42n, 43n];
-    this.privacy = new Map(); this.scopes = {}; this.ttl = {}; this.blockedSet = new Set();
+    this.privacy = new Map(); this.scopes = {}; this.ttl = {};
+    this.stickerPacks = [{ id: 9001n, hash: 9002n, title: 'Котики', short: 'cats', emoji: ['😺', '😸'], installed: true }, { id: 9101n, hash: 9102n, title: 'Собачки', short: 'dogs', emoji: ['🐶', '🐕'], installed: false }]; this.blockedSet = new Set();
     this.filters = [{ _: 'dialogFilter', id: 2, title: { _: 'textWithEntities', text: 'Work', entities: [] }, groups: true, pinned_peers: [], include_peers: [{ _: 'inputPeerChat', chat_id: 9n }], exclude_peers: [] }];
     this.dialogs.get('h100').msgs[1].media.webpage.photo = this.photoMedia(555n).photo;
     this.stickerDocs = [this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1500)]), homeDc, 5001n), this.addFile(Buffer.concat([Buffer.from('RIFF'), rnd(1600)]), homeDc, 5002n)];
@@ -126,6 +127,7 @@ export class FakeWorld {
       ...(u.photo ? { photo: { _: 'userProfilePhoto', photo_id: u.photo, dc_id: this.homeDc, stripped_thumb: Buffer.from([1, 8, 8]) } } : {}),
       ...(u.status === 'online' ? { status: { _: 'userStatusOnline', expires: BASE + 99999 } } : u.status === 'offline' ? { status: { _: 'userStatusOffline', was_online: BASE - 3600 } } : {}) };
   }
+  packTL(p) { return { _: 'stickerSet', id: p.id, access_hash: p.hash, title: p.title, short_name: p.short, count: 2, hash: 0, ...(p.installed ? { installed_date: BASE } : {}) }; }
   chatUpdates(key) { return { _: 'updates', updates: [], users: [], chats: [this.chatTL(key)], date: this.now(), seq: 0 }; }
   chatTL(key) {
     const id = BigInt(key.slice(1));
@@ -432,9 +434,22 @@ export class FakeWorld {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];
         return { _: 'channels.channelParticipants', count: ids.length, participants: ids.map((u) => ch.creator && u === SELF ? { _: 'channelParticipantCreator', user_id: u, admin_rights: { _: 'chatAdminRights', add_admins: true } } : ch.admins?.has(u) ? { _: 'channelParticipantAdmin', user_id: u, promoted_by: SELF, date: BASE, admin_rights: { _: 'chatAdminRights', delete_messages: true } } : { _: 'channelParticipant', user_id: u, date: BASE }), chats: [], users: ids.map((u) => this.userTL(u)) };
       }
-      case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: [{ _: 'stickerSet', id: 9001n, access_hash: 9002n, title: 'Котики', short_name: 'cats', count: 2, hash: 0 }] };
-      case 'messages.getStickerSet': return { _: 'messages.stickerSet', set: { _: 'stickerSet', id: 9001n, access_hash: 9002n, title: 'Котики', short_name: 'cats', count: 2, hash: 0 }, packs: [], keywords: [],
-        documents: this.stickerDocs.map((f, i) => this.docX(f.id, 'image/webp', [{ _: 'documentAttributeSticker', alt: ['😺', '😸'][i], stickerset: { _: 'inputStickerSetID', id: 9001n, access_hash: 9002n } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]).document) };
+      case 'messages.getAllStickers': return { _: 'messages.allStickers', hash: 0n, sets: this.stickerPacks.filter((p) => p.installed).map((p) => this.packTL(p)) };
+      case 'messages.getStickerSet': {
+        const want = q.stickerset, p = this.stickerPacks.find((x) => want._ === 'inputStickerSetShortName' ? x.short === want.short_name : x.id === want.id);
+        if (!p) return { error: [400, 'STICKERSET_INVALID'] };
+        return { _: 'messages.stickerSet', set: this.packTL(p), packs: [], keywords: [],
+          documents: this.stickerDocs.map((f, i) => this.docX(f.id, 'image/webp', [{ _: 'documentAttributeSticker', alt: p.emoji[i], stickerset: { _: 'inputStickerSetID', id: p.id, access_hash: p.hash } }, { _: 'documentAttributeImageSize', w: 512, h: 512 }]).document) };
+      }
+      case 'messages.installStickerSet': case 'messages.uninstallStickerSet': {
+        const p = this.stickerPacks.find((x) => x.id === q.stickerset.id); if (!p) return { error: [400, 'STICKERSET_INVALID'] };
+        p.installed = q._ === 'messages.installStickerSet';
+        return p.installed ? { _: 'messages.stickerSetInstallResultSuccess' } : ok;
+      }
+      case 'messages.searchStickerSets': {
+        const low = q.q.toLowerCase();
+        return { _: 'messages.foundStickerSets', hash: 0n, sets: this.stickerPacks.filter((p) => p.title.toLowerCase().includes(low) || p.short.includes(low)).map((p) => ({ _: 'stickerSetNoCovered', set: this.packTL(p) })) };
+      }
       case 'photos.uploadProfilePhoto': {
         const up = this.uploads.get(String(q.file.id)); const bytes = Buffer.concat([...up.parts.keys()].sort((a, b) => a - b).map((i) => up.parts.get(i)));
         const f = this.addFile(bytes, this.homeDc); this.users.get(SELF).photo = f.id; this.profileUpload = bytes;

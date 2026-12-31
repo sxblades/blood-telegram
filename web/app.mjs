@@ -443,6 +443,9 @@ function wireMsg(li) {
   for (const b of li.querySelectorAll('.reactions button')) b.onclick = () => toggleReaction(id, b.dataset.e);
   const doc = li.querySelector('.doc[data-id] .ic'); if (doc) doc.onclick = () => openDoc(id, doc);
   const vb = li.querySelector('.voice'); if (vb) wireVoice(id, vb);
+  const sb = li.querySelector('.sticker-box[data-id]');
+  if (sb) sb.onclick = (e) => { if (st.selected) return; const md = cache(st.open).byId.get(id)?.media; if (md?.set_id) { e.stopPropagation(); showStickerSet({ id: md.set_id, access_hash: md.set_hash }); } };
+  for (const a of li.querySelectorAll('a[href*="t.me/addstickers/"]')) a.onclick = (e) => { const name = /t\.me\/addstickers\/([A-Za-z0-9_]+)/.exec(a.href)?.[1]; if (!name) return; e.preventDefault(); e.stopPropagation(); showStickerSet({ name }); };
   for (const b of li.querySelectorAll('.contact-card [data-open]')) b.onclick = (e) => { e.stopPropagation(); const ck = b.dataset.open; if (!peer(ck)) { toast(t('nothing')); return; } openChat(ck); };
   for (const b of li.querySelectorAll('.poll .opt')) b.onclick = () => castVote(id, [b.dataset.o]);
   const rt = li.querySelector('.poll .retract'); if (rt) rt.onclick = () => castVote(id, []);
@@ -1471,6 +1474,33 @@ async function newChat(kind) {
 }
 
 // ---------- stickers ----------
+/// A sticker as a button: the picture (or animation) once it loads, the emoji until then.
+function stickerButton(st0, onClick) {
+  const b = document.createElement('button'); b.textContent = st0.emoji || '🙂'; b.title = st0.emoji || '';
+  b.onclick = onClick;
+  const thumb = st0.mime === 'application/x-tgsticker' ? st0.size_type : '';
+  if (st0.mime === 'application/x-tgsticker') playTgs(b, st0, 144, 1);
+  if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { if (b.querySelector('canvas')) return; b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
+  return b;
+}
+const sendSticker = async (st0) => { try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
+/// A sticker set's preview: its stickers (a tap sends one) and Add or Remove.
+async function showStickerSet(ref) {
+  const sheet = modal(`<h3>${t('loading')}</h3>`);
+  try {
+    const set = ref.name ? await tg.stickerSetByName(core, s, ref.name) : await tg.stickerSet(core, s, ref);
+    sheet.innerHTML = `<h3>${esc(set.title)}</h3><div class="grid stickers set-grid"></div>
+      <div class="actions"><button data-x="cancel">${t('close')}</button><button data-x="toggle" class="${set.installed ? 'danger' : ''}">${set.installed ? t('removeStickers') : t('addStickers', set.stickers.length)}</button></div>`;
+    const grid = sheet.querySelector('.set-grid');
+    for (const st0 of set.stickers) grid.append(stickerButton(st0, () => { $('modal').hidden = true; if (st.open && canWrite(st.open)) sendSticker(st0); }));
+    sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+    sheet.querySelector('[data-x="toggle"]').onclick = async () => {
+      $('modal').hidden = true;
+      try { await tg.installStickerSet(core, s, set, set.installed); delete $('sticker-grid').dataset.loaded; toast(set.installed ? t('stickersRemoved') : t('stickersAdded')); if (!$('settings').hidden && $('settings').querySelector('#sets')) showSettings('stickers'); } catch (err) { toast(err.message); }
+    };
+  } catch (err) { sheet.innerHTML = `<h3>${esc(err.message)}</h3><div class="actions"><button data-x="cancel">${t('close')}</button></div>`; sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; }; }
+}
+
 async function showStickers() {
   const grid = $('sticker-grid');
   if (grid.dataset.loaded) return;
@@ -1481,14 +1511,7 @@ async function showStickers() {
     for (const set0 of sets.slice(0, 10)) {
       const set = await tg.stickerSet(core, s, set0);
       grid.insertAdjacentHTML('beforeend', `<div class="set-title">${esc(set.title)}</div>`);
-      for (const st0 of set.stickers) {
-        const b = document.createElement('button'); b.textContent = st0.emoji || '🙂'; b.title = st0.emoji || '';
-        b.onclick = async () => { closePopups(); try { applyEvents(await tg.sendDocument(core, s, peer(st.open) || { is_self: true }, st0, { replyTo: st.reply || 0 })); st.reply = null; showBar(); } catch (err) { toast(err.message); } };
-        grid.append(b);
-        const thumb = st0.mime === 'application/x-tgsticker' ? st0.size_type : '';
-        if (st0.mime === 'application/x-tgsticker') playTgs(b, st0, 144, 1);
-        if (st0.mime !== 'application/x-tgsticker' || thumb) media.document(st0, thumb).then((bytes) => { if (b.querySelector('canvas')) return; b.innerHTML = st0.mime === 'video/webm' ? `<video src="${URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))}" autoplay loop muted playsinline style="width:100%"></video>` : `<img src="${URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }))}" alt="">`; }).catch(() => {});
-      }
+      for (const st0 of set.stickers) grid.append(stickerButton(st0, () => { closePopups(); sendSticker(st0); }));
     }
     if (!sets.length) grid.textContent = t('nothing');
   } catch (err) { grid.textContent = err.message; delete grid.dataset.loaded; }
@@ -1520,6 +1543,7 @@ async function showSettings(page = 'main') {
       <button class="item" data-go="editProfile"><span>✎</span><span class="k">${t('editProfile')}</span></button>
       <button class="item" data-go="general"><span>⚙</span><span class="k">${t('general')}</span></button>
       <button class="item" data-go="notifications"><span>🔔</span><span class="k">${t('notifications')}</span></button>
+      <button class="item" data-go="stickers"><span>🐱</span><span class="k">${t('stickersPage')}</span></button>
       <button class="item" data-go="privacy"><span>🔒</span><span class="k">${t('privacy')}</span></button>
       <button class="item" data-go="folders"><span>🗂</span><span class="k">${t('folders')}</span></button>
       <button class="item" data-go="data"><span>💾</span><span class="k">${t('data')}</span></button></div>
@@ -1539,6 +1563,27 @@ async function showSettings(page = 'main') {
     el.querySelector('#fs').oninput = (e) => { prefs.fs = Number(e.target.value); el.querySelector('#fs-v').textContent = prefs.fs; savePrefs(); };
     el.querySelector('#p-enter').onchange = (e) => { prefs.enter = e.target.checked; savePrefs(); };
     el.querySelector('#p-lang').onchange = (e) => { prefs.lang = e.target.value; savePrefs(); showSettings('general'); renderChats(); if (st.open) { renderHead(); renderMessages(); } };
+  } else if (page === 'stickers') {
+    el.innerHTML = `${back('main')}<div class="sect"><h4>${t('mySets')}</h4><div id="sets">${t('loading')}</div></div>
+      <div class="sect"><h4>${t('findSets')}</h4><input id="set-q" type="search" placeholder="${t('search')}"><div id="set-found"></div></div>`;
+    const row = (x, add) => `<div class="item"><span>🐱</span><span class="k">${esc(x.title)}<small>${x.count} ${t('stickersN')}</small></span><button data-open-set="${esc(x.id)}">${t('view')}</button>${add ? (x.installed ? '' : `<button data-add-set="${esc(x.id)}">${t('add')}</button>`) : `<button class="icon danger" data-rm-set="${esc(x.id)}" aria-label="${t('removeStickers')}">✕</button>`}</div>`;
+    const wireRows = (box, list) => {
+      for (const b of box.querySelectorAll('[data-open-set]')) b.onclick = () => showStickerSet(list.find((x) => x.id === b.dataset.openSet));
+      for (const b of box.querySelectorAll('[data-add-set], [data-rm-set]')) b.onclick = async () => {
+        const x = list.find((y) => y.id === (b.dataset.addSet || b.dataset.rmSet));
+        try { await tg.installStickerSet(core, s, x, !!b.dataset.rmSet); delete $('sticker-grid').dataset.loaded; toast(b.dataset.rmSet ? t('stickersRemoved') : t('stickersAdded')); showSettings('stickers'); } catch (err) { toast(err.message); }
+      };
+    };
+    const mine = await tg.stickerSets(core, s);
+    const box = el.querySelector('#sets'); if (!box) return;
+    box.innerHTML = mine.length ? mine.map((x) => row(x, false)).join('') : `<div class="item muted">${t('nothing')}</div>`;
+    wireRows(box, mine);
+    let seqSets = 0;
+    el.querySelector('#set-q').oninput = async (e) => {
+      const q = e.target.value.trim(), my = ++seqSets, out = el.querySelector('#set-found');
+      if (q.length < 2) { out.innerHTML = ''; return; }
+      try { const found = await tg.searchStickerSets(core, s, q); if (my !== seqSets) return; out.innerHTML = found.length ? found.map((x) => row(x, true)).join('') : `<div class="item muted">${t('nothing')}</div>`; wireRows(out, found); } catch (err) { out.textContent = err.message; }
+    };
   } else if (page === 'notifications') {
     el.innerHTML = `${back('main')}<div class="sect"><label class="item"><span class="k">${t('desktopNotes')}</span><input type="checkbox" class="switch" id="p-notify" ${prefs.notify ? 'checked' : ''}></label>
       <label class="item"><span class="k">${t('previews')}</span><input type="checkbox" class="switch" id="p-prev" ${prefs.previews ? 'checked' : ''}></label>

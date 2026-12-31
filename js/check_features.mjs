@@ -91,6 +91,14 @@ await tg.chatAction(core, s, grace, 'voice'); await tg.chatAction(core, s, grace
 check('tell the chat I am recording a voice message, then stop', w.actions.slice(-2).join() === 'sendMessageRecordAudioAction,sendMessageCancelAction');
 const actEv = tg.events(core, encodeTL({ _: 'updateShort', update: { _: 'updateUserTyping', user_id: 42n, action: { _: 'sendMessageUploadPhotoAction', progress: 30 } }, date: 1 }));
 check('their chat action comes with what they are doing', actEv.events[0]?.kind === 'typing' && actEv.events[0].action === 'photo');
+const foundSets = await tg.searchStickerSets(core, s, 'соб');
+check('find a sticker set by name', foundSets.length === 1 && foundSets[0].title === 'Собачки' && !foundSets[0].installed);
+await tg.installStickerSet(core, s, foundSets[0]);
+check('add a sticker set', (await tg.stickerSets(core, s)).map((x) => x.title).join() === 'Котики,Собачки');
+const dogs = await tg.stickerSetByName(core, s, 'dogs');
+check('open a set by its short name, with its stickers and their set', dogs.installed && dogs.stickers.length === 2 && dogs.stickers[0].set_id === foundSets[0].id);
+await tg.installStickerSet(core, s, dogs, true);
+check('remove a sticker set', (await tg.stickerSets(core, s)).map((x) => x.title).join() === 'Котики');
 check('notifications for groups are on by default', (await tg.notifyScope(core, s, 1)).mute_until === 0);
 await tg.setNotifyScope(core, s, 1, { muteUntil: 2147483647, previews: false });
 const grpN = await tg.notifyScope(core, s, 1);

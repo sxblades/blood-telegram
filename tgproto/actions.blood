@@ -636,6 +636,8 @@ pub struct VStickerSet {
     pub title: str
     pub count: i32
     pub stickers: Vec<VMedia>
+    pub installed: bool = false
+    pub short_name: str = ""
 }
 
 /// messages.AllStickers -> the installed sets (without their stickers).
@@ -646,7 +648,7 @@ pub fn sticker_sets_json(data: [u8]) -> str fails { ApiError } {
     if v is .MessagesAllStickers(x) {
         for s in x.sets {
             let .StickerSet(ss) = s
-            out.push(VStickerSet { id: "${ss.id}", access_hash: "${ss.access_hash}", title: ss.title.clone(), count: ss.count, stickers: [] })
+            out.push(VStickerSet { id: "${ss.id}", access_hash: "${ss.access_hash}", title: ss.title.clone(), count: ss.count, stickers: [], installed: true, short_name: ss.short_name.clone() })
         }
     }
     std.json.encode(out)
@@ -670,6 +672,8 @@ pub fn sticker_set_json(data: [u8]) -> str fails { ApiError } {
         out.access_hash = "${ss.access_hash}"
         out.title = ss.title.clone()
         out.count = ss.count
+        out.installed = ss.installed_date is .Some(_) && !ss.archived
+        out.short_name = ss.short_name.clone()
         for d in x.documents { out.stickers.push(doc_view(d, false, false)) }
     }
     std.json.encode(out)
@@ -1355,4 +1359,54 @@ pub fn req_send_poll(kind: u32, id: i64, access_hash: i64, question: str, answer
     let b = std.bytes.Bytes.new()
     tgproto.tl.fns.MessagesSendMedia { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), media, message: "", random_id }.write(mut b)
     vec_of(move b)
+}
+
+// ---------- adding, removing and finding sticker sets ----------
+
+priv fn sticker_set_input(id: i64, access_hash: i64) -> tgproto.tl.enums.InputStickerSet {
+    tgproto.tl.enums.InputStickerSet.InputStickerSetID(tgproto.tl.types.InputStickerSetID { id, access_hash })
+}
+
+pub fn req_install_sticker_set(id: i64, access_hash: i64, remove: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if remove { tgproto.tl.fns.MessagesUninstallStickerSet { stickerset: sticker_set_input(id, access_hash) }.write(mut b) }
+    else { tgproto.tl.fns.MessagesInstallStickerSet { stickerset: sticker_set_input(id, access_hash), archived: false }.write(mut b) }
+    vec_of(move b)
+}
+
+/// A set by its short name (from a t.me/addstickers/NAME link).
+pub fn req_get_sticker_set_by_name(name: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let set = tgproto.tl.enums.InputStickerSet.InputStickerSetShortName(tgproto.tl.types.InputStickerSetShortName { short_name: name.clone() })
+    tgproto.tl.fns.MessagesGetStickerSet { stickerset: set, hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+pub fn req_search_sticker_sets(q: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSearchStickerSets { q: q.clone(), hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+priv fn covered_set(c: tgproto.tl.enums.StickerSetCovered) -> tgproto.tl.enums.StickerSet {
+    match c {
+        .StickerSetCovered(x) => x.set.clone()
+        .StickerSetMultiCovered(x) => x.set.clone()
+        .StickerSetFullCovered(x) => x.set.clone()
+        .StickerSetNoCovered(x) => x.set.clone()
+    }
+}
+
+/// messages.FoundStickerSets -> the sets (without stickers), each saying whether it is added.
+pub fn found_sticker_sets_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let v = tgproto.tl.enums.MessagesFoundStickerSets.read(mut r) catch { e => fail api("messages.FoundStickerSets decode at ${e.at}, id ${e.id}") }
+    let out: Vec<VStickerSet> = []
+    if v is .MessagesFoundStickerSets(x) {
+        for c in x.sets {
+            let .StickerSet(ss) = covered_set(c)
+            out.push(VStickerSet { id: "${ss.id}", access_hash: "${ss.access_hash}", title: ss.title.clone(), count: ss.count, stickers: [], installed: ss.installed_date is .Some(_) && !ss.archived, short_name: ss.short_name.clone() })
+        }
+    }
+    std.json.encode(out)
 }

@@ -32048,7 +32048,7 @@ pub struct tgproto.tl.types.MessagesFeaturedStickers {
     pub premium: bool = false
     pub hash: i64
     pub count: i32
-    pub sets: Vec<tgproto.tl.Raw>
+    pub sets: Vec<tgproto.tl.enums.StickerSetCovered>
     pub unread: Vec<i64>
 }
 pub fn tgproto.tl.types.MessagesFeaturedStickers.write(x: tgproto.tl.types.MessagesFeaturedStickers, mut out: std.bytes.Bytes) {
@@ -32063,7 +32063,7 @@ pub fn tgproto.tl.types.MessagesFeaturedStickers.write_bare(x: tgproto.tl.types.
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.sets.len())
     for e_0 in x.sets {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
     tgproto.tl.put_vector_len(mut out, x.unread.len())
     for e_0 in x.unread {
@@ -32075,12 +32075,10 @@ pub fn tgproto.tl.types.MessagesFeaturedStickers.read(mut r: tgproto.tl.Reader) 
     let r_premium = f_flags & 0x00000001 != 0
     let r_hash = r.i64()?
     let r_count = r.i32()?
-    let r_sets: Vec<tgproto.tl.Raw> = []
+    let r_sets: Vec<tgproto.tl.enums.StickerSetCovered> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.StickerSetCovered.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.StickerSetCovered.read(mut r)?
         r_sets.push(move e_0)
     }
     let r_unread: Vec<i64> = []
@@ -32189,7 +32187,7 @@ pub fn tgproto.tl.types.MessagesRecentStickers.skip_bare(mut r: tgproto.tl.Reade
 /// `messages.archivedStickers` = messages.ArchivedStickers
 pub struct tgproto.tl.types.MessagesArchivedStickers {
     pub count: i32
-    pub sets: Vec<tgproto.tl.Raw>
+    pub sets: Vec<tgproto.tl.enums.StickerSetCovered>
 }
 pub fn tgproto.tl.types.MessagesArchivedStickers.write(x: tgproto.tl.types.MessagesArchivedStickers, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x4FCBA9C8)
@@ -32199,17 +32197,15 @@ pub fn tgproto.tl.types.MessagesArchivedStickers.write_bare(x: tgproto.tl.types.
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.sets.len())
     for e_0 in x.sets {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 pub fn tgproto.tl.types.MessagesArchivedStickers.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesArchivedStickers fails { tgproto.tl.Bad } {
     let r_count = r.i32()?
-    let r_sets: Vec<tgproto.tl.Raw> = []
+    let r_sets: Vec<tgproto.tl.enums.StickerSetCovered> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.StickerSetCovered.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.StickerSetCovered.read(mut r)?
         r_sets.push(move e_0)
     }
     tgproto.tl.types.MessagesArchivedStickers { count: move r_count, sets: move r_sets, }
@@ -32239,7 +32235,7 @@ pub fn tgproto.tl.types.MessagesStickerSetInstallResultSuccess.skip_bare(mut r: 
 
 /// `messages.stickerSetInstallResultArchive` = messages.StickerSetInstallResult
 pub struct tgproto.tl.types.MessagesStickerSetInstallResultArchive {
-    pub sets: Vec<tgproto.tl.Raw>
+    pub sets: Vec<tgproto.tl.enums.StickerSetCovered>
 }
 pub fn tgproto.tl.types.MessagesStickerSetInstallResultArchive.write(x: tgproto.tl.types.MessagesStickerSetInstallResultArchive, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x35E410A8)
@@ -32248,16 +32244,14 @@ pub fn tgproto.tl.types.MessagesStickerSetInstallResultArchive.write(x: tgproto.
 pub fn tgproto.tl.types.MessagesStickerSetInstallResultArchive.write_bare(x: tgproto.tl.types.MessagesStickerSetInstallResultArchive, mut out: std.bytes.Bytes) {
     tgproto.tl.put_vector_len(mut out, x.sets.len())
     for e_0 in x.sets {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 pub fn tgproto.tl.types.MessagesStickerSetInstallResultArchive.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesStickerSetInstallResultArchive fails { tgproto.tl.Bad } {
-    let r_sets: Vec<tgproto.tl.Raw> = []
+    let r_sets: Vec<tgproto.tl.enums.StickerSetCovered> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.StickerSetCovered.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.StickerSetCovered.read(mut r)?
         r_sets.push(move e_0)
     }
     tgproto.tl.types.MessagesStickerSetInstallResultArchive { sets: move r_sets, }
@@ -38655,7 +38649,7 @@ pub fn tgproto.tl.types.RecentMeUrlChatInvite.skip_bare(mut r: tgproto.tl.Reader
 /// `recentMeUrlStickerSet` = RecentMeUrl
 pub struct tgproto.tl.types.RecentMeUrlStickerSet {
     pub url: str
-    pub set: tgproto.tl.Raw
+    pub set: tgproto.tl.enums.StickerSetCovered
 }
 pub fn tgproto.tl.types.RecentMeUrlStickerSet.write(x: tgproto.tl.types.RecentMeUrlStickerSet, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xBC0A57DC)
@@ -38663,13 +38657,11 @@ pub fn tgproto.tl.types.RecentMeUrlStickerSet.write(x: tgproto.tl.types.RecentMe
 }
 pub fn tgproto.tl.types.RecentMeUrlStickerSet.write_bare(x: tgproto.tl.types.RecentMeUrlStickerSet, mut out: std.bytes.Bytes) {
     tgproto.tl.put_string(mut out, x.url)
-    tgproto.tl.put_raw(mut out, x.set)
+    x.set.write(mut out)
 }
 pub fn tgproto.tl.types.RecentMeUrlStickerSet.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.RecentMeUrlStickerSet fails { tgproto.tl.Bad } {
     let r_url = r.string()?
-    let s_0 = r.offset()
-    tgproto.tl.enums.StickerSetCovered.skip(mut r)?
-    let r_set = r.since(s_0)
+    let r_set = tgproto.tl.enums.StickerSetCovered.read(mut r)?
     tgproto.tl.types.RecentMeUrlStickerSet { url: move r_url, set: move r_set, }
 }
 pub fn tgproto.tl.types.RecentMeUrlStickerSet.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {
@@ -39100,7 +39092,7 @@ pub fn tgproto.tl.types.MessagesFoundStickerSetsNotModified.skip_bare(mut r: tgp
 /// `messages.foundStickerSets` = messages.FoundStickerSets
 pub struct tgproto.tl.types.MessagesFoundStickerSets {
     pub hash: i64
-    pub sets: Vec<tgproto.tl.Raw>
+    pub sets: Vec<tgproto.tl.enums.StickerSetCovered>
 }
 pub fn tgproto.tl.types.MessagesFoundStickerSets.write(x: tgproto.tl.types.MessagesFoundStickerSets, mut out: std.bytes.Bytes) {
     out.push_u32_le(0x8AF09DD2)
@@ -39110,17 +39102,15 @@ pub fn tgproto.tl.types.MessagesFoundStickerSets.write_bare(x: tgproto.tl.types.
     tgproto.tl.put_i64(mut out, x.hash)
     tgproto.tl.put_vector_len(mut out, x.sets.len())
     for e_0 in x.sets {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 pub fn tgproto.tl.types.MessagesFoundStickerSets.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesFoundStickerSets fails { tgproto.tl.Bad } {
     let r_hash = r.i64()?
-    let r_sets: Vec<tgproto.tl.Raw> = []
+    let r_sets: Vec<tgproto.tl.enums.StickerSetCovered> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.StickerSetCovered.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.StickerSetCovered.read(mut r)?
         r_sets.push(move e_0)
     }
     tgproto.tl.types.MessagesFoundStickerSets { hash: move r_hash, sets: move r_sets, }
@@ -57831,7 +57821,7 @@ pub fn tgproto.tl.types.BusinessIntro.skip_bare(mut r: tgproto.tl.Reader) fails 
 /// `messages.myStickers` = messages.MyStickers
 pub struct tgproto.tl.types.MessagesMyStickers {
     pub count: i32
-    pub sets: Vec<tgproto.tl.Raw>
+    pub sets: Vec<tgproto.tl.enums.StickerSetCovered>
 }
 pub fn tgproto.tl.types.MessagesMyStickers.write(x: tgproto.tl.types.MessagesMyStickers, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xFAFF629D)
@@ -57841,17 +57831,15 @@ pub fn tgproto.tl.types.MessagesMyStickers.write_bare(x: tgproto.tl.types.Messag
     tgproto.tl.put_i32(mut out, x.count)
     tgproto.tl.put_vector_len(mut out, x.sets.len())
     for e_0 in x.sets {
-        tgproto.tl.put_raw(mut out, e_0)
+        e_0.write(mut out)
     }
 }
 pub fn tgproto.tl.types.MessagesMyStickers.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.MessagesMyStickers fails { tgproto.tl.Bad } {
     let r_count = r.i32()?
-    let r_sets: Vec<tgproto.tl.Raw> = []
+    let r_sets: Vec<tgproto.tl.enums.StickerSetCovered> = []
     let n_0 = r.vector_len()?
     for _ in 0..n_0 {
-        let s_1 = r.offset()
-        tgproto.tl.enums.StickerSetCovered.skip(mut r)?
-        let e_0 = r.since(s_1)
+        let e_0 = tgproto.tl.enums.StickerSetCovered.read(mut r)?
         r_sets.push(move e_0)
     }
     tgproto.tl.types.MessagesMyStickers { count: move r_count, sets: move r_sets, }

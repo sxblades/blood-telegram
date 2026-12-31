@@ -754,6 +754,21 @@ pub fn tg_req_search_in(kind: u32, id: i64, access_hash: i64, q: [u8], what: u32
 @export("tg_req_set_action")
 pub fn tg_req_set_action(kind: u32, id: i64, access_hash: i64, what: u32, mut out: [u8]) -> i32 { put_out(req_set_action(kind, id, access_hash, what), mut out) }
 
+@export("tg_req_install_sticker_set")
+pub fn tg_req_install_sticker_set(id: i64, access_hash: i64, remove: u32, mut out: [u8]) -> i32 { put_out(req_install_sticker_set(id, access_hash, remove != 0), mut out) }
+
+@export("tg_req_get_sticker_set_by_name")
+pub fn tg_req_get_sticker_set_by_name(name: [u8], mut out: [u8]) -> i32 { put_out(req_get_sticker_set_by_name(utf8(name)), mut out) }
+
+@export("tg_req_search_sticker_sets")
+pub fn tg_req_search_sticker_sets(q: [u8], mut out: [u8]) -> i32 { put_out(req_search_sticker_sets(utf8(q)), mut out) }
+
+@export("tg_found_sticker_sets_json")
+pub fn tg_found_sticker_sets_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = found_sticker_sets_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }

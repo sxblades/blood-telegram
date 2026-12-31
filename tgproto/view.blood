@@ -63,6 +63,11 @@ pub struct VMedia {
     /// Voice message waveform as Telegram packs it (5-bit samples), in hex.
     @std.Json(omit_empty)
     pub waveform: str
+    /// A sticker's set (id and access hash), to open or add the set.
+    @std.Json(omit_empty)
+    pub set_id: str = ""
+    @std.Json(omit_empty)
+    pub set_hash: str = ""
 }
 
 @derive(std.Json)
@@ -458,7 +463,10 @@ priv fn doc_view(d: tgproto.tl.enums.Document, voice: bool, round: bool) -> VMed
                 if v.title is .Some(t) { m.label = t.clone() }
                 if v.waveform is .Some(w) { m.waveform = std.enc.hex_str(w) }
             }
-            .DocumentAttributeSticker(v) => { m.kind = "sticker"; m.emoji = v.alt.clone() }
+            .DocumentAttributeSticker(v) => {
+                m.kind = "sticker"; m.emoji = v.alt.clone()
+                if v.stickerset is .InputStickerSetID(ss) { m.set_id = "${ss.id}"; m.set_hash = "${ss.access_hash}" }
+            }
             .DocumentAttributeAnimated(_) => m.kind = "gif"
             .DocumentAttributeImageSize(v) => { m.w = v.w; m.h = v.h }
             _ => {}

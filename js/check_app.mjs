@@ -490,6 +490,26 @@ click($('msgs').querySelector('.contact-card [data-open]'));
 await until('contact opens chat', () => T.app.st.open === 'u43');
 check('the contact card opens a chat with them', true);
 
+// sticker sets: a sticker in a chat opens its set, which can be added; Settings > Stickers lists and finds sets
+$('settings').hidden = true; $('modal').hidden = true;
+await T.app.openChat('u43');
+await until('linus sticker', () => $('msgs').querySelector('.sticker-box[data-id="20"]'));
+click($('msgs').querySelector('.sticker-box[data-id="20"]'));
+await until('set preview', () => !$('modal').hidden && $('modal').querySelector('h3').textContent === 'Собачки' && $$('#modal .set-grid button').length === 2);
+check('a sticker opens its set with an Add button', $('modal').querySelector('[data-x="toggle"]').textContent === 'Добавить 2 стикера');
+click($('modal').querySelector('[data-x="toggle"]'));
+await until('set added', () => world.stickerPacks[1].installed);
+await T.app.showSettings('stickers');
+await until('my sets', () => $$('#sets [data-rm-set]').length === 2);
+check('Settings > Stickers lists my sets', $('sets').textContent.includes('Котики') && $('sets').textContent.includes('Собачки'));
+click($('sets').querySelector('[data-rm-set="9101"]'));
+await until('set removed', () => !world.stickerPacks[1].installed && $$('#sets [data-rm-set]').length === 1);
+check('remove a set from Settings', true);
+$('set-q').value = 'соб'; $('set-q').dispatchEvent(new w.Event('input'));
+await until('found sets', () => $('set-found').querySelector('[data-add-set="9101"]'));
+check('find a set by name with an Add button', true);
+$('settings').hidden = true;
+
 // keyboard shortcuts
 const key = (k, o = {}, target = w.document.body) => target.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
 $('settings').hidden = true;
