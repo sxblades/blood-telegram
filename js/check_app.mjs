@@ -860,6 +860,34 @@ $('tg-nofwd').checked = false; $('tg-nofwd').dispatchEvent(new w.Event('change')
 await until('saving allowed', () => world.chats.get(9n).noforwards === false && !$('tg-nofwd').disabled);
 check('turn saving back on', !T.app.st.peers.get('c9').noforwards);
 $('info').hidden = true;
+// which reactions a group allows, and the message menu following it
+T.app.showInfo();
+await until('reactions row', () => $('adm-react')?.textContent.includes('Все реакции'));
+click($('adm-react'));
+await until('reactions sheet', () => !$('modal').hidden && $$('#modal [data-re]').length > 3);
+check('the reactions sheet starts on all, with the list hidden', $('modal').querySelector('[name="rmode"][value="0"]').checked && $('react-pick').hidden);
+const some = $('modal').querySelector('[name="rmode"][value="1"]'); some.checked = true; some.dispatchEvent(new w.Event('change'));
+for (const b of $$('#modal [data-re]')) b.checked = b.dataset.re === '👍' || b.dataset.re === '🔥';
+click($('modal').querySelector('[data-x="ok"]'));
+await until('reactions saved', () => world.chats.get(9n).reactions?._ === 'chatReactionsSome');
+check('only some reactions are allowed', world.chats.get(9n).reactions.reactions.map((r) => r.emoticon).join() === '👍,🔥');
+await until('reactions summary', () => $('adm-react')?.textContent.includes('2 реакций разрешено'));
+$('info').hidden = true;
+bubbles().find((b) => b.querySelector('.text')).dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
+check('the message menu offers only the allowed reactions', $$('#ctx .react [data-e]').map((b) => b.dataset.e).join() === '👍,🔥' && !$('ctx').querySelector('[data-more]'));
+w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+T.app.showInfo();
+await until('reactions row 2', () => $('adm-react'));
+click($('adm-react'));
+await until('reactions sheet 2', () => !$('modal').hidden && $('modal').querySelector('[name="rmode"][value="1"]').checked);
+const none = $('modal').querySelector('[name="rmode"][value="2"]'); none.checked = true; none.dispatchEvent(new w.Event('change'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('no reactions', () => world.chats.get(9n).reactions?._ === 'chatReactionsNone' && T.app.st.reactCfg.c9.mode === 2 && $('adm-react')?.textContent.includes('Без реакций'));
+$('info').hidden = true;
+bubbles().find((b) => b.querySelector('.text')).dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }));
+check('with reactions off the menu has none', !$('ctx').querySelector('.react') && !$('ctx').hidden);
+w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+world.chats.get(9n).reactions = { _: 'chatReactionsAll' }; T.app.st.reactCfg.c9 = { mode: 0, list: [] };
 // a supergroup: history for new members; a channel: signed posts
 await T.app.openChat('h400', { topic: 1 }); T.app.st.peers.get('h400').admin = true; T.app.showInfo();
 await until('history switch', () => $('tg-history') && $('tg-history').checked && !$('tg-sign'));

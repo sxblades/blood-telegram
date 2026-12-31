@@ -515,6 +515,9 @@ pub struct VPeers {
     pub slowmode: i32 = 0
     /// Supergroups: new members don't see the history from before they joined.
     pub hidden_prehistory: bool = false
+    /// Reactions allowed in the chat: 0 all, 1 only `reactions`, 2 none.
+    pub reactions_mode: i32 = 0
+    pub reactions: Vec<str> = []
 }
 
 pub fn contacts_json(data: [u8]) -> str fails { ApiError } {
@@ -599,8 +602,9 @@ pub fn full_chat_json(data: [u8]) -> str fails { ApiError } {
             }
             out.count = out.keys.len().to_i32()
             out.ttl = f.ttl_period ?? 0
+            chat_reactions(f.available_reactions, mut out)
         }
-        .ChannelFull(f) => { out.about = f.about.clone(); out.count = f.participants_count ?? 0; out.ttl = f.ttl_period ?? 0; out.slowmode = f.slowmode_seconds ?? 0; out.hidden_prehistory = f.hidden_prehistory }
+        .ChannelFull(f) => { out.about = f.about.clone(); out.count = f.participants_count ?? 0; out.ttl = f.ttl_period ?? 0; out.slowmode = f.slowmode_seconds ?? 0; out.hidden_prehistory = f.hidden_prehistory; chat_reactions(f.available_reactions, mut out) }
         _ => {}
     }
     out.me = me
@@ -1872,5 +1876,31 @@ pub fn req_toggle_signatures(id: i64, access_hash: i64, on: bool) -> Vec<u8> {
 pub fn req_toggle_prehistory(id: i64, access_hash: i64, hidden: bool) -> Vec<u8> {
     let b = std.bytes.Bytes.new()
     tgproto.tl.fns.ChannelsTogglePreHistoryHidden { channel: input_channel(id, access_hash), enabled: hidden }.write(mut b)
+    vec_of(move b)
+}
+
+// ---------- reactions allowed in a chat ----------
+
+priv fn chat_reactions(r: Option<tgproto.tl.enums.ChatReactions>, mut out: VPeers) {
+    match r {
+        .Some(.ChatReactionsNone(_)) => { out.reactions_mode = 2 }
+        .Some(.ChatReactionsSome(x)) => {
+            out.reactions_mode = 1
+            for e in x.reactions { if e is .ReactionEmoji(y) { out.reactions.push(y.emoticon.clone()) } }
+        }
+        _ => { out.reactions_mode = 0 }
+    }
+}
+
+/// messages.setChatAvailableReactions: mode 0 all, 1 only `emojis` (one per line), 2 none.
+pub fn req_set_reactions(kind: u32, id: i64, access_hash: i64, mode: i32, emojis: str) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let av = if mode == 2 { tgproto.tl.enums.ChatReactions.ChatReactionsNone(tgproto.tl.types.ChatReactionsNone {}) }
+    else if mode == 1 {
+        let list: Vec<tgproto.tl.enums.Reaction> = []
+        for e in split_lines(emojis) { list.push(tgproto.tl.enums.Reaction.ReactionEmoji(tgproto.tl.types.ReactionEmoji { emoticon: e.clone() })) }
+        tgproto.tl.enums.ChatReactions.ChatReactionsSome(tgproto.tl.types.ChatReactionsSome { reactions: list })
+    } else { tgproto.tl.enums.ChatReactions.ChatReactionsAll(tgproto.tl.types.ChatReactionsAll {}) }
+    tgproto.tl.fns.MessagesSetChatAvailableReactions { peer: input_peer(kind, id, access_hash), available_reactions: av }.write(mut b)
     vec_of(move b)
 }

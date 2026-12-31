@@ -4762,7 +4762,7 @@ pub struct tgproto.tl.types.ChatFull {
     pub theme_emoticon: Option<str> = .None
     pub requests_pending: Option<i32> = .None
     pub recent_requesters: Option<Vec<i64>> = .None
-    pub available_reactions: Option<tgproto.tl.Raw> = .None
+    pub available_reactions: Option<tgproto.tl.enums.ChatReactions> = .None
     pub reactions_limit: Option<i32> = .None
 }
 pub fn tgproto.tl.types.ChatFull.write(x: tgproto.tl.types.ChatFull, mut out: std.bytes.Bytes) {
@@ -4833,7 +4833,7 @@ pub fn tgproto.tl.types.ChatFull.write_bare(x: tgproto.tl.types.ChatFull, mut ou
         }
     }
     if x.available_reactions is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.reactions_limit is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
@@ -4918,11 +4918,9 @@ pub fn tgproto.tl.types.ChatFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl.ty
         }
         r_recent_requesters = .Some(move o_v)
     }
-    let r_available_reactions: Option<tgproto.tl.Raw> = .None
+    let r_available_reactions: Option<tgproto.tl.enums.ChatReactions> = .None
     if f_flags & 0x00040000 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.ChatReactions.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.ChatReactions.read(mut r)?
         r_available_reactions = .Some(move o_v)
     }
     let r_reactions_limit: Option<i32> = .None
@@ -5043,7 +5041,7 @@ pub struct tgproto.tl.types.ChannelFull {
     pub requests_pending: Option<i32> = .None
     pub recent_requesters: Option<Vec<i64>> = .None
     pub default_send_as: Option<tgproto.tl.enums.Peer> = .None
-    pub available_reactions: Option<tgproto.tl.Raw> = .None
+    pub available_reactions: Option<tgproto.tl.enums.ChatReactions> = .None
     pub reactions_limit: Option<i32> = .None
     pub stories: Option<tgproto.tl.Raw> = .None
     pub wallpaper: Option<tgproto.tl.Raw> = .None
@@ -5220,7 +5218,7 @@ pub fn tgproto.tl.types.ChannelFull.write_bare(x: tgproto.tl.types.ChannelFull, 
         v.write(mut out)
     }
     if x.available_reactions is .Some(v) {
-        tgproto.tl.put_raw(mut out, v)
+        v.write(mut out)
     }
     if x.reactions_limit is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
@@ -5439,11 +5437,9 @@ pub fn tgproto.tl.types.ChannelFull.read(mut r: tgproto.tl.Reader) -> tgproto.tl
         let o_v = tgproto.tl.enums.Peer.read(mut r)?
         r_default_send_as = .Some(move o_v)
     }
-    let r_available_reactions: Option<tgproto.tl.Raw> = .None
+    let r_available_reactions: Option<tgproto.tl.enums.ChatReactions> = .None
     if f_flags & 0x40000000 != 0 {
-        let s_0 = r.offset()
-        tgproto.tl.enums.ChatReactions.skip(mut r)?
-        let o_v = r.since(s_0)
+        let o_v = tgproto.tl.enums.ChatReactions.read(mut r)?
         r_available_reactions = .Some(move o_v)
     }
     let r_reactions_limit: Option<i32> = .None
@@ -37822,24 +37818,20 @@ pub fn tgproto.tl.types.ChannelAdminLogEventActionSendMessage.skip_bare(mut r: t
 
 /// `channelAdminLogEventActionChangeAvailableReactions` = ChannelAdminLogEventAction
 pub struct tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions {
-    pub prev_value: tgproto.tl.Raw
-    pub new_value: tgproto.tl.Raw
+    pub prev_value: tgproto.tl.enums.ChatReactions
+    pub new_value: tgproto.tl.enums.ChatReactions
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions.write(x: tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions, mut out: std.bytes.Bytes) {
     out.push_u32_le(0xBE4E0EF8)
     x.write_bare(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions.write_bare(x: tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions, mut out: std.bytes.Bytes) {
-    tgproto.tl.put_raw(mut out, x.prev_value)
-    tgproto.tl.put_raw(mut out, x.new_value)
+    x.prev_value.write(mut out)
+    x.new_value.write(mut out)
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions.read(mut r: tgproto.tl.Reader) -> tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions fails { tgproto.tl.Bad } {
-    let s_0 = r.offset()
-    tgproto.tl.enums.ChatReactions.skip(mut r)?
-    let r_prev_value = r.since(s_0)
-    let s_0 = r.offset()
-    tgproto.tl.enums.ChatReactions.skip(mut r)?
-    let r_new_value = r.since(s_0)
+    let r_prev_value = tgproto.tl.enums.ChatReactions.read(mut r)?
+    let r_new_value = tgproto.tl.enums.ChatReactions.read(mut r)?
     tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions { prev_value: move r_prev_value, new_value: move r_new_value, }
 }
 pub fn tgproto.tl.types.ChannelAdminLogEventActionChangeAvailableReactions.skip_bare(mut r: tgproto.tl.Reader) fails { tgproto.tl.Bad } {

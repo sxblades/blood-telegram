@@ -450,6 +450,7 @@ export class FakeWorld {
         return { _raw: Buffer.concat([head, ...readers.map(([u, d]) => encode({ _: 'readParticipantDate', user_id: u, date: d }))]) };
       }
       case 'messages.editChatAdmin': { const c = this.chats.get(q.chat_id); c.admins ||= new Set(); q.is_admin ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); return ok; }
+      case 'messages.setChatAvailableReactions': { const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1))); c.reactions = q.available_reactions; return this.chatUpdates(key); }
       case 'messages.toggleNoForwards': { const key = this.keyOf(q.peer), c = key[0] === 'c' ? this.chats.get(BigInt(key.slice(1))) : this.channels.get(BigInt(key.slice(1))); c.noforwards = q.enabled; return this.chatUpdates(key); }
       case 'channels.toggleSignatures': { const key = this.keyOf(q.channel); this.channels.get(BigInt(key.slice(1))).signatures = !!q.signatures_enabled; return this.chatUpdates(key); }
       case 'channels.togglePreHistoryHidden': { const key = this.keyOf(q.channel); this.channels.get(BigInt(key.slice(1))).hiddenPrehistory = q.enabled; return this.chatUpdates(key); }
@@ -573,14 +574,14 @@ export class FakeWorld {
       }
       case 'messages.getFullChat': {
         const c = this.chats.get(q.chat_id), users = (c.users ||= [SELF, 42n, 43n]);
-        return { _: 'messages.chatFull', full_chat: { _: 'chatFull', id: q.chat_id, about: c.about || 'Рабочий чат', notify_settings: { _: 'peerNotifySettings' }, ...(this.ttl['c' + q.chat_id] ? { ttl_period: this.ttl['c' + q.chat_id] } : {}),
+        return { _: 'messages.chatFull', full_chat: { _: 'chatFull', id: q.chat_id, about: c.about || 'Рабочий чат', notify_settings: { _: 'peerNotifySettings' }, ...(this.ttl['c' + q.chat_id] ? { ttl_period: this.ttl['c' + q.chat_id] } : {}), ...(c.reactions ? { available_reactions: c.reactions } : {}),
           participants: { _: 'chatParticipants', chat_id: q.chat_id, version: 1, participants: users.map((u, i) => i === 0 ? { _: 'chatParticipantCreator', user_id: u } : c.admins?.has(u) ? { _: 'chatParticipantAdmin', user_id: u, inviter_id: users[0], date: BASE } : { _: 'chatParticipant', user_id: u, inviter_id: users[0], date: BASE }) } },
           chats: [this.chatTL('c' + q.chat_id)], users: users.map((u) => this.userTL(u)) };
       }
       case 'channels.getFullChannel': {
         const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1)));
         return { _: 'messages.chatFull', full_chat: { _: 'channelFull', id: BigInt(key.slice(1)), about: c.about || 'Канал новостей', read_inbox_max_id: 0, read_outbox_max_id: 0, unread_count: 0,
-          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members, ...(this.ttl[key] ? { ttl_period: this.ttl[key] } : {}), ...(c.slowmode ? { slowmode_seconds: c.slowmode } : {}), ...(c.hiddenPrehistory ? { hidden_prehistory: true } : {}) }, chats: [this.chatTL(key)], users: [] };
+          chat_photo: { _: 'photoEmpty', id: 0n }, notify_settings: { _: 'peerNotifySettings' }, bot_info: [], pts: 1, participants_count: c.members, ...(this.ttl[key] ? { ttl_period: this.ttl[key] } : {}), ...(c.slowmode ? { slowmode_seconds: c.slowmode } : {}), ...(c.hiddenPrehistory ? { hidden_prehistory: true } : {}), ...(c.reactions ? { available_reactions: c.reactions } : {}) }, chats: [this.chatTL(key)], users: [] };
       }
       case 'channels.getParticipants': {
         const ch = this.channels.get(BigInt(this.keyOf(q.channel).slice(1))), ids = ch.users || [43n, SELF];

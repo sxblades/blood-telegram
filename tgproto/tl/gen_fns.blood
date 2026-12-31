@@ -5478,7 +5478,7 @@ pub fn tgproto.tl.fns.MessagesGetMessageReactionsList.write(x: tgproto.tl.fns.Me
 /// `messages.setChatAvailableReactions` -> Updates
 pub struct tgproto.tl.fns.MessagesSetChatAvailableReactions {
     pub peer: tgproto.tl.enums.InputPeer
-    pub available_reactions: tgproto.tl.Raw
+    pub available_reactions: tgproto.tl.enums.ChatReactions
     pub reactions_limit: Option<i32> = .None
     pub paid_enabled: Option<bool> = .None
 }
@@ -5489,7 +5489,7 @@ pub fn tgproto.tl.fns.MessagesSetChatAvailableReactions.write(x: tgproto.tl.fns.
     if x.paid_enabled.is_some() { f_flags |= 0x00000002 }
     out.push_u32_le(f_flags)
     x.peer.write(mut out)
-    tgproto.tl.put_raw(mut out, x.available_reactions)
+    x.available_reactions.write(mut out)
     if x.reactions_limit is .Some(v) {
         tgproto.tl.put_i32(mut out, v)
     }

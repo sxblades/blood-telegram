@@ -612,6 +612,10 @@ export const BANNED = { text: 1, media: 2, stickers: 4, links: 8, polls: 16, add
 export async function setPermissions(core, s, peer, bits) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_default_banned(...peerArgs(peer), bits, a, b))));
 }
+/// Reactions allowed in a group or channel: mode 0 all, 1 only `list`, 2 none.
+export async function setReactions(core, s, peer, mode, list = []) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_set_reactions(...peerArgs(peer), mode, ...putStr(core, list.join('\n')), a, b))));
+}
 /// Turns saving and forwarding off (on = true) or back on, in a group or channel.
 export async function setNoForwards(core, s, peer, on) {
   return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_toggle_noforwards(...peerArgs(peer), on ? 1 : 0, a, b))));

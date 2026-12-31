@@ -947,12 +947,14 @@ function showCtx(id, x, y) {
   const items = [['reply', '↩'], ...(isGroup(k) && !own && m.from?.[0] === 'u' && m.from !== st.me ? [['replyPrivately', '👤']] : []), ...(own && !m.fwd_from && (m.text || m.media) ? [['edit', '✎']] : []), ...(m.text && !prot ? [['copy', '⧉']] : []), ...(m.media?.type === 'doc' && m.media.kind === 'gif' && !prot ? [['saveGif', '🎞']] : []), ...(prot ? [] : [['forward', '↪']]), ...(canPin(k) ? [[m.pinned ? 'unpinMsg' : 'pinMsg', '📌']] : []), ...(k[0] === 'h' ? [['link', '🔗']] : []), ['select', '☑'], ['del', '🗑']];
   if (!canWrite(k)) items.splice(0, 1);
   const ctx = $('ctx');
-  ctx.innerHTML = `<div class="react">${ui.QUICK_REACTIONS.map((e) => `<button data-e="${e}">${e}</button>`).join('')}<button class="more" data-more aria-label="${t('allReactions')}">⌄</button></div>` +
+  const quick = quickReactions(k), cfg = st.reactCfg?.[k];
+  ctx.innerHTML = (quick.length ? `<div class="react">${quick.map((e) => `<button data-e="${esc(e)}">${esc(e)}</button>`).join('')}${cfg?.mode === 1 ? '' : `<button class="more" data-more aria-label="${t('allReactions')}">⌄</button>`}</div>` : '') +
     items.map(([a, i]) => `<button data-a="${a}" class="${a === 'del' ? 'danger' : ''}">${i} ${t(a)}</button>`).join('');
   ctx.hidden = false;
   ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 320) + 'px';
   for (const b of ctx.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
-  ctx.querySelector('[data-more]').onclick = async (e) => {
+  if (k[0] !== 'u' && !cfg) tg.fullChat(core, s, peer(k)).then((f) => noteReactions(k, f)).catch(() => {});
+  const moreBtn = ctx.querySelector('[data-more]'); if (moreBtn) moreBtn.onclick = async (e) => {
     e.stopPropagation();
     try {
       st.allReactions ||= (await tg.availableReactions(core, s)).filter((r) => !r.premium);
@@ -1254,6 +1256,34 @@ async function runChatSearch(q) {
 }
 
 // ---------- info panel ----------
+// ---------- reactions allowed in a chat ----------
+function reactSummary(f) { return f.reactions_mode === 2 ? t('reactNone') : f.reactions_mode === 1 ? `${f.reactions.length} ${t('reactSomeN')}` : t('reactAll'); }
+/// Remembers what a chat allows, from its full info, for the message menu.
+function noteReactions(k, f) { (st.reactCfg ||= {})[k] = { mode: f.reactions_mode || 0, list: f.reactions || [] }; }
+/// The reactions the message menu offers in this chat: Telegram's quick ones, or only the allowed ones.
+function quickReactions(k) {
+  const c = st.reactCfg?.[k]; if (!c || k[0] === 'u') return ui.QUICK_REACTIONS;
+  if (c.mode === 2) return [];
+  return c.mode === 1 ? c.list.slice(0, 8) : ui.QUICK_REACTIONS;
+}
+async function reactionsSheet(k, f) {
+  let all = []; try { all = st.allReactions ||= (await tg.availableReactions(core, s)).filter((r) => !r.premium); } catch {}
+  const mode = f.reactions_mode || 0, chosen = new Set(mode === 1 ? f.reactions : all.map((r) => r.emoji));
+  const sheet = modal(`<h3>${t('reactionsTitle')}</h3><div class="sect">${[[0, 'reactAll'], [1, 'reactSome'], [2, 'reactNone']].map(([v, key]) => `<label class="item"><input type="radio" name="rmode" value="${v}" ${mode === v ? 'checked' : ''}> <span class="k">${t(key)}</span></label>`).join('')}</div>
+    <div class="sect" id="react-pick"><h4>${t('reactPick')}</h4><div class="react-grid">${all.map((r) => `<label title="${esc(r.title)}"><input type="checkbox" data-re="${esc(r.emoji)}" ${chosen.has(r.emoji) ? 'checked' : ''}> ${esc(r.emoji)}</label>`).join('')}</div></div>
+    <div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('save')}</button></div>`);
+  const pick = sheet.querySelector('#react-pick'), cur = () => Number(sheet.querySelector('[name="rmode"]:checked')?.value || 0);
+  const show = () => { pick.hidden = cur() !== 1; }; show();
+  for (const r of sheet.querySelectorAll('[name="rmode"]')) r.onchange = show;
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const m = cur(), list = [...sheet.querySelectorAll('[data-re]')].filter((b) => b.checked).map((b) => b.dataset.re);
+    if (m === 1 && !list.length) { toast(t('pickOneReaction')); return; }
+    $('modal').hidden = true;
+    try { await tg.setReactions(core, s, peer(k), m, list); f.reactions_mode = m; f.reactions = m === 1 ? list : []; noteReactions(k, f); toast(t('reactionsTitle') + ' ✓'); showInfo(); } catch (err) { toast(err.message); }
+  };
+}
+
 // ---------- invite links and join requests ----------
 /// One line about a link: who used it and its limits.
 function inviteLine(inv) {
@@ -1398,7 +1428,7 @@ async function showInfo() {
   draw();
   if (k[0] !== 'u') {
     try {
-      const f = await tg.fullChat(core, s, p); addPeers(f.peers);
+      const f = await tg.fullChat(core, s, p); addPeers(f.peers); noteReactions(k, f);
       if (st.open !== k) return;
       draw(f.about, 0);
       const me = peer(k);
@@ -1408,6 +1438,7 @@ async function showInfo() {
         adm.innerHTML = `<button class="item" id="adm-edit"><span>✎</span><span class="k">${t('editChat')}</span></button>
           <button class="item" id="adm-link"><span>🔗</span><span class="k">${t('inviteLink')}<small id="adm-link-v"></small></span></button>
           <button class="item" id="adm-add"><span>＋</span><span class="k">${t('addMembers')}</span></button>
+          <button class="item" id="adm-react"><span>❤</span><span class="k">${t('reactionsTitle')}<small>${esc(reactSummary(f))}</small></span></button>
           <button class="item" id="adm-links"><span>🔗</span><span class="k">${t('inviteLinks')}</span></button>
           ${k[0] === 'h' ? `<button class="item" id="adm-reqs"><span>🙋</span><span class="k">${t('joinRequests')}<small id="adm-reqs-n">…</small></span></button>` : ''}
           ${me.broadcast ? '' : `<button class="item" id="adm-perm"><span>🔐</span><span class="k">${t('permissions')}<small>${permSummary(me)}</small></span></button>`}`;
@@ -1415,6 +1446,7 @@ async function showInfo() {
         adm.querySelector('#adm-edit').onclick = () => editChatInfo(k, f.about);
         const pb = adm.querySelector('#adm-perm'); if (pb) pb.onclick = () => permissionsSheet(k);
         adm.querySelector('#adm-links').onclick = () => invitesSheet(k);
+        adm.querySelector('#adm-react').onclick = () => reactionsSheet(k, f);
         const rb = adm.querySelector('#adm-reqs');
         if (rb) { rb.onclick = () => joinRequestsSheet(k); tg.joinRequests(core, s, me, 1).then((r) => { const n = adm.querySelector('#adm-reqs-n'); if (n) n.textContent = r.count ? String(r.count) : t('none'); }).catch(() => {}); }
         adm.querySelector('#adm-link').onclick = async () => {
