@@ -205,6 +205,34 @@ click($('ctx').querySelector('[data-a="unmute"]'));
 await until('unmuted', () => !world.dialogs.get('u42').muted && !T.app.st.dialogs.get('u42').muted);
 check('unmute', true);
 
+// scheduled messages: send later, list, send now, delete
+click(row('Grace'));
+await until('grace open', () => $('title').textContent === 'Grace');
+$('text').value = 'позже 1';
+T.app.scheduleSend();
+await until('schedule sheet', () => $('sch-at'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('scheduled 1', () => (world.dialogs.get('u42').sched || []).length === 1 && !$('sched-btn').hidden);
+check('send later stores the message and shows the calendar button', $('text').value === '' && !world.dialogs.get('u42').msgs.some((m) => m.text === 'позже 1'));
+$('text').value = 'позже 2';
+$('send').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 300 }));
+click($('ctx').querySelector('[data-a="later"]'));
+await until('schedule sheet 2', () => $('sch-at'));
+click($('modal').querySelector('[data-x="ok"]'));
+await until('scheduled 2', () => (world.dialogs.get('u42').sched || []).length === 2);
+click($('sched-btn'));
+await until('scheduled list', () => $$('#modal .row.sched').length === 2);
+check('scheduled list shows both', $('modal').textContent.includes('позже 1') && $('modal').textContent.includes('позже 2'));
+click($('modal').querySelector('[data-now]'));
+await until('sent now', () => bubbles().at(-1)?.textContent.includes('позже 1') && $$('#modal .row.sched').length === 1);
+check('send a scheduled message now', world.dialogs.get('u42').msgs.at(-1).text === 'позже 1');
+click($('modal').querySelector('[data-del]'));
+await until('deleted', () => (world.dialogs.get('u42').sched || []).length === 0 && $$('#modal .row.sched').length === 0);
+click($('modal').querySelector('[data-x="cancel"]'));
+check('delete a scheduled message', true);
+click(row('Team'));
+await until('team again', () => $('title').textContent.startsWith('Team') && $('msgs').querySelector('.poll'));
+
 // group info with members
 await T.app.showInfo();
 await until('members', () => $$('#info .row').length === 3);

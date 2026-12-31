@@ -379,6 +379,26 @@ export async function removeMember(core, s, peer, user) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_remove_member(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), a, b)));
 }
 
+
+// ---------- scheduled messages ----------
+
+/// at: unix time when the server sends it.
+export async function sendScheduled(core, s, peer, message, at, { replyTo = 0, entities = [] } = {}) {
+  const rid = randomId();
+  const res = await s.invoke(build(core, (a, b) => core.e.tg_req_send_scheduled(...peerArgs(peer), ...putStr(core, message), rid, replyTo, ...putStr(core, entities.length ? JSON.stringify(entities) : ''), Math.floor(at), a, b)));
+  return { randomId: rid, ...events(core, res) };
+}
+/// Messages waiting to be sent, like history().
+export async function scheduled(core, s, peer) {
+  return json(core, core.e.tg_history_json, await s.invoke(build(core, (a, b) => core.e.tg_req_get_scheduled(...peerArgs(peer), a, b))));
+}
+export async function sendScheduledNow(core, s, peer, ids) {
+  return events(core, await s.invoke(build(core, (a, b) => core.e.tg_req_scheduled_action(...peerArgs(peer), ...core.put(i32s(ids)), 1, a, b))));
+}
+export async function deleteScheduled(core, s, peer, ids) {
+  await s.invoke(build(core, (a, b) => core.e.tg_req_scheduled_action(...peerArgs(peer), ...core.put(i32s(ids)), 0, a, b)));
+}
+
 // ---------- files ----------
 
 const hexBytes = (h) => Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16));

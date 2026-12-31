@@ -19,7 +19,7 @@ const net = { urlFor: T.urlFor, extraPrime: T.extraPrime };
 let core, s, media, session;
 const prefs = { theme: 'system', accent: ACCENTS[0], fs: 15, lang: 'ru', enter: true, notify: false, sound: true, previews: true, ...JSON.parse(localStorage.getItem(PREFS) || '{}') };
 const st = {
-  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, folderCount: { 1: 0 }, more: { 0: true, 1: true },
+  me: '', peers: new Map(), dialogs: new Map(), privacy: {}, sched: {}, folderCount: { 1: 0 }, more: { 0: true, 1: true },
   folder: 0, filters: [], filter: 0, open: null, msgs: new Map(), atBottom: true, reply: null, edit: null,
   typing: new Map(), avatars: new Map(), lastTyping: 0,
 };
@@ -260,7 +260,8 @@ async function openChat(k, { around = 0 } = {}) {
   closePopups();
   if (st.open && st.open !== k && !st.edit) saveDraft(st.open, $('text').value);
   if (st.open !== k) { $('text').value = drafts()[k] || ''; grow(); }
-  $('pinned').hidden = true;
+  $('pinned').hidden = true; $('sched-btn').hidden = true;
+  loadScheduled(k);
   tg.pinned(core, s, peer(k) || { is_self: true }).then((m) => {
     if (st.open !== k || !m) return;
     cache(k).byId.has(m.id) || cache(k).byId.set(m.id, m);
@@ -786,6 +787,38 @@ async function setMuted(k, on) {
 }
 function updateMuteButton() { const d = st.dialogs.get(st.open); $('mute-btn').textContent = d?.muted ? t('unmute') : t('mute'); }
 
+// ---------- scheduled messages ----------
+async function loadScheduled(k) {
+  try { const r = await tg.scheduled(core, s, peer(k) || { is_self: true }); addPeers(r.peers); st.sched[k] = r.messages; if (st.open === k) { $('sched-btn').hidden = !r.messages.length; $('sched-btn').title = `${t('scheduled')}: ${r.messages.length}`; } return r.messages; }
+  catch { return []; }
+}
+function scheduleSend() {
+  const k = st.open, raw = $('text').value.trim(); if (!k || !raw) return;
+  const d = new Date(Date.now() + 3600e3), pad = (n) => String(n).padStart(2, '0');
+  const local = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const sheet = modal(`<h3>${t('sendLater')}</h3><input type="datetime-local" id="sch-at" value="${local}"><div class="actions"><button data-x="cancel">${t('cancel')}</button><button data-x="ok">${t('schedule')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  sheet.querySelector('[data-x="ok"]').onclick = async () => {
+    const at = new Date(sheet.querySelector('#sch-at').value).getTime() / 1000;
+    if (!(at > Date.now() / 1000 + 10)) { toast(t('pickLater')); return; }
+    $('modal').hidden = true;
+    const { text, entities } = ui.parseMarkdown(raw);
+    try {
+      await tg.sendScheduled(core, s, peer(k) || { is_self: true }, text, at, { replyTo: st.reply || 0, entities });
+      $('text').value = ''; grow(); saveDraft(k, ''); st.reply = null; showBar();
+      toast(`${t('scheduledFor')} ${ui.dayLabel(at)} ${ui.clock(at)}`); await loadScheduled(k);
+    } catch (err) { toast(err.message); }
+  };
+}
+async function showScheduled() {
+  const k = st.open, list = await loadScheduled(k);
+  const sheet = modal(`<h3>${t('scheduled')}</h3><ul class="pick-list">${list.map((m) => `<li class="row sched" data-id="${m.id}"><span class="k"><b>${esc(ui.dayLabel(m.date))} ${esc(ui.clock(m.date))}</b><span>${esc(ui.previewText(m))}</span></span>
+    <button data-now="${m.id}">${t('sendNow')}</button><button class="danger" data-del="${m.id}">🗑</button></li>`).join('') || `<li class="muted">${t('nothing')}</li>`}</ul><div class="actions"><button data-x="cancel">${t('close')}</button></div>`);
+  sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+  for (const b of sheet.querySelectorAll('[data-now]')) b.onclick = async () => { try { applyEvents(await tg.sendScheduledNow(core, s, peer(k) || { is_self: true }, [Number(b.dataset.now)])); showScheduled(); } catch (err) { toast(err.message); } };
+  for (const b of sheet.querySelectorAll('[data-del]')) b.onclick = async () => { try { await tg.deleteScheduled(core, s, peer(k) || { is_self: true }, [Number(b.dataset.del)]); showScheduled(); } catch (err) { toast(err.message); } };
+}
+
 // ---------- @ mentions ----------
 async function members(k) {
   if (st.members?.[k]) return st.members[k];
@@ -1177,6 +1210,8 @@ function wire() {
   $('sel-fwd').onclick = () => forwardMsg([...st.selected]);
   $('sel-del').onclick = () => deleteSelected();
   $('mic').onclick = () => toggleRecording();
+  $('send').oncontextmenu = (e) => { e.preventDefault(); const ctx = $('ctx'); ctx.innerHTML = `<button data-a="later">📅 ${t('sendLater')}</button>`; ctx.hidden = false; ctx.style.left = Math.max(0, e.clientX - 200) + 'px'; ctx.style.top = Math.max(0, e.clientY - 60) + 'px'; ctx.querySelector('[data-a]').onclick = () => { closePopups(); scheduleSend(); }; };
+  $('sched-btn').onclick = () => showScheduled();
   $('new-btn').onclick = (e) => { e.stopPropagation(); $('new-menu').hidden = !$('new-menu').hidden; };
   for (const b of $('new-menu').querySelectorAll('[data-new]')) b.onclick = () => newChat(b.dataset.new);
   for (const b of $('emoji-grid').children) b.onclick = () => { const ta = $('text'), i = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, i) + b.textContent + ta.value.slice(ta.selectionEnd ?? i); ta.focus(); grow(); };
@@ -1190,5 +1225,5 @@ function wire() {
 }
 
 // For the offline test: a few internals it drives directly.
-T.app = { st, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
+T.app = { st, scheduleSend, showScheduled, openChat, showCtx, chatCtx, applyEvents, runSearch, showSettings, attach, showInfo, prefs, newChat, showStickers, showGifs };
 T.done = boot();

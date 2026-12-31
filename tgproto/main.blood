@@ -629,6 +629,17 @@ pub fn tg_req_add_members(kind: u32, id: i64, access_hash: i64, pairs: [u8], mut
 @export("tg_req_remove_member")
 pub fn tg_req_remove_member(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, mut out: [u8]) -> i32 { put_out(req_remove_member(kind, id, access_hash, user_id, user_hash), mut out) }
 
+@export("tg_req_send_scheduled")
+pub fn tg_req_send_scheduled(kind: u32, id: i64, access_hash: i64, text: [u8], random_id: i64, reply_to: i32, entities: [u8], schedule_date: i32, mut out: [u8]) -> i32 {
+    put_out(req_send_scheduled(kind, id, access_hash, utf8(text), random_id, reply_to, utf8(entities), schedule_date), mut out)
+}
+
+@export("tg_req_get_scheduled")
+pub fn tg_req_get_scheduled(kind: u32, id: i64, access_hash: i64, mut out: [u8]) -> i32 { put_out(req_get_scheduled(kind, id, access_hash), mut out) }
+
+@export("tg_req_scheduled_action")
+pub fn tg_req_scheduled_action(kind: u32, id: i64, access_hash: i64, ids: [u8], now: u32, mut out: [u8]) -> i32 { put_out(req_scheduled_action(kind, id, access_hash, ids, now != 0), mut out) }
+
 pub fn main() -> u8 {
     0
 }

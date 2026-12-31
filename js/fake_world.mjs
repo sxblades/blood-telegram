@@ -203,6 +203,11 @@ export class FakeWorld {
       }
       case 'messages.sendMessage': {
         const peer = this.keyOf(q.peer), d = this.ensureDialog(peer);
+        if (q.schedule_date) {
+          const m = { id: (this.schedNext = (this.schedNext || 0) + 1), out: true, from: 'u' + SELF, text: q.message, date: q.schedule_date, ...(q.entities ? { entities: q.entities } : {}) };
+          (d.sched ||= []).push(m);
+          return { _: 'updates', updates: [{ _: 'updateNewScheduledMessage', message: this.msgTL(peer, m) }], users: [], chats: [], date: this.now(), seq: 0 };
+        }
         const m = { id: this.newId(peer), out: true, text: q.message, date: this.now(), ...(q.entities ? { entities: q.entities.map((e) => e._ === 'inputMessageEntityMentionName' ? { _: 'messageEntityMentionName', offset: e.offset, length: e.length, user_id: e.user_id.user_id } : e) } : {}), ...(q.reply_to ? { reply: q.reply_to.reply_to_msg_id } : {}) };
         d.msgs.push(m); this.logPts(peer, m); this.sent.push([q.peer._, q.message, q.peer.user_id ?? q.peer.chat_id ?? q.peer.channel_id ?? 0n]);
         if (peer[0] === 'u') return { _: 'updateShortSentMessage', out: true, id: m.id, pts: 1, pts_count: 1, date: m.date };
@@ -259,6 +264,14 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.getScheduledHistory': { const k = this.keyOf(q.peer); return this.messagesTL((this.dialogs.get(k)?.sched || []).map((m) => [k, m])); }
+      case 'messages.sendScheduledMessages': case 'messages.deleteScheduledMessages': {
+        const k = this.keyOf(q.peer), d = this.dialogs.get(k), moved = (d.sched || []).filter((m) => q.id.includes(m.id));
+        d.sched = (d.sched || []).filter((m) => !q.id.includes(m.id));
+        if (q._ === 'messages.deleteScheduledMessages') return { _: 'updates', updates: [{ _: 'updateDeleteScheduledMessages', peer: peerTL(k), messages: q.id }], users: [], chats: [], date: this.now(), seq: 0 };
+        const ups = moved.map((m) => { const n = { ...m, id: this.newId(k), date: this.now() }; d.msgs.push(n); this.logPts(k, n); return this.newMessageUpdates(k, n); });
+        return { _: 'updates', updates: ups.flatMap((u) => u.updates), users: ups.flatMap((u) => u.users), chats: ups.flatMap((u) => u.chats), date: this.now(), seq: 0 };
+      }
       case 'messages.editChatTitle': case 'channels.editTitle': {
         const key = q.chat_id !== undefined ? 'c' + q.chat_id : this.keyOf(q.channel), id = BigInt(key.slice(1));
         (key[0] === 'c' ? this.chats : this.channels).get(id).title = q.title;

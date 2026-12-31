@@ -243,3 +243,4 @@ input[type="range"] { accent-color: var(--accent); padding: 0; background: none;
 .msg .mention[data-peer], .msg .mention[data-user], .msg .mention[data-tag] { cursor: pointer; }
 .badge.at { background: var(--accent); margin-right: 4px; }
 .badges { display: flex; justify-content: flex-end; align-items: center; }
+.row.sched { display: flex; gap: 8px; align-items: center; } .row.sched .k { flex: 1; display: grid; } .row.sched .k span { color: var(--muted, #888); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

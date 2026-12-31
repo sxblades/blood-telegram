@@ -937,3 +937,27 @@ pub fn req_remove_member(kind: u32, id: i64, access_hash: i64, user_id: i64, use
     }
     vec_of(move b)
 }
+
+// ---------- scheduled messages ----------
+
+/// Like req_send_message2, sent at schedule_date (unix time) instead of now.
+pub fn req_send_scheduled(kind: u32, id: i64, access_hash: i64, text: str, random_id: i64, reply_to: i32, entities: str, schedule_date: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesSendMessage { peer: input_peer(kind, id, access_hash), reply_to: reply_header(reply_to), message: text.clone(), random_id, entities: entities_in(entities), schedule_date: .Some(schedule_date) }.write(mut b)
+    vec_of(move b)
+}
+
+/// Answer: messages.Messages, read with history_json.
+pub fn req_get_scheduled(kind: u32, id: i64, access_hash: i64) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetScheduledHistory { peer: input_peer(kind, id, access_hash), hash: 0 }.write(mut b)
+    vec_of(move b)
+}
+
+/// now: send these scheduled messages right away; otherwise delete them.
+pub fn req_scheduled_action(kind: u32, id: i64, access_hash: i64, ids: [u8], now: bool) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    if now { tgproto.tl.fns.MessagesSendScheduledMessages { peer: input_peer(kind, id, access_hash), id: i32s(ids) }.write(mut b) }
+    else { tgproto.tl.fns.MessagesDeleteScheduledMessages { peer: input_peer(kind, id, access_hash), id: i32s(ids) }.write(mut b) }
+    vec_of(move b)
+}

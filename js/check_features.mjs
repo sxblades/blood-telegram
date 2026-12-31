@@ -216,6 +216,18 @@ await tg.addMembers(core, s3, myCh, [lin2]);
 check('invite to my channel', (await tg.fullChat(core, s3, myCh)).keys.includes('u43') && myCh.admin === true);
 await tg.removeMember(core, s3, myCh, lin2);
 check('remove from my channel', !(await tg.fullChat(core, s3, myCh)).keys.includes('u43'));
+
+// scheduled messages
+const sGrace = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'u42');
+const when = Math.floor(Date.now() / 1000) + 3600;
+await tg.sendScheduled(core, s3, sGrace, 'напомнить завтра', when);
+await tg.sendScheduled(core, s3, sGrace, 'второе позже', when + 60);
+let sch = await tg.scheduled(core, s3, sGrace);
+check('scheduled messages listed with their time', sch.messages.length === 2 && sch.messages[0].date === when && sch.messages[0].out && !w.dialogs.get('u42').msgs.some((m) => m.text === 'напомнить завтра'));
+const nowEv = await tg.sendScheduledNow(core, s3, sGrace, [sch.messages[0].id]);
+check('send a scheduled message now', nowEv.events.some((e) => e.kind === 'new' && e.msg.text === 'напомнить завтра') && w.dialogs.get('u42').msgs.at(-1).text === 'напомнить завтра');
+await tg.deleteScheduled(core, s3, sGrace, [(await tg.scheduled(core, s3, sGrace)).messages[0].id]);
+check('delete a scheduled message', (await tg.scheduled(core, s3, sGrace)).messages.length === 0);
 s3.close();
 console.log(fails.length ? 'FEATURES FAIL' : 'FEATURES OK');
 process.exit(fails.length ? 1 : 0);
