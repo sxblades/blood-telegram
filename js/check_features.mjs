@@ -233,6 +233,11 @@ await tg.setAdmin(core, s3, myCh, aGrace, true);
 fc = await tg.fullChat(core, s3, myCh);
 check('channel admin with rights but not adding admins', fc.roles[fc.keys.indexOf('u42')] === 'admin' && w.lastRights.delete_messages && !w.lastRights.add_admins && fc.roles[fc.keys.indexOf('u1000')] === 'creator');
 
+// who read a message in a small group
+w.findMsg('c9', 11).readBy = [[42n, 1767300000], [43n, 1767300500]];
+const rb = await tg.readBy(core, s3, aTeam, 11);
+check('who read a message', rb.length === 2 && rb[0].peer === 'u42' && rb[1].date === 1767300500);
+
 // scheduled messages
 const sGrace = (await tg.dialogs(core, s3)).peers.find((p) => p.key === 'u42');
 const when = Math.floor(Date.now() / 1000) + 3600;

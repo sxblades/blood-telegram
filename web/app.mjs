@@ -506,6 +506,18 @@ function showCtx(id, x, y) {
   ctx.hidden = false;
   ctx.style.left = Math.min(x, (globalThis.innerWidth || 1200) - 260) + 'px'; ctx.style.top = Math.min(y, (globalThis.innerHeight || 800) - 320) + 'px';
   for (const b of ctx.querySelectorAll('[data-e]')) b.onclick = () => { closePopups(); toggleReaction(id, b.dataset.e); };
+  if (own && (k[0] === 'c' || (k[0] === 'h' && !peer(k)?.broadcast)) && (peer(k)?.members || 0) <= 100) {
+    tg.readBy(core, s, peer(k), id).then((list) => {
+      if (ctx.hidden || st.open !== k || !list.length) return;
+      const b = document.createElement('button'); b.dataset.a = 'seen'; b.textContent = `👁 ${t('readBy')}: ${list.length}`;
+      ctx.querySelector('.react').after(b);
+      b.onclick = () => {
+        closePopups();
+        const sheet = modal(`<h3>${t('readBy')}</h3><ul class="pick-list">${list.map((r) => `<li class="row" data-k="${esc(r.peer)}">${avatar(r.peer)}<span class="name">${esc(nameOf(r.peer))}</span><span></span><span class="sub">${esc(ui.dayLabel(r.date))} ${esc(ui.clock(r.date))}</span><span></span></li>`).join('')}</ul><div class="actions"><button data-x="cancel">${t('close')}</button></div>`);
+        fillAvatars(sheet); sheet.querySelector('[data-x="cancel"]').onclick = () => { $('modal').hidden = true; };
+      };
+    }).catch(() => {});
+  }
   for (const b of ctx.querySelectorAll('[data-a]')) b.onclick = () => { closePopups(); ({ reply: startReply, edit: startEdit, copy: copyText, forward: forwardMsg, link: copyLink, select: startSelect, del: deleteMsg })[b.dataset.a](id); };
 }
 function showBar() {

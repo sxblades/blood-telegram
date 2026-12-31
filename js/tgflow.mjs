@@ -380,6 +380,10 @@ export async function addMembers(core, s, peer, users) {
     await s.invoke(build(core, (a, b) => core.e.tg_req_add_members(...peerArgs(peer), ...core.put(pairs), a, b), pairs.length + 128));
   }
 }
+/// Who read my message in a small group: [{peer, date}].
+export async function readBy(core, s, peer, msgId) {
+  return json(core, core.e.tg_read_by_json, await s.invoke(build(core, (a, b) => core.e.tg_req_read_participants(...peerArgs(peer), msgId, a, b))));
+}
 export async function setAdmin(core, s, peer, user, admin) {
   await s.invoke(build(core, (a, b) => core.e.tg_req_edit_admin(...peerArgs(peer), BigInt(user.id), BigInt(user.access_hash || 0), admin ? 1 : 0, a, b)));
 }

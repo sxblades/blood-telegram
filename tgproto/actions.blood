@@ -1035,3 +1035,31 @@ pub fn req_edit_admin(kind: u32, id: i64, access_hash: i64, user_id: i64, user_h
     }
     vec_of(move b)
 }
+
+// ---------- who read a message (small groups) ----------
+
+pub fn req_read_participants(kind: u32, id: i64, access_hash: i64, msg_id: i32) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    tgproto.tl.fns.MessagesGetMessageReadParticipants { peer: input_peer(kind, id, access_hash), msg_id }.write(mut b)
+    vec_of(move b)
+}
+
+@derive(std.Json)
+pub struct VReadBy {
+    pub peer: str
+    pub date: i32
+}
+
+/// Vector<ReadParticipantDate> -> [{peer, date}].
+pub fn read_by_json(data: [u8]) -> str fails { ApiError } {
+    let r = tgproto.tl.Reader.new(data)
+    let out: Vec<VReadBy> = []
+    let ctor = r.u32() catch { _ => fail api("read participants: short answer") }
+    if ctor != 0x1cb5c415 { fail api("read participants: not a vector") }
+    let n = r.u32() catch { _ => fail api("read participants: short answer") }
+    for _ in 0..n {
+        let v = tgproto.tl.enums.ReadParticipantDate.read(mut r) catch { e => fail api("ReadParticipantDate decode at ${e.at}, id ${e.id}") }
+        if v is .ReadParticipantDate(x) { out.push(VReadBy { peer: "u${x.user_id}", date: x.date }) }
+    }
+    std.json.encode(out)
+}

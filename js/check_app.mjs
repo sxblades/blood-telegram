@@ -193,6 +193,17 @@ check('a member without a username is mentioned by name', ment?._ === 'messageEn
 await until('mention link', () => bubbles().at(-1).querySelector('.mention[data-peer="u43"]'));
 check('the sent mention shows as a link', true);
 
+// who read my message in the group
+const myTeamMsg = world.dialogs.get('c9').msgs.filter((m) => m.out && m.text).at(-1);
+myTeamMsg.readBy = [[42n, 1767300000]];
+T.app.showCtx(myTeamMsg.id, 10, 10);
+await until('seen by', () => $('ctx').querySelector('[data-a="seen"]'));
+check('own group message shows who read it', $('ctx').querySelector('[data-a="seen"]').textContent.includes('1'));
+click($('ctx').querySelector('[data-a="seen"]'));
+await until('seen list', () => !$('modal').hidden && $('modal').textContent.includes('Grace'));
+click($('modal').querySelector('[data-x="cancel"]'));
+check('seen-by list names the reader', true);
+
 // mute for a while from the chat list menu
 row('Grace').dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
 click($('ctx').querySelector('[data-a="mute"]'));

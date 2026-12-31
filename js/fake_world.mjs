@@ -265,6 +265,11 @@ export class FakeWorld {
         return { _: 'updates', updates: [], users: [], chats: [], date: this.now(), seq: 0 };
       }
       case 'messages.setTyping': return ok;
+      case 'messages.getMessageReadParticipants': {
+        const k = this.keyOf(q.peer), m = this.findMsg(k, q.msg_id), readers = (m?.readBy || []);
+        const head = Buffer.alloc(8); head.writeUInt32LE(0x1cb5c415, 0); head.writeUInt32LE(readers.length, 4);
+        return { _raw: Buffer.concat([head, ...readers.map(([u, d]) => encode({ _: 'readParticipantDate', user_id: u, date: d }))]) };
+      }
       case 'messages.editChatAdmin': { const c = this.chats.get(q.chat_id); c.admins ||= new Set(); q.is_admin ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); return ok; }
       case 'channels.editAdmin': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); c.admins ||= new Set(); const on = Object.entries(q.admin_rights).some(([k, v]) => k !== '_' && v === true); on ? c.admins.add(q.user_id.user_id) : c.admins.delete(q.user_id.user_id); this.lastRights = q.admin_rights; return this.chatUpdates(key); }
       case 'channels.exportMessageLink': { const key = this.keyOf(q.channel), c = this.channels.get(BigInt(key.slice(1))); return { _: 'exportedMessageLink', link: c.username ? `https://t.me/${c.username}/${q.id}` : `https://t.me/c/${key.slice(1)}/${q.id}`, html: '' }; }

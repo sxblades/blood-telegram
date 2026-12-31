@@ -669,6 +669,15 @@ pub fn tg_link_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
 @export("tg_req_edit_admin")
 pub fn tg_req_edit_admin(kind: u32, id: i64, access_hash: i64, user_id: i64, user_hash: i64, admin: u32, mut out: [u8]) -> i32 { put_out(req_edit_admin(kind, id, access_hash, user_id, user_hash, admin != 0), mut out) }
 
+@export("tg_req_read_participants")
+pub fn tg_req_read_participants(kind: u32, id: i64, access_hash: i64, msg_id: i32, mut out: [u8]) -> i32 { put_out(req_read_participants(kind, id, access_hash, msg_id), mut out) }
+
+@export("tg_read_by_json")
+pub fn tg_read_by_json(data: [u8], mut out: [u8], mut err: [u8]) -> i32 {
+    let t = read_by_json(data) catch { e => return put_api_err(e, mut err) }
+    put_out(std.bytes.of_str(t), mut out)
+}
+
 pub fn main() -> u8 {
     0
 }
