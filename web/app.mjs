@@ -73,19 +73,19 @@ function showLogin(msg = '') {
     try {
       const saved = parseSession(await readText(f));
       fApi.hidden = true; $('import').hidden = true;
-      log(`importing session for DC${saved.dc}`);
+      log(t('importing', saved.dc));
       localStorage.setItem(KEY, JSON.stringify(saved)); localStorage.removeItem(MEDIA);
       await start(saved);
-    } catch (err) { localStorage.removeItem(KEY); log('import failed: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
+    } catch (err) { localStorage.removeItem(KEY); log(t('importFailed') + ': ' + err.message); fApi.hidden = false; $('import').hidden = false; }
   };
   fApi.onsubmit = async (ev) => {
     ev.preventDefault();
     const apiId = Number(fApi.elements.apiId.value.trim()), apiHash = fApi.elements.apiHash.value.trim();
     localStorage.setItem(API, JSON.stringify({ apiId, apiHash }));
     fApi.hidden = true; $('import').hidden = true;
-    const labels = { phone: 'Phone number (international format)', code: 'Code from Telegram', password: '2FA password' };
+    const labels = { phone: t('askPhone'), code: t('askCode'), password: t('askPassword') };
     const ask = (kind, how) => new Promise((ok) => {
-      fAsk.hidden = false; $('ask-label').firstElementChild.textContent = labels[kind] + (how ? ` (sent via ${how})` : '');
+      fAsk.hidden = false; $('ask-label').firstElementChild.textContent = labels[kind] + (how ? ` (${t('sentVia', how)})` : '');
       fAsk.elements.v.type = kind === 'password' ? 'password' : 'text'; fAsk.elements.v.value = ''; fAsk.elements.v.focus();
       fAsk.onsubmit = (e2) => { e2.preventDefault(); fAsk.hidden = true; ok(fAsk.elements.v.value); };
     });
@@ -93,10 +93,10 @@ function showLogin(msg = '') {
       const r = await tg.login({ core, WebSocket: WS, ...net, apiId, apiHash, ask, log });
       const saved = { dc: r.dc, apiId, authKey: hex(r.s.authKey) };
       localStorage.setItem(KEY, JSON.stringify(saved)); localStorage.removeItem(MEDIA);
-      log('signed in as ' + r.user.split('\t').slice(2, 4).join(' '));
+      log(t('signedInAs') + ' ' + r.user.split('\t').slice(2, 4).join(' '));
       r.s.close();
       await start(saved);
-    } catch (err) { log('error: ' + err.message); fApi.hidden = false; $('import').hidden = false; }
+    } catch (err) { log(t('error') + ': ' + err.message); fApi.hidden = false; $('import').hidden = false; }
   };
 }
 

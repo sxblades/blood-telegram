@@ -42,7 +42,7 @@ await import('../web/app.mjs');
 await until('login screen', () => !$('login').hidden);
 check('fresh browser shows only the api_id/api_hash step', shown($('f-api')) && !shown($('f-ask')) && !shown($('main')));
 $('f-api').elements.apiId.value = '12345'; $('f-api').elements.apiHash.value = 'fakehash'; submit($('f-api'));
-for (const [label, value] of [['Phone', '+1 555 0100'], ['Code', dc.code], ['2FA', dc.password]]) {
+for (const [label, value] of [['Номер телефона', '+1 555 0100'], ['Код из Telegram', dc.code], ['Облачный пароль', dc.password]]) {
   await until(label + ' prompt', () => !$('f-ask').hidden && $('ask-label').textContent.includes(label));
   check(label + ' step is the only one on screen', shown($('f-ask')) && !shown($('f-api')) && !shown($('import')));
   $('f-ask').elements.v.value = value; submit($('f-ask'));
@@ -731,7 +731,7 @@ await import('../web/app.mjs?import');
 await until('login screen again', () => !$('login').hidden && shown($('import')));
 const pick = (text) => { Object.defineProperty($('import-file'), 'files', { configurable: true, value: [new w.File([text], 'session.json', { type: 'application/json' })] }); $('import-file').dispatchEvent(new w.Event('change')); };
 pick('{"dc": 4, "apiId": 12345, "authKey": "abcd"}');
-await until('import error', () => $('login-log').textContent.includes('import failed'));
+await until('import error', () => /import failed|не удалось загрузить/.test($('login-log').textContent));
 check('a broken session.json is refused', w.localStorage.getItem('blood-telegram:session') === null && shown($('f-api')));
 const hs = dc.log.filter((x) => x === 'req_pq_multi').length;
 pick(saved);

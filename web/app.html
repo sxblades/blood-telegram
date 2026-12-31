@@ -17,18 +17,18 @@
     <form id="f-api" class="step">
       <label>api_id <input name="apiId" inputmode="numeric" autocomplete="off" required></label>
       <label>api_hash <input name="apiHash" autocomplete="off" required></label>
-      <p class="hint">my.telegram.org → API development tools. Kept in this browser only.</p>
-      <button class="primary">Continue</button>
+      <p class="hint" data-t="apiHint"></p>
+      <button class="primary" data-t="continue"></button>
     </form>
     <div id="import" class="step">
-      <label class="file">Already signed in with js/tg.mjs? Import session.json
+      <label class="file"><span data-t="importLabel"></span>
         <input id="import-file" type="file" accept=".json,application/json">
       </label>
-      <p class="hint">~/.config/blood-telegram/session.json is read in this tab and kept in this browser only; no code needed.</p>
+      <p class="hint" data-t="importHint"></p>
     </div>
     <form id="f-ask" class="step" hidden>
       <label id="ask-label"><span></span><input name="v" autocomplete="off" required></label>
-      <button class="primary">Next</button>
+      <button class="primary" data-t="next"></button>
     </form>
     <pre id="login-log" class="log"></pre>
   </div>
