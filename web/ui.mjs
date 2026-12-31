@@ -62,6 +62,63 @@ const STR = {
     connecting: 'Соединение…', draft: 'Черновик', pinnedMsg: 'Закреплённое сообщение', play: 'Воспроизвести',
     commonChats: 'общих чатов', back: 'Назад', close: 'Закрыть', jump: 'К последним', unread: 'Непрочитанные', spoiler: 'спойлер', pinned: 'Закреплён',
   },
+  uk: {
+    chats: 'Чати', all: 'Усі чати', archive: 'Архів', saved: 'Збережене', settings: 'Налаштування', night: 'Нічний режим', logout: 'Вийти',
+    search: 'Пошук', searchChats: 'Чати та люди', searchMessages: 'Повідомлення', nothing: 'Нічого не знайдено', message: 'Повідомлення',
+    online: 'у мережі', recently: 'був(ла) нещодавно', lastWeek: 'був(ла) цього тижня', lastMonth: 'був(ла) цього місяця', lastSeen: 'був(ла) у мережі',
+    members: 'учасників', subscribers: 'підписників', typing: 'друкує…', you: 'Ви', today: 'Сьогодні', yesterday: 'Учора',
+    reply: 'Відповісти', edit: 'Змінити', copy: 'Копіювати текст', forward: 'Переслати', del: 'Видалити', delAll: 'Видалити для всіх', delMe: 'Видалити для мене',
+    editing: 'Редагування', replyTo: 'Відповідь', forwardTo: 'Переслати до…', forwarded: 'Переслано від', edited: 'змін.', cancel: 'Скасувати', save: 'Зберегти',
+    mute: 'Вимкнути сповіщення', unmute: 'Увімкнути сповіщення', muted: 'без звуку', info: 'Інформація', bio: 'Про себе', username: "Ім'я користувача", phone: 'Телефон',
+    profile: 'Мій профіль', editProfile: 'Змінити профіль', first: "Ім'я", last: 'Прізвище', general: 'Основні', notifications: 'Сповіщення',
+    privacy: 'Конфіденційність', sessions: 'Активні сеанси', terminate: 'Завершити', thisDevice: 'Цей пристрій', folders: 'Папки з чатами',
+    language: 'Мова', theme: 'Тема', themeLight: 'Світла', themeDark: 'Темна', themeSystem: 'Як у системі', accent: 'Колір акценту',
+    textSize: 'Розмір тексту', enterSends: 'Надсилати клавішею Enter', desktopNotes: 'Сповіщення на робочому столі', sound: 'Звук', previews: 'Показувати текст',
+    about: 'Про клієнт', core: 'Ядро MTProto на Blood (WebAssembly)', clearCache: 'Очистити кеш файлів', download: 'Завантажити',
+    attach: 'Прикріпити', sendPhoto: 'Надіслати як фото', sendFile: 'Надіслати файлом', caption: 'Підпис', uploading: 'Вивантаження', loading: 'Завантаження…',
+    pickChat: 'Виберіть чат, щоб почати листування', readOnly: 'Лише читання', photo: 'Фото', video: 'Відео', voice: 'Голосове повідомлення',
+    round: 'Відеоповідомлення', gif: 'GIF', sticker: 'Стікер', file: 'Файл', audio: 'Аудіо', service: 'Службове повідомлення', emoji: 'Емодзі',
+    newMessage: 'Нове повідомлення', newGroup: 'Створити групу', newChannel: 'Створити канал', contacts: 'Контакти', groupName: 'Назва групи', channelName: 'Назва каналу',
+    description: 'Опис', create: 'Створити', next: 'Далі', vote: 'Голосувати', votes: 'голосів', poll: 'Опитування', quiz: 'Вікторина', retract: 'Скасувати голос',
+    stickers: 'Стікери', changePhoto: 'Змінити фото', membersList: 'Учасники', online2: 'у мережі',
+    pvKey0: 'Номер телефону', pvKey1: 'Час заходу', pvKey2: 'Фото профілю', pvKey3: 'Пересилання повідомлень', pvKey4: 'Дзвінки', pvKey5: 'Запрошення до груп',
+    whoCan: 'Хто може бачити', everybody: 'Усі', myContacts: 'Мої контакти', nobody: 'Ніхто', alwaysShare: 'Завжди показувати', neverShare: 'Ніколи не показувати', addUsers: 'Додати користувачів',
+    blockedUsers: 'Заблоковані', blockUser: 'Заблокувати користувача', unblock: 'Розблокувати', twoStep: 'Хмарний пароль', on: 'Увімк.', off: 'Вимк.', none: 'Немає',
+    usernameHint: 'Від 5 символів: a–z, 0–9 і _', usernameFree: (v) => `@${v} вільне`, usernameTaken: "Це ім'я вже зайняте", usernameBad: "Неприпустиме ім'я",
+    editChat: 'Змінити', inviteLink: 'Посилання-запрошення', addMembers: 'Додати учасників', removeMember: 'Видалити з групи', linkCopied: 'Посилання скопійовано',
+    mute1h: 'Без звуку на 1 годину', mute8h: 'Без звуку на 8 годин', mute2d: 'Без звуку на 2 дні', muteForever: 'Без звуку назавжди',
+    scheduled: 'Відкладені повідомлення', sendLater: 'Надіслати пізніше', schedule: 'Запланувати', scheduledFor: 'Буде надіслано', sendNow: 'Надіслати зараз', pickLater: 'Виберіть час у майбутньому',
+    addContact: 'Додати контакт', deleteContact: 'Видалити контакт', contactAdded: 'Контакт додано', notOnTelegram: 'Цього номера немає в Telegram', add: 'Додати',
+    hideSender: "Приховати ім'я відправника", link: 'Копіювати посилання',
+    owner: 'власник', adminRole: 'адмін', makeAdmin: 'Призначити адміном', dismissAdmin: 'Зняти з адмінів',
+    readBy: 'Прочитали',
+    chatBg: 'Фон чату', default: 'За замовчуванням', ownColor: 'Свій колір', recent: 'Нещодавні', allEmoji: 'Усі',
+    newFolder: 'Нова папка', folderName: 'Назва папки', included: 'Включені чати', excluded: 'Виключені чати', addChats: 'Додати чати', deleteFolder: 'Видалити папку', folderEmpty: 'Додайте чати або типи чатів', chatsN: 'чатів',
+    ft_contacts: 'Контакти', ft_non_contacts: 'Не контакти', ft_groups: 'Групи', ft_broadcasts: 'Канали', ft_bots: 'Боти', ft_exclude_muted: 'Без звуку', ft_exclude_read: 'Прочитані', ft_exclude_archived: 'Архів',
+    sh_media: 'Медіа', sh_files: 'Файли', sh_links: 'Посилання', sh_voice: 'Голосові',
+    allReactions: 'Усі реакції',
+    openLink: 'Відкрити посилання?', open: 'Відкрити', badLink: 'Це посилання не можна відкрити', copied: 'Скопійовано', unsupportedButton: 'Ця кнопка поки не підтримується',
+    noMessagesThen: 'З цієї дати повідомлень немає',
+    scopeUsers: 'Особисті чати', scopeGroups: 'Групи', scopeChannels: 'Канали', exceptions: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'виняток' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'винятки' : 'винятків'}`,
+    autoDelete: 'Автовидалення повідомлень', autoDeleteHint: 'Нові повідомлення в цьому чаті видалятимуться через вибраний час.', slowMode: 'Повільний режим', slowModeHint: 'Учасники зможуть надсилати одне повідомлення за вибраний проміжок.', endOthers: 'Завершити всі інші сеанси', endOthersAsk: 'Завершити всі сеанси, крім цього?', othersEnded: 'Інші сеанси завершено',
+    apiHint: 'my.telegram.org → API development tools. Зберігається лише в цьому браузері.', continue: 'Продовжити', importLabel: 'Уже ввійшли через js/tg.mjs? Завантажте session.json', importHint: 'Файл ~/.config/blood-telegram/session.json читається в цій вкладці й зберігається лише в цьому браузері; код не потрібен.', importing: (dc) => `завантажую сеанс для DC${dc}`, importFailed: 'не вдалося завантажити', askPhone: 'Номер телефону (у міжнародному форматі)', askCode: 'Код із Telegram', askPassword: 'Хмарний пароль', sentVia: (how) => `надіслано через ${how}`, signedInAs: 'вхід виконано:', error: 'помилка',
+    act_typing: 'друкує…', act_voice: 'записує голосове…', act_round: 'записує відеоповідомлення…', act_video: 'надсилає відео…', act_photo: 'надсилає фото…', act_file: 'надсилає файл…', act_sticker: 'вибирає стікер…', act_location: 'вибирає місце…', act_contact: 'вибирає контакт…', act_game: 'грає…',
+    stickersPage: 'Стікери', mySets: 'Мої набори', findSets: 'Знайти набори', stickersN: 'стік.', view: 'Відкрити', addStickers: (n) => `Додати ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'стікер' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'стікери' : 'стікерів'}`, removeStickers: 'Видалити набір', stickersAdded: 'Набір додано', stickersRemoved: 'Набір видалено',
+    commentsN: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'коментар' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'коментарі' : 'коментарів'}`, leaveComment: 'Прокоментувати', commentsTitle: 'Коментарі', noComments: 'Поки немає коментарів',
+    topic: 'Тема', newTopic: 'Нова тема', topicName: 'Назва теми', topicsN: (n) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'тема' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'теми' : 'тем'}`,
+    dataStorage: "Дані та пам'ять", devices: 'Пристрої', data: "Дані та пам'ять", autoDownload: 'Автозавантаження медіа', photos: 'Фото', videosGifs: 'Відео та GIF', autoplay: 'Автовідтворення',
+    unreadMessages: 'Непрочитані повідомлення',
+    joinChannel: 'Підписатися', joinGroup: 'Вступити до групи', joinedChannel: 'Ви підписалися на канал', joinedGroup: 'Ви вступили до групи', noSuchUser: "Такого імені користувача немає",
+    addLink: 'Додати посилання',
+    asSpoiler: 'Приховати під спойлер',
+    tabChats: 'Чати', tabMedia: 'Медіа', tabLinks: 'Посилання', tabFiles: 'Файли', tabMusic: 'Музика', tabVoice: 'Голосові',
+    send: 'Надіслати', photoOrVideo: 'Фото або відео', fileItem: 'Файл', location: 'Геопозиція', liveLocation: 'Трансляція геопозиції', contactItem: 'Контакт', openMap: 'Відкрити мапу', sendMessageTo: 'Написати', sendLocation: 'Надіслати геопозицію', locating: 'Визначаю місцезнаходження…', noLocation: 'Браузер не дав доступу до геопозиції', shareContact: 'Надіслати контакт', newPoll: 'Нове опитування', pollQuestion: 'Питання', pollOption: 'Варіант відповіді', addOption: 'Додати варіант', anonymous: 'Анонімне голосування', multipleAnswers: 'Кілька варіантів відповіді', quizMode: 'Режим вікторини', rightAnswer: 'Позначте правильну відповідь', pollNeeds: 'Потрібне питання й щонайменше два варіанти', dice: 'Кубик', diceValue: (v) => `Випало: ${v}`,
+    pinMsg: 'Закріпити', unpinMsg: 'Відкріпити', pinForBoth: 'Також закріпити для', notifyAll: 'Сповістити всіх учасників',
+    pin: 'Закріпити', unpin: 'Відкріпити', markRead: 'Позначити прочитаним', markUnread: 'Позначити непрочитаним', toArchive: 'До архіву', fromArchive: 'Повернути з архіву',
+    deleteChat: 'Видалити чат', leave: 'Вийти', alsoFor: 'Також видалити для', select: 'Вибрати', selected: 'вибрано', gifs: 'GIF', recording: 'Запис…', micDenied: 'Немає доступу до мікрофона',
+    connecting: "З'єднання…", draft: 'Чернетка', pinnedMsg: 'Закріплене повідомлення', play: 'Відтворити',
+    commonChats: 'спільних чатів', back: 'Назад', close: 'Закрити', jump: 'До останніх', unread: 'Непрочитані', spoiler: 'спойлер', pinned: 'Закріплено',
+  },
   en: {
     chats: 'Chats', all: 'All chats', archive: 'Archive', saved: 'Saved Messages', settings: 'Settings', night: 'Night mode', logout: 'Log out',
     search: 'Search', searchChats: 'Chats and people', searchMessages: 'Messages', nothing: 'Nothing found', message: 'Message',
@@ -265,7 +322,12 @@ export function mediaLabel(m) {
 }
 /// Auto-delete periods as the settings show them: 1 day, 1 week, 1 month, or a number of seconds/hours.
 export function ttlLabel(sec) {
-  const ru = lang === 'ru';
+  const ru = lang === 'ru', uk = lang === 'uk';
+  if (uk) {
+    if (!sec) return 'Вимк.';
+    const n = { 86400: '1 день', 604800: '1 тиждень', 2678400: '1 місяць', 31536000: '1 рік' }[sec]; if (n) return n;
+    if (sec % 3600 === 0) return `${sec / 3600} год`; if (sec % 60 === 0) return `${sec / 60} хв`; return `${sec} с`;
+  }
   if (!sec) return ru ? 'Выкл' : 'Off';
   const named = { 86400: ru ? '1 день' : '1 day', 604800: ru ? '1 неделя' : '1 week', 2678400: ru ? '1 месяц' : '1 month', 31536000: ru ? '1 год' : '1 year' };
   if (named[sec]) return named[sec];
@@ -299,8 +361,32 @@ const SERVICE_RU = [
   [/^group upgraded to a supergroup$/, () => 'Группа преобразована в супергруппу'],
   [/^service message$/, () => 'Сервисное сообщение'],
 ];
+const SERVICE_UK = [
+  [/^created the group "(.*)"$/s, (x) => `створив(ла) групу «${x}»`],
+  [/^created the channel "(.*)"$/s, (x) => `Канал «${x}» створено`],
+  [/^changed the name to "(.*)"$/s, (x) => `змінив(ла) назву на «${x}»`],
+  [/^created the topic "(.*)"$/s, (x) => `створив(ла) тему «${x}»`],
+  [/^set messages to auto-delete after (\d+)s$/, (x) => `увімкнув(ла) автовидалення повідомлень: ${ttlLabel(Number(x))}`],
+  [/^changed the photo$/, () => 'змінив(ла) фото'],
+  [/^removed the photo$/, () => 'видалив(ла) фото'],
+  [/^joined$/, () => 'вступив(ла) до групи'],
+  [/^left$/, () => 'вийшов(ла) з групи'],
+  [/^joined by invite link$/, () => 'вступив(ла) за посиланням-запрошенням'],
+  [/^joined after a request$/, () => 'вступив(ла) після схвалення заявки'],
+  [/^pinned a message$/, () => 'закріпив(ла) повідомлення'],
+  [/^history cleared$/, () => 'Історію очищено'],
+  [/^video call$/, () => 'Відеодзвінок'],
+  [/^call$/, () => 'Дзвінок'],
+  [/^group call$/, () => 'Груповий дзвінок'],
+  [/^joined Telegram$/, () => 'тепер у Telegram'],
+  [/^took a screenshot$/, () => 'зробив(ла) знімок екрана'],
+  [/^disabled the auto-delete timer$/, () => 'вимкнув(ла) автовидалення повідомлень'],
+  [/^group upgraded to a supergroup$/, () => 'Групу перетворено на супергрупу'],
+  [/^service message$/, () => 'Службове повідомлення'],
+];
 export function serviceText(text) {
   if (lang === 'ru') for (const [re, f] of SERVICE_RU) { const m = re.exec(text); if (m) return f(m[1]); }
+  if (lang === 'uk') for (const [re, f] of SERVICE_UK) { const m = re.exec(text); if (m) return f(m[1]); }
   const ttl = /^set messages to auto-delete after (\d+)s$/.exec(text);
   return ttl ? `set messages to auto-delete after ${ttlLabel(Number(ttl[1]))}` : text;
 }

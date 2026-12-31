@@ -1340,7 +1340,8 @@ async function showComments(postId) {
 // ---------- auto-delete and slow mode ----------
 const TTL_OPTS = [0, 86400, 604800, 2678400];
 const SLOW_OPTS = [0, 10, 30, 60, 300, 900, 3600];
-const slowLabel = (sec) => !sec ? t('off') : sec < 60 ? `${sec} ${prefs.lang === 'ru' ? 'сек' : 's'}` : sec < 3600 ? `${sec / 60} ${prefs.lang === 'ru' ? 'мин' : 'min'}` : `${sec / 3600} ${prefs.lang === 'ru' ? 'ч' : 'h'}`;
+const UNITS = { ru: ['сек', 'мин', 'ч'], uk: ['с', 'хв', 'год'], en: ['s', 'min', 'h'] };
+const slowLabel = (sec) => { const [su, mu, hu] = UNITS[prefs.lang] || UNITS.en; return !sec ? t('off') : sec < 60 ? `${sec} ${su}` : sec < 3600 ? `${sec / 60} ${mu}` : `${sec / 3600} ${hu}`; };
 /// A sheet with one choice per row; resolves to the chosen value, or undefined when cancelled.
 function pickOption(title, hint, opts, current) {
   return new Promise((done) => {
@@ -1807,7 +1808,7 @@ async function showSettings(page = 'main') {
       <h4>${t('chatBg')}</h4><div class="swatches bgs">${Object.entries(BACKGROUNDS).map(([k, v]) => `<button data-bg="${k}" class="${(prefs.bg || '') === k && !prefs.bgColor ? 'on' : ''}" style="background:${v || 'var(--chat-bg)'}" title="${k || t('default')}"></button>`).join('')}<label class="bg-color" title="${t('ownColor')}"><input type="color" id="bg-color" value="${prefs.bgColor || '#c8d7a5'}"></label></div>
       <h4>${t('textSize')}: <span id="fs-v">${prefs.fs}</span></h4><div class="item"><input type="range" id="fs" min="12" max="20" value="${prefs.fs}"></div></div>
       <div class="sect"><label class="item"><span class="k">${t('enterSends')}</span><input type="checkbox" class="switch" id="p-enter" ${prefs.enter ? 'checked' : ''}></label>
-      <label class="item"><span class="k">${t('language')}</span><select id="p-lang"><option value="ru">Русский</option><option value="en">English</option></select></label></div>`;
+      <label class="item"><span class="k">${t('language')}</span><select id="p-lang"><option value="ru">Русский</option><option value="uk">Українська</option><option value="en">English</option></select></label></div>`;
     el.querySelector('#p-lang').value = prefs.lang;
     for (const r of el.querySelectorAll('[name="theme"]')) r.onchange = () => { prefs.theme = r.value; savePrefs(); };
     for (const b of el.querySelectorAll('[data-c]')) b.onclick = () => { prefs.accent = b.dataset.c; savePrefs(); showSettings('general'); };
